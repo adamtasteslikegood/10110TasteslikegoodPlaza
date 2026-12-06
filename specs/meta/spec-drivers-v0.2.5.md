@@ -591,7 +591,7 @@ This entry closes when those are ruled and `ROADMAP` is replaced or amended.
 through the bridge to a real Claude invocation of that agent and the response
 renders in the dialogue panel. That is the doc set's `1.0.0` trigger; the application's
 `v0.1.x` tags are a separate axis (`CHANGELOG.md`). **M8 shipped in Sprint 4 and the
-cut has not been made** — the set is still `0.2.16`. Making it is the owner's call.
+cut has not been made** — the set is still `0.2.x`, now `0.2.19`. Making it is the owner's call.
 
 Between here and there, each round closes with the same check: the register has no
 conflict that has been open longer than the round that discovered it.
