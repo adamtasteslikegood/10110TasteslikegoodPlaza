@@ -565,9 +565,12 @@ goes on. A department with no note is not checked at all. A note that cannot
 be read is refused too, with `git_failed` in the log. After a run that ended
 `lost` or with `pushError`, a Start alone does not clear the note. A Run clears
 it when it settles on a status that is not `lost` and has no `pushError`, and
-any commit the runner reports as pushed was fast-forwarded here; the Run's own
-outcome does not matter. A Run that ends `lost` or with `pushError` leaves the
-note unsynced even when its commit was taken, and so does a Run that was sent
+any commit the runner reports as pushed was fast-forwarded here, and GitHub's
+branch is not past that commit; the Run's own outcome does not matter. A Run
+that ends `lost` or with `pushError` leaves the note unsynced even when its
+commit was taken, and so does one where GitHub's branch is past the runner's
+commit or that could not be checked; the next cloud Start that fast-forwards
+to GitHub's tip clears it. The same goes for a Run that was sent
 to the runner and did not come back with a settled status (a transport error, a
 lost run, a stop that gave up, a start answer the client could not read). The
 earlier value is put back when the start is refused with a redirect (which

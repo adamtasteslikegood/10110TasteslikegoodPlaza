@@ -783,8 +783,13 @@ the stage 2 bridge code merged in PR #435:
 1. **Active cloud runs are invisible across bridge instances.** Accepted as a limit, not
    built. The workspace branch and the runner's workspace name come from a digest of the
    checkout's git directory path, so two machines share them only when their checkouts sit
-   at the same path; that case ends in a `diverged` refusal at the next cloud Start, not
-   in lost commits. The runner-side fix (an atomic reservation) is PLZG-318.
+   at the same path. In that case a second machine with no cloud note is not checked
+   before a local Start, so it can work locally while the first machine's cloud run is
+   active. That is accepted, not prevented: a local department never pushes, so the
+   second machine's commits stay on that machine and the runner's stay on GitHub, and the
+   next cloud Start from it refuses as `diverged` rather than pushing over either. No
+   acceptance check covers it. Preventing the local Start needs a shared check (the
+   runner's status or the relay claim) and the runner-side atomic reservation, PLZG-318.
 2. **Empty optional cloud settings.** Fixed in PR #435: `CLOUD_DOMAINS` and
    `CLOUD_RUNNER_URL` are optional text (`bridge/config.py`, `_OPTIONAL_TEXT_KEYS`).
 3. **`fast_forward_to` leaves local HEAD ahead of the reported commit.** Accepted: the
