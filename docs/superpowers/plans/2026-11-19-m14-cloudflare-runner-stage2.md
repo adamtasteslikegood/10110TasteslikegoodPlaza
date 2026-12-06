@@ -787,8 +787,9 @@ the stage 2 bridge code merged in PR #435:
    before a local Start, so it can work locally while the first machine's cloud run is
    active. That is accepted, not prevented: a local department never pushes, so the
    second machine's commits stay on that machine and the runner's stay on GitHub, and the
-   next cloud Start from it refuses as `diverged` rather than pushing over either. No
-   acceptance check covers it. Preventing the local Start needs a shared check (the
+   next cloud Start from it never pushes over either: it refuses as `diverged` when the
+   second machine has commits of its own, and fast-forwards to GitHub's tip when it has
+   none. No acceptance check covers it. Preventing the local Start needs a shared check (the
    runner's status or the relay claim) and the runner-side atomic reservation, PLZG-318.
 2. **Empty optional cloud settings.** Fixed in PR #435: `CLOUD_DOMAINS` and
    `CLOUD_RUNNER_URL` are optional text (`bridge/config.py`, `_OPTIONAL_TEXT_KEYS`).
