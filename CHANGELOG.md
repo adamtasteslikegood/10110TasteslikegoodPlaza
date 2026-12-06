@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — stale M12 and M13–M15 status (PLZG-324)
+
+- `README.md`, both folder indexes, the bridge-first design, both M12 designs
+  and three registry notes no longer call M12 laptop, desktop or OAuth
+  acceptance open, or M13–M14 only planned. Each sentence now cites the
+  [M12 closeout](QUICKSTART.md#m12-owner-closeout) at dev `971ac2f` or the
+  merging PR (#357–#371, #381, #431, #435), and keeps the limit the evidence
+  states: live UI was proved in `dontAsk` only. Draft roadmap item 0.8.
+
 ### Added — the owner's direction of 2026-12-06, for review (PLZG-320)
 
 - Three `DRAFT` documents, which by themselves change no decision, milestone or

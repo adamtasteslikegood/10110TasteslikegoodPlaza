@@ -63,9 +63,15 @@ bounded local transcripts/debug logs, and usable NPC chat windows with resizing,
 keyboard controls and per-agent scrollback. M12 configured-project bootstrap,
 dedicated Git worktree, bounded project notes and domain controls/replay are implemented on PLZG-289 with deterministic
 coverage; [Linux live evidence](QUICKSTART.md#m12-live-evidence-and-desktop-checks)
-has passed. Laptop binary and desktop acceptance remain open. Durable application
-state, broader workspace isolation and authenticated hosted operation remain later
-milestones. The implemented default
+has passed, and the owner accepted M12 at dev `971ac2f` after PR #357 and corrections through PR #371
+(PLZG-289 Done): the laptop desktop checklist, 29/29 guard cases in both permission
+modes against the laptop runtime and bundled CLI, latest OAuth, and clean shutdown
+([closeout](QUICKSTART.md#m12-owner-closeout)). Live UI operation was proved in
+`dontAsk` only. Durable application state (M13) merged in PR #381 and the bridge
+side of cloud workspaces (M14 stage 2) in PRs #431 and #435; neither has recorded
+passing gates, and each closes on its gates under `D-043` (see the
+[roadmap](specs/roadmap.md)). Authenticated hosted operation (M15) remains planned.
+The implemented default
 runtime follows [`D-037`](docs/designs/platform-decisions.md#d-037--claude-codeagent-sdk-default-with-explicit-api-key-messages-api-opt-in):
 Claude Code through Agent SDK, with explicit API-key-only Messages API compatibility
 and no automatic fallback. See [Quick start](QUICKSTART.md) for authentication,
@@ -80,9 +86,11 @@ are implemented and merged in PR #362, with runtime corrections merged in PR #36
 Fresh twelve-source guards passed 29/29 in both modes at `ec5d236`; the selected
 `dontAsk` Linux API-key Godot/plain-client flow passed at clean `eaba12a`, bound to
 48 relevant sources. That earlier proof excludes the PLZG-293 clipboard helper and prefix renderer.
-The owner confirmed laptop tools/worktree/memory behavior and latest OAuth; this
-correction's laptop and remaining desktop acceptance stay open. No second playable
-department or concurrent capacity is claimed.
+The owner confirmed laptop tools/worktree/memory behavior and latest OAuth, and
+accepted this correction with the rest of M12 at dev `971ac2f`, which includes the
+PLZG-293 and PLZG-295 changes merged in PRs #368 and #371
+([closeout](QUICKSTART.md#m12-owner-closeout)). No second playable department,
+concurrent capacity or live UI proof in both permission modes is claimed.
 
 ```
 Layer 4 — Real agent execution  (EXISTS)
