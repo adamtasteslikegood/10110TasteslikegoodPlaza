@@ -100,22 +100,18 @@ def env_home(plaza: Path) -> Path:
 
 
 def integration_branch(repo: Path) -> str:
-    """The remote's default branch, e.g. ``origin/dev``, fetched if absent.
+    """The remote's default branch, e.g. ``origin/dev``, freshly fetched.
 
     The remote is asked on every run. ``origin/HEAD`` is a local copy: unset
     in single-branch and CI clones, and stale once the default branch changes.
-    It answers only when the remote does not, and that run already lists a
-    failed fetch. There is no guess after that: a wrong base gives ahead/behind
-    and roadmap rows that look like an answer, which is the stale-state
-    failure this command exists to catch.
+    There is no guess: a wrong base gives ahead/behind and roadmap rows that
+    look like an answer, which is the stale-state failure this command exists
+    to catch.
 
     The default branch is fetched by name on every run: a single-branch clone
     does not track it, so the plain fetch never creates or refreshes it there.
     """
-    try:
-        listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
-    except Unreachable:
-        return run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo)
+    listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
     match = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", listing, re.MULTILINE)
     if not match:
         raise Unreachable("origin does not name a default branch")
@@ -123,6 +119,25 @@ def integration_branch(repo: Path) -> str:
     refspec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
     run(["git", "fetch", "--quiet", "origin", refspec], repo)
     return f"origin/{name}"
+
+
+def base_ref(repo: Path) -> tuple:
+    """(ref to compare against, problems): the remote's answer, else the local one.
+
+    When the remote does not confirm its default branch, this checkout's
+    ``origin/HEAD`` still says where the work stood, so it is used -- and
+    listed as a gap, whether or not the earlier fetch happened to succeed.
+    """
+    try:
+        return integration_branch(repo), []
+    except Unreachable as exc:
+        local = run(
+            ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo
+        )
+        return local, [
+            f"{repo.name}: {local} is this checkout's own record of the "
+            f"default branch; the remote did not confirm it ({exc})"
+        ]
 
 
 def check_summary(rollup: list) -> str:
@@ -171,7 +186,8 @@ def report_repo(repo: Path) -> tuple:
         problems.append(f"{repo.name}: fetch failed, counts below are stale ({exc})")
 
     try:
-        base = integration_branch(repo)
+        base, unconfirmed = base_ref(repo)
+        problems += unconfirmed
         branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], repo)
         head = run(["git", "rev-parse", "--short", "HEAD"], repo)
         ahead, behind = run(
@@ -338,7 +354,7 @@ def report_milestones(plaza: Path) -> tuple:
     failure with a green exit.
     """
     try:
-        base = integration_branch(plaza)
+        base, problems = base_ref(plaza)
         text = run(["git", "show", f"{base}:specs/roadmap.md"], plaza)
     except Unreachable as exc:
         return ["  (not read)"], [f"roadmap: {exc}"]
@@ -351,8 +367,10 @@ def report_milestones(plaza: Path) -> tuple:
             lines.append(f"  {name}  {scope}")
             lines.append(f"       {status[:200]}")
     if not lines:
-        return ["  (none)"], [f"roadmap: no M13-M15 rows in {base}:specs/roadmap.md"]
-    return lines, []
+        return ["  (none)"], problems + [
+            f"roadmap: no M13-M15 rows in {base}:specs/roadmap.md"
+        ]
+    return lines, problems
 
 
 def main() -> int:
@@ -382,7 +400,7 @@ def main() -> int:
 
     if problems:
         print("\nNot read:")
-        for problem in problems:
+        for problem in dict.fromkeys(problems):
             print(f"  - {problem}")
         return 1
     return 0

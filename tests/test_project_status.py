@@ -246,14 +246,26 @@ class IntegrationBranch(unittest.TestCase):
         with mock.patch.object(project_status, "run", fake):
             self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
 
-    def test_origin_head_answers_when_the_remote_does_not(self):
+    def test_origin_head_is_a_listed_gap_when_the_remote_does_not_answer(self):
         def fake(args, cwd):
             if args[1] == "ls-remote":
                 raise project_status.Unreachable("offline")
             return "origin/dev"
 
         with mock.patch.object(project_status, "run", fake):
-            self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
+            with self.assertRaises(project_status.Unreachable):
+                project_status.integration_branch(Path("plaza"))
+            base, problems = project_status.base_ref(Path("plaza"))
+        self.assertEqual(base, "origin/dev")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("did not confirm", problems[0])
+
+    def test_a_confirmed_base_is_not_a_gap(self):
+        def fake(args, cwd):
+            return "ref: refs/heads/dev\tHEAD\nabc123\tHEAD"
+
+        with mock.patch.object(project_status, "run", fake):
+            self.assertEqual(project_status.base_ref(Path("plaza")), ("origin/dev", []))
 
     def test_the_default_branch_is_fetched_by_name_on_every_run(self):
         calls = []
