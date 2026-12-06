@@ -4,7 +4,7 @@ title: specs/ — development process index
 tier: 4
 authority: summary
 status: ACTIVE
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 governed: false  # exempt in specs/meta/doc-registry.json since PLZG-232; the keys above describe the file, nothing validates them
 ---
@@ -75,4 +75,4 @@ If the doc is reference material that doesn't expire when the work ships — put
 - Date-stamp the bottom of each file with `*Last updated: <month> <year>*`.
 - When a milestone is done, leave the spec in place as historical record — don't delete it. Mark it `[x] Done`.
 
-*Last updated: October 2026*
+*Last updated: December 2026*

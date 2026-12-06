@@ -17,8 +17,8 @@ weakest_claim: Nine of these were already made, already evidenced,
 
 # Platform Decisions
 
-> **One line:** the nineteen project-level decisions (eighteen in force, `D-030`
-> superseded) that are neither concept nor
+> **One line:** the twenty-three project-level decisions (twenty-two not
+> superseded; `D-030` is, and `D-044` is not yet in effect) that are neither concept nor
 > prototype design — engine, bridge boundary, transport, data layer, licence, and
 > repository policy — and the document entitled to originate them.
 

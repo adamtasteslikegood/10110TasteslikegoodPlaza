@@ -9,7 +9,7 @@ last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, PLATFORM-DECISIONS, BRIDGE-PLATFORM-DESIGN, AGENT-DIRECTORY]
 enforcement: intended
-weakest_claim: No part of the direction below is built, approved or ratified
+weakest_claim: Apart from the five registered rulings, no part of the direction below is approved or ratified, and none of it is built
 ---
 
 # The Plaza as a self-building agent company
@@ -17,7 +17,7 @@ weakest_claim: No part of the direction below is built, approved or ratified
 > **One line:** the office stops being a way to *talk to* agents and becomes the
 > place where standing agent teams *run the company that builds the office*.
 
-**Status: DRAFT, for owner review (`PLZG-320`).** No part of the direction below is built, approved or ratified.
+**Status: DRAFT, for owner review (`PLZG-320`).** Apart from the five registered rulings, no part of the direction below is approved or ratified, and none of it is built.
 This document records what the owner said on 2026-12-06, compares it with what
 the repositories hold today, and lists every governed document that states a
 different scope. It declares no `decides:`. Until the
@@ -144,7 +144,7 @@ widens), *state* (a factual claim is out of date regardless of the direction).
 | `SPRINT-2-CHARTER`…`SPRINT-6-CHARTER`; open conflict §4.11 | Delivery policy lives in sprint charters and expires with the sprint. | `G-09` is standing delivery policy. The ladder still has no home for a standing rule; §4.11 has been open since 2026-10-06. | decision |
 | `BRANCHING-STRATEGY` — `specs/branching-strategy.md` | `feature/* → dev → main`, merge commits. | Agrees with `G-09`. Says nothing about lanes or about how a rollback is recorded. | scope |
 
-Outside the governed tree, for completeness: `CLAUDE.md` and `AGENTS.md` repeat
+Outside the governed tree, for completeness: `CLAUDE.md` repeats
 the roadmap's M13 wording; `M13_DECISIONS_AND_QUESTIONS.md` holds open questions
 Q03, Q05 and Q11 that this direction makes more pressing; pr-gate's `VISION.md`
 and `ROADMAP.md` and td2do's design already point the same way as `G-03`–`G-05`

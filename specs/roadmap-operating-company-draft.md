@@ -42,7 +42,7 @@ Checked 2026-12-06 against each remote.
 | **M13** local durable state | Implementation merged (PR #381, 2026-10-27). `PLZG-290` In Progress. | Owner desktop and fresh OAuth acceptance per `docs/m13-live-acceptance.md`, or a ruling on `Q-06`. |
 | **M14** stage 1, cloud runner | Done (`PLZG-310`). | — |
 | **M14** stage 2, cloud departments | Runner contract and bridge side merged (PRs #431, #435). Not deployed, not live-checked. | Plan Task 11: one runner redeploy and the paid acceptance runs. Follow-ups `PLZG-312`–`PLZG-319`. |
-| PR #439 (cloud sync checks) | Open, mergeable, one failing check: `Validate Delivery Coordinates`. That check was failing on every branch, `dev` included, because the committed Jira flow snapshot had passed its 14-day limit; this PR refreshes it. Separately, the title carries the Linear key `OFFICE-236` and no `PLZG` key. | Merge `dev` into it once the refreshed snapshot lands. The title is `Q-04`. |
+| PR #439 (cloud sync checks) | Open, mergeable, one failing check: `Validate Delivery Coordinates`. That check was failing on every branch, `dev` included, because the committed Jira flow snapshot had passed its 14-day limit; commit `87d9350`, now on `dev`, refreshes it. Separately, the title carries the Linear key `OFFICE-236` and no `PLZG` key. | Merge `dev` into it now that the refreshed snapshot has landed. The title is `Q-04`. |
 | **M15** hosted durable state | Planned. Provider unselected on paper; Cloudflare already hosts the runner and the relay. | `Q-10`. |
 | pr-gate relay | On `main`; a development deploy exists. Deployed revision not compared with `main` today. | The relay rollout review in the Plaza handoff of 2026-11-26. |
 | pr-gate lifecycle | Waves 1–2b merged; gate off by default; two dependency PRs open (#64, #65). | Wave 2's clean live run; then validator (#33) and conductor. |
@@ -52,8 +52,9 @@ Checked 2026-12-06 against each remote.
 
 ## 2. The shape of the plan
 
-Six phases. Phases 1 and 2 can run side by side in different repositories;
-phase 3 needs both; phases 4 and 5 need phase 3.
+Seven phases, `P0`–`P6`. Phases 1 and 2 can run side by side in different
+repositories; phase 3 needs both; phases 4 and 5 need phase 3; phase 6 comes
+last.
 
 ```
 P0  Ground truth and close-out           ── now
@@ -75,7 +76,7 @@ owner is already looking at, and whose mistakes are cheap: a bad change to a
 scene breaks the smoke test, not a customer. It is the safest place to learn
 what an unattended team needs before one is pointed at anything else.
 
-**Milestone numbers.** The phases are labelled `P0`–`P5` on purpose. Whether
+**Milestone numbers.** The phases are labelled `P0`–`P6` on purpose. Whether
 they become M16 onward, or M14 and M15 are redrawn around them, is `Q-11`.
 
 ## 3. Phase 0 — ground truth and close-out
@@ -94,8 +95,8 @@ Detailed, because it starts now. Each item is one PR or one owner action.
 | 0.5 | **Relay check.** Compare the deployed relay with pr-gate `main`; confirm grants and claim state survive a rollout; opt the three repositories in. | pr-gate | A dated note in the relay README with the deployed revision; a test claim taken and released from a second checkout. |
 | 0.6 | **Board triage.** Each open `PLZG` ticket is closed as done, closed as will-not-do with a reason, or kept. No ticket is re-stamped. | Plaza | Open count recorded before and after in the ticket for the triage. |
 | 0.7 | **Ratify the direction.** The owner answers the decision review; rulings are propagated as §6 of the direction describes. | Plaza | Conflict §4.16 closed; `doc_set_version` bumped. |
+| 0.8 | **State corrections.** The stale claims in the direction's §4 (`state` rows) are fixed in `README.md`, `specs/roadmap.md` and `CLAUDE.md`. | Plaza | `python3 scripts/validate_specs.py` exits 0 and each corrected sentence cites the PR that made it true. |
 | 0.9 | **The flow snapshot refreshes itself.** `data/plzg-flow-snapshot.json` expires every 14 days and was refreshed by hand at least three times before this PR; each expiry turns a required check red on every branch. Either a scheduled job re-reads Jira and opens the refresh PR, or the clause is retired with the charter that set it (open conflict §4.11). | Plaza | Thirty days pass with no hand refresh and no red run caused by snapshot age. |
-| 0.8 | **State corrections.** The stale claims in the direction's §4 (`state` rows) are fixed in `README.md`, `specs/roadmap.md`, `CLAUDE.md`, `AGENTS.md`. | Plaza | `python3 scripts/validate_specs.py` exits 0 and each corrected sentence cites the PR that made it true. |
 
 Items 0.1, 0.5, 0.6, 0.8 and the scheduled-job half of 0.9 need no ruling and can be handed off today. Items
 0.2, 0.3 and 0.4 need the owner or a paid run. Item 0.7 is the owner's.

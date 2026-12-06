@@ -172,8 +172,9 @@ No recommendation. This one cannot be inferred.
 
 ### `Q-04` — the tracker of record
 
-Three trackers hold Plaza work today: Jira `PLZG` (required in every PR title,
-enforced by CI, moved by the agent under `D-031`/`D-032`), Linear `OFFICE`
+Three trackers hold Plaza work today: Jira `PLZG` (required in every PR title
+by `.claude/pr-workflow.md`, a rule no CI check enforces; moved by the agent
+under `D-031`/`D-032`), Linear `OFFICE`
 (synchronised two-way with `PLZG` per `DELIVERY-COORDINATES`; the key on PR
 #439's title and on the `cyrus-le/office-*` branches), and GitHub Issues
 (required for every opted-in repository by the td2do handoff). The td2do
