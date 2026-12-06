@@ -485,7 +485,10 @@ Wire changes, all absent for a local department:
 Where each command goes:
 
 - Start asks the runner's status first, so nothing is pushed while an earlier
-  run goes on. Then, for a `github.com` origin only, it pushes the workspace
+  run goes on. A status that names another repository or branch (a workspace
+  left under this name, for instance by an earlier checkout at the same path)
+  is refused as `cloud_refused` before any note is written or anything is
+  pushed. Then, for a `github.com` origin only, it pushes the workspace
   branch `plaza/workspace-<project_id>-<domain>` (never `--force`, only that
   branch), creates the runner's workspace `<project_id>-<domain>` if it is
   missing (it never changes one; another repository or branch is a 409) and
@@ -501,7 +504,12 @@ Where each command goes:
   session id, so End starts a new conversation and keeps the workspace. The
   bridge polls every 3 s. After the run it fast-forwards the worktree to
   exactly the commit the runner reports as pushed; anything that is not a
-  fast-forward is an error, never a merge. No status naming the run for
+  fast-forward is an error, never a merge. A branch here that already holds
+  that commit, as its tip or an ancestor, is left as it is: at Start the
+  bridge may just have pushed commits newer than the runner's last push. If
+  GitHub's branch is already past the commit (a second writer), the worktree
+  still stops at the commit, the Run's outcome stands, and the cloud note stays
+  unsynced; the next cloud Start fast-forwards to GitHub's tip and clears it. No status naming the run for
   5 minutes ends it: `transport_error` after an outage, `cloud_run_lost` after
   answers that name another run. A status naming a later run, or a 404, ends
   it at once as `cloud_run_lost`; any other refusal while polling ends it at
@@ -557,9 +565,12 @@ goes on. A department with no note is not checked at all. A note that cannot
 be read is refused too, with `git_failed` in the log. After a run that ended
 `lost` or with `pushError`, a Start alone does not clear the note. A Run clears
 it when it settles on a status that is not `lost` and has no `pushError`, and
-any commit the runner reports as pushed was fast-forwarded here; the Run's own
-outcome does not matter. A Run that ends `lost` or with `pushError` leaves the
-note unsynced even when its commit was taken, and so does a Run that was sent
+any commit the runner reports as pushed was fast-forwarded here, and GitHub's
+branch is not past that commit; the Run's own outcome does not matter. A Run
+that ends `lost` or with `pushError` leaves the note unsynced even when its
+commit was taken, and so does one where GitHub's branch is past the runner's
+commit or that could not be checked; the next cloud Start that fast-forwards
+to GitHub's tip clears it. The same goes for a Run that was sent
 to the runner and did not come back with a settled status (a transport error, a
 lost run, a stop that gave up, a start answer the client could not read). The
 earlier value is put back when the start is refused with a redirect (which
