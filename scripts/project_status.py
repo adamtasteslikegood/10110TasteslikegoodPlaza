@@ -325,7 +325,10 @@ def report_jira(plaza: Path) -> tuple:
     to an endpoint that does refuse anonymous callers comes first, as
     ``scripts/sprint_5_gate.py`` does.
     """
-    site, key, token = jira_settings(plaza)
+    try:
+        site, key, token = jira_settings(plaza)
+    except (OSError, UnicodeDecodeError) as exc:
+        return ["Jira: unreadable"], [f"Jira: {plaza / '.env'} not read ({exc})"]
     if not (site and key and token):
         return ["Jira: not configured (see .env.example)"], []
 

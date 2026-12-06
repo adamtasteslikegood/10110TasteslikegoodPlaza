@@ -189,6 +189,14 @@ class JiraRead(unittest.TestCase):
                 ):
                     return project_status.report_jira(Path(tmp))
 
+    def test_an_env_file_that_cannot_be_read_is_a_gap_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".env").mkdir()
+            lines, problems = project_status.report_jira(Path(tmp))
+        self.assertEqual(lines, ["Jira: unreadable"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn(".env not read", problems[0])
+
     def test_a_refused_credential_is_a_gap_not_an_empty_board(self):
         asked = []
 
