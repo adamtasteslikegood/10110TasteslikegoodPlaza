@@ -105,6 +105,11 @@ jobs:
       - name: Run the Claude review scope regression tests
         run: python3 -m unittest tests/test_claude_review_scope.py
 
+      # scripts/project_status.py (PLZG-321) reads live remotes, so only its
+      # pure parts are pinned: check summaries, roadmap rows, .env precedence.
+      - name: Run the project status regression tests
+        run: python3 -m unittest tests/test_project_status.py
+
   validate-agent-data:
     name: Validate Agent Data
     runs-on: ubuntu-latest

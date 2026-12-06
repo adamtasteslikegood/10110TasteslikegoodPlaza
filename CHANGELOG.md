@@ -44,6 +44,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
   exception is narrow (permission modes, credentials, guard policy); `D-041`
   is build order and stays in `PLATFORM-DECISIONS`.
 
+### Added — one status command for the three repositories (PLZG-321)
+
+- `python3 scripts/project_status.py` (or `npm run status`) prints, for the
+  Plaza, pr-gate and td2do: the branch, ahead/behind against the integration
+  branch, uncommitted files, open pull requests with their failing checks and
+  the open issue count; then the open Jira count and the M13–M15 rows of the
+  roadmap on the integration branch. Read-only apart from `git fetch`. It exits
+  1, and says what it could not read, when a remote or service does not answer.
+- It can be run from another checkout by path. The Plaza's `.env` outranks the
+  caller's environment for the Jira coordinates, because a shell in a sibling
+  repository exports its own project key.
+- Run from a worktree, it reports that worktree's branch and uncommitted
+  files; the siblings and the Jira `.env` are found from the main checkout.
+- The remote is asked for its default branch on every run, and a Jira
+  credential is proved before a count is read: Jira answers a caller it does
+  not recognise with 200 and zero, which read as an empty board.
+
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 
 - Not deployed: the development deploy still runs the earlier code.

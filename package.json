@@ -12,6 +12,7 @@
     "start": "godot .",
     "import": "godot --headless --import",
     "smoke": "python3 scripts/run_headless.py smoke",
+    "status": "python3 scripts/project_status.py",
     "validate": "python3 scripts/validate_specs.py",
     "agents:check": "python3 scripts/generate_agents_json.py --check",
     "test": "npm run validate && npm run import && npm run smoke && npm run test:m11 && npm run test:bridge-integration && npm run test:m12 && npm run test:m12-integration",
