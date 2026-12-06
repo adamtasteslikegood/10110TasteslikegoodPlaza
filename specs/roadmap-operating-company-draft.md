@@ -141,11 +141,14 @@ without that awareness. The first version of this section had it the other way
 round. The 2.1 design has to say what that awareness consists of and where it
 is held.
 
-**The boundary still to settle.** `D-005` says the bridge must not know the UI
-exists. A designer that knows it is inside the app has to get that knowledge
-from somewhere. Whether it lives in the domain's own instructions and the
-interface description (2.2), leaving the bridge unaware, or needs a change to
-`D-005`, is the first thing the 2.1 design must answer.
+**The boundary, per the owner's answer to `Q-00`.** How the bridge's input and
+output interact with the UI is a hard limit on what the designer may customise.
+It may not change that interface, and may not edit or redesign the bridge to
+make possible an office feature that would not otherwise be. So the designer's
+awareness comes from its own instructions and the interface description (2.2),
+the bridge stays unaware of the UI, and `D-005` is expected to stand with
+little or no exception. The 2.1 design should confirm that rather than assume
+it.
 
 **Owner answer to `Q-02`, 2026-12-06.** The tutorial and storyboard come after
 the office is built and working, so this phase and phase 5 no longer wait on a

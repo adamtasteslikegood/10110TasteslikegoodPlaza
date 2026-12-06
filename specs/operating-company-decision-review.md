@@ -42,6 +42,7 @@ them.
 
 | Id | Answer | What it changes when propagated |
 |---|---|---|
+| `Q-00` | **The interface is a hard boundary of the designer's scope.** The designer's awareness of the bridge–UI relationship may not need to go far, and `D-005` may need little or no exception, if the designer agents understand that how the bridge's input and output interact with the UI is fixed for them. The designer cannot change how the bridge and the UI interface with each other, and cannot redesign or edit the bridge so that the user can add features to the office that would not otherwise be possible. (This follow-up was itself cut off after "would not be possible with the"; the owner said the point was made.) | The phase 2 design: the interface description (2.2) is the contract the designer works within, not something it may edit. It also answers most of `Q-17`: `bridge/` is outside the designer's reach. |
 | `Q-04` | **The td2do ledger, with GitHub Issues, once it is built.** The ledger holds the key and any recorded state, notes, context and summaries, and is the source of truth for keyed work. GitHub Issues is the second source and the fallback when the ledger cannot be reached. GitHub, Jira and Linear tickets link to the ledger item, and through its key to each other; the platforms' own links to one another become the second level of authority. If tickets were already linked before the ledger keyed them, the ledger looks for them on the other platforms, so nothing is duplicated and the links are reinforced. A central record of state outside the platforms is what lets board drift and cross-platform disagreement be settled without a full investigation at every status check. | `D-031`'s "a `PLZG` ticket", `D-032` and `D-026` once phase 1.2 passes. Until then they hold as written. Adds to the td2do ledger spec: look-up of already-linked tickets before minting, and recorded state on the ledger item. |
 | `Q-06` | **No waiting on the owner, except for permission, credential and tool-guard changes.** Option (c). | How M13 and M14 stage 2 close; `Q-16` is answered by the same exception for now (a guarded edit waits). |
 | `Q-01` | **Yes, and it is not "the Plaza repository as a project".** See below. | `D-038`, and the shape of phase 2. |
@@ -96,9 +97,10 @@ or plain decency, and exposing them to people who did not opt in is a real
 harm. Apart from that exposure, such a customisation may have almost no effect
 on the projects and systems underneath.
 
-**This answer was also cut off**, at "…might have almost no effects on the
-projects and systems that run the". The conclusion the owner was drawing from
-that last point is not known and is not guessed.
+This answer was cut off at "…might have almost no effects on the projects and
+systems that run the". The owner then said the point was made and gave the
+`Q-00` answer above: what matters for scope is the interface boundary, not how
+a request looks.
 
 **Still needed from the owner on `Q-02`:** this defers the tier-1 concept
 document rather than amending it. `D-008` ("if it stops being true the project
