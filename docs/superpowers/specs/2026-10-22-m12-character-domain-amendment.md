@@ -4,7 +4,7 @@ title: M12 amendment — Working characters, shared context and permission contr
 tier: 2
 authority: implementation
 status: ACTIVE
-doc_set_version: 0.2.18
+doc_set_version: 0.2.19
 last_updated: 2026-10
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, AGENT-DIRECTORY, DESIGN-25D, PLATFORM-DECISIONS, M12-DOMAIN-EXECUTION-DESIGN]

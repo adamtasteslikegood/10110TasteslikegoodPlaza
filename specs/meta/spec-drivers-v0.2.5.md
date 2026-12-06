@@ -4,8 +4,8 @@ title: Spec Drivers v0.2.5 — what this doc-set version must produce
 tier: 0
 authority: constitution
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
@@ -133,8 +133,9 @@ server-room door already asks it — with no gate table and no map.
 ## 4. Open-conflict register
 
 Per [`META-SPEC.md`](META-SPEC.md) §4, conflicts are recorded rather than silently
-resolved. **Ten resolved, two open** as of v0.2.13 — §4.10 closed by amendment in
-`PLZG-137`; §4.11 opened in `PLZG-232` and §4.12 in `PLZG-233`. Resolved entries are kept,
+resolved. **Thirteen resolved, three open** as of v0.2.19 — §4.10 closed by amendment in
+`PLZG-137`; §4.11 opened in `PLZG-232`, §4.12 in `PLZG-233` and §4.16 in `PLZG-320`;
+§4.13–§4.15 were raised and resolved in between. Resolved entries are kept,
 not deleted — the record of *how* a conflict was settled is what stops it reopening.
 
 ### 4.1 `ALIGNED-SPEC-025` §01.3 versus `STORYBOARD-W1` — **RESOLVED**
@@ -542,15 +543,57 @@ and M15 hosted durability. M6 Engineering access additionally requires execution
 support while preserving earned unlocks and SB-08/SB-09 order. No runtime delivery,
 second playable department, concurrency or new acceptance is claimed here.
 
+### 4.16 The owner's direction of 2026-12-06 versus the registered scope — **OPEN, partly ruled**
+
+Raised 2026-12-06 (`PLZG-320`). Three conflicts are open with this one: §4.11,
+§4.12 and this entry.
+
+On 2026-12-06 the owner described where the project is going: departments as
+standing agent teams, a shared tracking spine across this repository, pr-gate
+and td2do, ceremonies as real workflows, and a first dedicated domain that
+changes the office itself. It is recorded as goals `G-01`–`G-10` in
+[`OPERATING-COMPANY-DIRECTION`](../../docs/designs/2026-12-06-operating-company-direction.md)
+(`DRAFT`).
+
+**Both sides, stated fairly.**
+
+- The direction is the owner's, given directly. Under `CLAUDE.md` "know whose
+  rule it is", owner direction binds and an agent's written suggestion does
+  not.
+- The governed set is also the owner's, ratified decision by decision, and
+  `META-SPEC` §3 says a decision is made at the entitled tier first and only
+  then executed. A message in a session is not yet a storyboard act, a `D-nnn`
+  or a taxonomy row. Parts of the direction also touch rules made deliberately:
+  one project per session (`D-038`), one agent data source (`D-016`), one
+  runtime (`D-037`), earned unlocks (`D-009`), the protected storyboard
+  (`META-SPEC` §5.3).
+
+The full list of documents that differ, with the kind of change each would
+need, is §4 of the direction document. The questions that would settle it are
+in [`OC-DECISION-REVIEW`](../operating-company-decision-review.md).
+
+**Ruled so far, doc set 0.2.19 (2026-12-06).** The owner answered five of the
+review's questions and the answers are written into the entitled documents:
+`D-040` (the unlock mechanic restated, superseding `D-009`), `D-041` (the app
+is the IDE; the game is the last stage), `D-042` (the office designer and its
+boundary, amending `D-038`), `D-043` (work closes on its gates) and `D-044`
+(the td2do ledger as tracker of record, not yet in effect). `D-008` and `D-019`
+are `DEFERRED` to the repackaging stage.
+
+**Still open.** Taxonomy and skills (`D-017`, `D-016`), models (`D-037`),
+meetings (`D-033`/`D-034`), the bridge contract (`D-014`), a home for standing
+delivery rules (§4.11), and the roadmap of record, which still ends at M15.
+This entry closes when those are ruled and `ROADMAP` is replaced or amended.
+
 ## 5. Exit criteria to v1.0.0
 
 `1.0.0` is cut when **M8 is demonstrable in-engine** — a player question travels
 through the bridge to a real Claude invocation of that agent and the response
 renders in the dialogue panel. That is the doc set's `1.0.0` trigger; the application's
 `v0.1.x` tags are a separate axis (`CHANGELOG.md`). **M8 shipped in Sprint 4 and the
-cut has not been made** — the set is still `0.2.16`. Making it is the owner's call.
+cut has not been made** — the set is still `0.2.x`, now `0.2.19`. Making it is the owner's call.
 
 Between here and there, each round closes with the same check: the register has no
 conflict that has been open longer than the round that discovered it.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

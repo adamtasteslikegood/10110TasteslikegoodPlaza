@@ -4,8 +4,8 @@ title: Meta-Spec — how the Plaza doc set governs itself
 tier: 0
 authority: constitution
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: []
 supersedes: []
@@ -264,7 +264,7 @@ These are hard gates, not preferences. A change that breaks one fails review.
 
 ## 7. Versioning
 
-- The doc **set** carries one semantic version. The current set is **0.2.18**.
+- The doc **set** carries one semantic version. The current set is **0.2.19**.
   Files do not version independently; each declares `doc_set_version` and the validator
   requires them all to agree.
 - `1.0.0` is cut when M8 is demonstrable in-engine.
@@ -284,4 +284,4 @@ These are hard gates, not preferences. A change that breaks one fails review.
    [`decision-register.md`](decision-register.md) and bump `doc_set_version`
    everywhere in the same commit.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

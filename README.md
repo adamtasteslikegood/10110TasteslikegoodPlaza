@@ -4,8 +4,8 @@ title: 10110 TastesLike Plaza — Project Overview
 tier: 2
 authority: derived
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, DESIGN-25D, PLATFORM-DECISIONS, BRIDGE-PLATFORM-DESIGN]
 enforcement: asserted
@@ -16,6 +16,13 @@ weakest_claim: 132 agents as JSON (generated from .md files)
 # 10110 TastesLike Plaza — Project Overview
 
 > **One-line pitch:** A 2.5D top-down office world (Pokémon / Stardew Valley register) that is a graphical interface for a real AI agent workspace — the tutorial *is* the onboarding, and the characters *are* the agents.
+
+> **Owner ruling, 2026-12-06 (`D-041`).** The pitch above is where this ends
+> up, not what is being built now. In development the app is the IDE: the
+> working bridge and agent layers are the primary purpose, the UI is in
+> permanent design mode, and the game experience — storyboard, tutorial,
+> menus — is the final stage of the roadmap. The first new domain is the
+> office designer (`D-042`).
 
 ---
 
@@ -173,4 +180,4 @@ Original contributions and changes © 2026 Adam Schoen. MIT License.
 
 ---
 
-*Last updated: October 2026*
+*Last updated: December 2026*

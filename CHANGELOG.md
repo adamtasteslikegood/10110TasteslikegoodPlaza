@@ -17,6 +17,33 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the owner's direction of 2026-12-06, for review (PLZG-320)
+
+- Three `DRAFT` documents, which by themselves change no decision, milestone or
+  roadmap of record: the direction as goals `G-01`–`G-10` with the list of
+  governed documents that state a different scope
+  (`docs/designs/2026-12-06-operating-company-direction.md`), a draft roadmap
+  from M13–M15 to it (`specs/roadmap-operating-company-draft.md`), and a review
+  of every registered decision with the owner questions `Q-00`–`Q-17`
+  (`specs/operating-company-decision-review.md`).
+- **Five owner rulings, doc set 0.2.19.** `D-040` restates the unlock
+  mechanic and supersedes `D-009`; `D-041` makes the app the IDE and the game
+  experience the roadmap's last stage, with `D-008` and `D-019` deferred to it;
+  `D-042` defines the office designer and its hard boundary at the bridge–UI
+  interface, amending `D-038`; `D-043` closes work on its gates without
+  waiting for the owner, except for changes to permission modes, credentials
+  and tool-guard policy; `D-044` names the td2do ledger as tracker of record once it is
+  built, and is not in effect until then. No runtime behaviour changes.
+- Open conflict §4.16 records that the direction and the governed set
+  disagree; it stays open for the questions not yet answered. `specs/roadmap.md` gains a dated state check and a pointer to the
+  draft, and its M13 and M14 rows now say what is merged and that each closes
+  on its gates under `D-043`.
+- Confirmed by the owner on review of the PR: `D-019` is deferred; `D-005` is
+  expected to stand under `D-042`, to be shown by the swap test, with
+  `scenes/bridge/` and `tests/` outside the designer's reach; `D-043`'s
+  exception is narrow (permission modes, credentials, guard policy); `D-041`
+  is build order and stays in `PLATFORM-DECISIONS`.
+
 ### Added — one status command for the three repositories (PLZG-321)
 
 - `python3 scripts/project_status.py` (or `npm run status`) prints, for the

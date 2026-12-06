@@ -4,8 +4,8 @@ title: specs/meta — the layer above the specs
 tier: 0
 authority: summary
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
@@ -65,4 +65,4 @@ registered, claims an authority the registry does not grant, links to a file tha
 does not exist, disagrees with the rest of the set about `doc_set_version`, or if a
 scene id in the concept driver has no matching scene in the storyboard.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

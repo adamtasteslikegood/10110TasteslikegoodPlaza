@@ -4,7 +4,7 @@ title: docs/ — design and reference index
 tier: 4
 authority: summary
 status: ACTIVE
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 governed: false  # exempt in specs/meta/doc-registry.json since PLZG-232; the keys above describe the file, nothing validates them
 ---
@@ -26,6 +26,7 @@ frontmatter; `docs/storyboard-week1.md` is the sole origin of concept decisions 
 |---|---|
 | [`designs/2.5D-RPG-Prototype.md`](designs/2.5D-RPG-Prototype.md) | **Active design.** Promoted CEO plan (2026-04-27) pivoting the prototype from 3D first-person to 2.5D top-down. |
 | [`designs/platform-decisions.md`](designs/platform-decisions.md) | **Platform authority.** The decisions that outlive the current frontend — engine, bridge transport and domain execution, agent data layer, central non-secret config, bounded archives/diagnostics, default Claude Code/Agent SDK execution with explicit API-key-only Messages API opt-in and no automatic fallback (`D-037`), configured project/bootstrap/guarded execution (`D-038`), native three-file project memory (`D-039`), licence, submodule and merge policy. Scope test: would it survive replacing the whole frontend? |
+| [`designs/2026-12-06-operating-company-direction.md`](designs/2026-12-06-operating-company-direction.md) | `DRAFT` (`PLZG-320`). The owner's direction of 2026-12-06 as goals `G-01`–`G-10`, the verified current state, and every governed document that states a different scope. Changes no decision. |
 | [`superpowers/specs/2026-10-18-bridge-first-platform-design.md`](superpowers/specs/2026-10-18-bridge-first-platform-design.md) | **ACTIVE, owner-approved 2026-10-18.** M9 complete; M10 central configuration and bounded transcripts/events implemented and tested. M10/M11 laptop operation accepted by owner 2026-10-21. M12 includes configured project bootstrap, a dedicated worktree and native three-file project memory; its written spec was owner-approved 2026-10-21. The implementation plan is approved for subagent-driven execution; implementation has reviewed deterministic coverage and recorded Linux live evidence. Laptop binary and M12 desktop acceptance remain open. Richer application state and broader execution isolation remain later work. |
 | [`superpowers/specs/2026-10-21-m12-domain-execution-design.md`](superpowers/specs/2026-10-21-m12-domain-execution-design.md) | **ACTIVE, owner-approved at `57b631f` on 2026-10-21.** M12 configured project selection, Chief Architect-confirmed initialization, automatic execution worktree, native project memory and domain controls/replay. Policies `D-038`/`D-039` are ratified in doc set `0.2.17`; implementation has reviewed deterministic coverage and recorded Linux live evidence. Laptop binary and M12 desktop acceptance remain open. |
 | [`superpowers/plans/2026-10-21-m12-project-execution.md`](superpowers/plans/2026-10-21-m12-project-execution.md) | **Owner-approved for subagent-driven execution, 2026-10-21.** Implementation tasks, interfaces and verification for the approved M12 specification. |
@@ -55,7 +56,7 @@ If the doc instead tracks **active work**, lives or dies with a milestone, or ch
 - Cross-link freely. Use relative paths so links survive directory moves.
 - Don't propagate the `{{rolels}}` / `{{charactors}}` template placeholders left over from the upstream fork — clean them up locally when editing the section they're in.
 
-*Last updated: October 2026*
+*Last updated: December 2026*
 
 ## M13 persistence operations
 
