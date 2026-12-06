@@ -239,6 +239,11 @@ class JiraRead(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("allowlist", problems[0])
 
+    def test_a_site_that_does_not_parse_is_a_gap_not_a_traceback(self):
+        lines, problems = self.report(self.refuse, site=f"[{self.SITE}")
+        self.assertEqual(lines, ["Jira: not read"])
+        self.assertEqual(len(problems), 1)
+
     def test_a_project_off_the_read_allowlist_is_not_queried(self):
         lines, problems = self.report(self.refuse, key="NOTOURS")
         self.assertEqual(lines, ["Jira: not read"])

@@ -348,7 +348,7 @@ def report_jira(plaza: Path) -> tuple:
     try:
         host = validate_atlassian_site(site)
         key = validate_jira_project_key(key, read_only=True)
-    except AtlassianGuardError as exc:
+    except (AtlassianGuardError, ValueError) as exc:
         return ["Jira: not read"], [f"Jira: {str(exc).splitlines()[0]}"]
 
     counts = {}
