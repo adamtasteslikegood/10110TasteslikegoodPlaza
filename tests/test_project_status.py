@@ -16,9 +16,11 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "pm")]
 
 import project_status  # noqa: E402
+import _atlassian_guard  # noqa: E402
 
 
 def basic(user: str, secret: str) -> str:
@@ -177,12 +179,15 @@ class JiraSettings(unittest.TestCase):
 
 
 class JiraRead(unittest.TestCase):
-    ENV = "ATLASSIAN_URL=h.example\nATLASSIAN_JIRA_PROJECT_KEY=KEY\n"
+    # The one site and key the allowlist admits, read from it: none is held here.
+    SITE = _atlassian_guard.ALLOWED_ATLASSIAN_SITE
+    KEY = _atlassian_guard.ALLOWED_JIRA_PROJECT_KEYS[0]
 
-    def report(self, urlopen):
+    def report(self, urlopen, site=SITE, key=KEY):
         ambient = {"ATLASSIAN_API_TOKEN_BASE64": basic("u", "s")}
+        env = f"ATLASSIAN_URL={site}\nATLASSIAN_JIRA_PROJECT_KEY={key}\n"
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, ".env").write_text(self.ENV)
+            Path(tmp, ".env").write_text(env)
             with mock.patch.dict(os.environ, ambient, clear=True):
                 with mock.patch.object(
                     project_status.urllib.request, "urlopen", urlopen
@@ -209,8 +214,8 @@ class JiraRead(unittest.TestCase):
             return io.BytesIO(json.dumps({"count": 0}).encode())
 
         lines, problems = self.report(urlopen)
-        self.assertEqual(asked, ["https://h.example/rest/api/3/myself"])
-        self.assertEqual(lines, ["Jira KEY: unreadable"])
+        self.assertEqual(asked, [f"https://{self.SITE}/rest/api/3/myself"])
+        self.assertEqual(lines, [f"Jira {self.KEY}: unreadable"])
         self.assertEqual(len(problems), 1)
         self.assertIn("401", problems[0])
 
@@ -222,7 +227,22 @@ class JiraRead(unittest.TestCase):
 
         lines, problems = self.report(urlopen)
         self.assertEqual(problems, [])
-        self.assertEqual(lines, ["Jira KEY: about 7 open, 2 in progress"])
+        self.assertEqual(lines, [f"Jira {self.KEY}: about 7 open, 2 in progress"])
+
+    def refuse(self, request, timeout):
+        self.fail(f"a request was made to {request.full_url}")
+
+    def test_a_site_off_the_allowlist_is_never_sent_the_credential(self):
+        for site in ("h.example", f"https://{self.SITE}.h.example/"):
+            lines, problems = self.report(self.refuse, site=site)
+            self.assertEqual(lines, ["Jira: not read"], site)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("allowlist", problems[0])
+
+    def test_a_project_off_the_read_allowlist_is_not_queried(self):
+        lines, problems = self.report(self.refuse, key="NOTOURS")
+        self.assertEqual(lines, ["Jira: not read"])
+        self.assertIn("NOTOURS", problems[0])
 
 
 class IntegrationBranch(unittest.TestCase):

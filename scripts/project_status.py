@@ -21,8 +21,9 @@ Jira is read only when the ``.env`` in the Plaza's main checkout or the
 environment carries ``ATLASSIAN_URL``, ``ATLASSIAN_JIRA_PROJECT_KEY`` and a
 credential; without them the line says "not configured" and that is not a
 failure. A credential Jira refuses is a failure: Jira answers a count from an
-unrecognised caller with 200 and zero, so the credential is proved first. No
-coordinate is
+unrecognised caller with 200 and zero, so the credential is proved first. The
+site and key must pass the allowlist in ``scripts/pm/_atlassian_guard.py``
+before any request carries the credential. No coordinate is
 held here (``D-026``). Unlike ``generate_report.py``, the Plaza's ``.env`` wins
 over the environment: this command is meant to be run from other checkouts,
 whose shells export their own project key, and it first reported a sibling
@@ -41,6 +42,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "pm"))
+
+from _atlassian_guard import (  # noqa: E402
+    AtlassianGuardError,
+    validate_atlassian_site,
+    validate_jira_project_key,
+)
 
 SIBLINGS = ("pr-gate", "td2do")
 MILESTONE_ROW = re.compile(r"^\|\s*\*\*(M1[3-5])\*\*\s*\|([^|]*)\|(.*)\|\s*$")
@@ -324,6 +333,10 @@ def report_jira(plaza: Path) -> tuple:
     zero, not a 401, so a revoked token would read as an empty board. One call
     to an endpoint that does refuse anonymous callers comes first, as
     ``scripts/sprint_5_gate.py`` does.
+
+    Nothing is sent until the site and key pass the repository's Atlassian
+    allowlist: a misdirected ``.env`` or environment must not carry the
+    credential to another host.
     """
     try:
         site, key, token = jira_settings(plaza)
@@ -332,7 +345,12 @@ def report_jira(plaza: Path) -> tuple:
     if not (site and key and token):
         return ["Jira: not configured (see .env.example)"], []
 
-    host = re.sub(r"^https?://", "", site).rstrip("/")
+    try:
+        host = validate_atlassian_site(site)
+        key = validate_jira_project_key(key, read_only=True)
+    except AtlassianGuardError as exc:
+        return ["Jira: not read"], [f"Jira: {str(exc).splitlines()[0]}"]
+
     counts = {}
     try:
         jira_read(host, token, "/rest/api/3/myself")
