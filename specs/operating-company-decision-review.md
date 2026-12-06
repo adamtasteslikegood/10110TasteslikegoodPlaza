@@ -32,6 +32,80 @@ document entitled to hold it; this file is not that document.
 
 ---
 
+## 0. Owner answers recorded so far
+
+Given by the owner on 2026-12-06, after this review was first pushed. They are
+recorded here in condensed form and are **not yet written into the entitled
+documents**: no `D-nnn` has changed and conflict §4.16 is still open. The
+questions below are left as first asked so the answers can be read against
+them.
+
+| Id | Answer | What it changes when propagated |
+|---|---|---|
+| `Q-04` | **The td2do ledger, with GitHub Issues, once it is built.** The ledger holds the key and any recorded state, notes, context and summaries, and is the source of truth for keyed work. GitHub Issues is the second source and the fallback when the ledger cannot be reached. GitHub, Jira and Linear tickets link to the ledger item, and through its key to each other; the platforms' own links to one another become the second level of authority. If tickets were already linked before the ledger keyed them, the ledger looks for them on the other platforms, so nothing is duplicated and the links are reinforced. A central record of state outside the platforms is what lets board drift and cross-platform disagreement be settled without a full investigation at every status check. | `D-031`'s "a `PLZG` ticket", `D-032` and `D-026` once phase 1.2 passes. Until then they hold as written. Adds to the td2do ledger spec: look-up of already-linked tickets before minting, and recorded state on the ledger item. |
+| `Q-06` | **No waiting on the owner, except for permission, credential and tool-guard changes.** Option (c). | How M13 and M14 stage 2 close; `Q-16` is answered by the same exception for now (a guarded edit waits). |
+| `Q-01` | **Yes, and it is not "the Plaza repository as a project".** See below. | `D-038`, and the shape of phase 2. |
+| `Q-02` | **None of (a)–(c): the tutorial comes last.** See below. | The storyboard's place in the sequence; `D-008`, `D-009`, `D-019`; M5 and M6. |
+
+### `Q-01`, as answered
+
+The always-present workspace is a **component of the Plaza**: an office
+designer, a build mode inside the app. The Plaza is to be engineered as its own
+integrated CI/CD "with a face", for the UI it is part of, in the sense of "the
+app *is* the IDE": changes to the app are described, designed and implemented
+from inside the app being engineered.
+
+That is distinct from setting the workspace directory to the
+`10110TasteslikegoodPlaza` repository. In that case the characters work on it
+as on any other project, without awareness that it is the code they are running
+on, even when told. The owner tried exactly this during an M11–M12 acceptance
+session: the agents explored the repository and explained the architecture
+correctly, and still did not take in that they were inside it.
+
+So the office designer is not an ordinary department pointed at a particular
+folder. It knows what it is working on. This replaces the reading in the draft
+roadmap's first version of phase 2.
+
+### `Q-02`, as answered
+
+The Week 1 tutorial becomes a thing **once the project is fully functional**,
+office designer included. The order is:
+
+1. Build the office from inside the app. This is what makes it a real UI for
+   the agent layer and a home for artifacts.
+2. Fill it with the owner's agent teams, working, with the orchestration shown
+   visually.
+3. Only then repackage the app as a game, with a storyboard that is a tutorial
+   that is the onboarding.
+
+Building from inside is also how the limits of "ask for anything" get found.
+The owner's two examples:
+
+- **Form can change radically at no cost to function.** An office in floating
+  mountains, or half under water, looks nothing like a square building and makes
+  no difference to how the bridge delegates work.
+- **A small-sounding request can reach outside the game.** A garbage
+  incinerator that lets the user "burn" artifacts, files or remote content, and
+  really removes code, files or Git history without bounds, sounds like more
+  realism and is not acceptable as asked. The app has to keep its working
+  structure and respect file and agent permissions, other people's privacy,
+  local and cloud system settings and filesystems, and secrets.
+
+On offensive or explicit design requests: they may break an agent's guardrails
+or plain decency, and exposing them to people who did not opt in is a real
+harm. Apart from that exposure, such a customisation may have almost no effect
+on the projects and systems underneath.
+
+**This answer was also cut off**, at "…might have almost no effects on the
+projects and systems that run the". The conclusion the owner was drawing from
+that last point is not known and is not guessed.
+
+**Still needed from the owner on `Q-02`:** this defers the tier-1 concept
+document rather than amending it. `D-008` ("if it stops being true the project
+is a game") and `D-009` (rooms are earned) are locked and say the opposite
+order. Whether they are marked `DEFERRED` until the repackaging, or superseded,
+is the owner's call when the ruling is written down.
+
 ## 1. The questions, most blocking first
 
 | Order | Id | Question | Blocks |

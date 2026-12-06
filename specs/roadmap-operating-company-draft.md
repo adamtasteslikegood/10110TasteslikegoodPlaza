@@ -134,10 +134,25 @@ Sketched, not designed. The design is the first deliverable.
 | 2.4 | **Rollback as a commit.** Undoing a change is `git revert` on the integration branch, never a reset or a force push (`D-023`, `G-09`). | A deliberately broken scene change is merged, detected by the gates, reverted by a visible commit, and the last-known-good record moves only forward. |
 | 2.5 | **The domain, switched on.** | An agent in the domain makes one real change to a scene through a PR: gates pass, the lifecycle merges it, the office shows it on next start. No person edits a file. |
 
-**The boundary to hold.** `D-005` constrains the bridge, not the agents: the
-bridge must still not know the UI exists. A domain that edits Godot scenes is an
-ordinary department whose project happens to contain scenes. If building this
-phase makes the bridge special-case the frontend, the design is wrong.
+**Owner answer to `Q-01`, 2026-12-06.** This is a build mode of the app, an
+office designer that knows it is working on the thing it runs in. It is not the
+Plaza repository configured as an ordinary project, where characters work
+without that awareness. The first version of this section had it the other way
+round. The 2.1 design has to say what that awareness consists of and where it
+is held.
+
+**The boundary still to settle.** `D-005` says the bridge must not know the UI
+exists. A designer that knows it is inside the app has to get that knowledge
+from somewhere. Whether it lives in the domain's own instructions and the
+interface description (2.2), leaving the bridge unaware, or needs a change to
+`D-005`, is the first thing the 2.1 design must answer.
+
+**Owner answer to `Q-02`, 2026-12-06.** The tutorial and storyboard come after
+the office is built and working, so this phase and phase 5 no longer wait on a
+concept edit. The design must set where "ask for anything" stops: appearance
+may change freely; anything that deletes files or history, crosses a
+permission, exposes a secret or reaches another person does not follow from a
+design request.
 
 **Depends on:** phase 0.7. **Next document to write:** the 2.1 design, by a
 grill session and then a written spec in `docs/superpowers/specs/`.
