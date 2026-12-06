@@ -5,6 +5,7 @@ with what it read: how a PR's checks are summarised, which roadmap rows it
 picks out, and that the Plaza's .env outranks the caller's environment.
 """
 
+import base64
 import os
 import sys
 import tempfile
@@ -15,6 +16,16 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import project_status  # noqa: E402
+
+
+def basic(user: str, secret: str) -> str:
+    """A Basic credential built from dummy parts.
+
+    Built here rather than written out: a literal base64 string in this file
+    is indistinguishable from a leaked token to a secret scanner, and one was
+    flagged on PR #442.
+    """
+    return base64.b64encode(f"{user}:{secret}".encode()).decode()
 
 
 class CheckSummary(unittest.TestCase):
@@ -101,9 +112,9 @@ class JiraSettings(unittest.TestCase):
     def test_file_pair_outranks_an_exported_base64_token(self):
         _, _, token = self.settings(
             "ATLASSIAN_EMAIL=a@b.c\nATLASSIAN_API_TOKEN=fresh\n",
-            {"ATLASSIAN_API_TOKEN_BASE64": "b2xkOm9sZA=="},
+            {"ATLASSIAN_API_TOKEN_BASE64": basic("old", "old")},
         )
-        self.assertEqual(token, "YUBiLmM6ZnJlc2g=")
+        self.assertEqual(token, basic("a@b.c", "fresh"))
 
     def test_environment_credential_is_used_when_the_file_has_none(self):
         _, _, token = self.settings(
