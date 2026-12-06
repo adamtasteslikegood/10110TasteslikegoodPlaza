@@ -4,7 +4,7 @@ title: Decision review and owner questions for the operating-company direction
 tier: 4
 authority: research
 status: DRAFT
-doc_set_version: 0.2.18
+doc_set_version: 0.2.19
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [OPERATING-COMPANY-DIRECTION, DECISION-REGISTER, SPEC-DRIVERS-025, ROADMAP]
@@ -34,11 +34,14 @@ document entitled to hold it; this file is not that document.
 
 ## 0. Owner answers recorded so far
 
-Given by the owner on 2026-12-06, after this review was first pushed. They are
-recorded here in condensed form and are **not yet written into the entitled
-documents**: no `D-nnn` has changed and conflict §4.16 is still open. The
-questions below are left as first asked so the answers can be read against
-them.
+Given by the owner on 2026-12-06, after this review was first pushed, and
+**now written into the entitled documents** as doc set 0.2.19: `Q-00` and
+`Q-01` as `D-042`, `Q-02` as `D-040` and `D-041` (with `D-008` and `D-019`
+`DEFERRED` and `D-009` `SUPERSEDED`), `Q-04` as `D-044`, `Q-06` as `D-043`.
+The register and `PLATFORM-DECISIONS` are the record; this table is the
+condensed account of what was said. The questions below are left as first
+asked so the answers can be read against them, and the verdict table in §2
+predates the rulings.
 
 | Id | Answer | What it changes when propagated |
 |---|---|---|
@@ -102,11 +105,34 @@ systems that run the". The owner then said the point was made and gave the
 `Q-00` answer above: what matters for scope is the interface boundary, not how
 a request looks.
 
-**Still needed from the owner on `Q-02`:** this defers the tier-1 concept
-document rather than amending it. `D-008` ("if it stops being true the project
-is a game") and `D-009` (rooms are earned) are locked and say the opposite
-order. Whether they are marked `DEFERRED` until the repackaging, or superseded,
-is the owner's call when the ruling is written down.
+**Follow-up, same day.** Asked whether `D-008` and `D-009` are deferred or
+superseded, the owner said: deferred until the repackaging, the part of the
+roadmap that builds the user's game experience (scenes, storyboards, tutorial
+and onboarding) along with what the first roadmap called "just polish": main
+menu, user profile, videos, settings. For now the game is in development, with
+the working bridge and agent layers as the primary purpose and the foundation
+the rest of the interface is built around. The owner is the only user and the
+UI has not moved since M6–M8, so a development version of the office-design
+feature advances the game and tests the layers end to end at once. The UI is
+in permanent design mode and the design-office domain is the first additional
+domain.
+
+On reflection the owner added that "superseded or radically re-stated" fits
+`D-009` better: the tutorial will still be the onboarding, but what is unlocked
+is more like an agent, a domain leader or a guide for a domain that opens the
+next functional feature, and the map behind locked doors is a fresh canvas for
+the player to paint the next piece of the design on. That is `D-040`.
+
+Also said, and **not** turned into a decision: the owner may bring project
+design conversations like this one into the UI, since "the app is the IDE"
+describes the project better than a game with a storyboard. And the tone to
+aim for: "GTA 6 with daily standups and basketball nets over rubbish cans and
+not-optional tie-dyed Tuesdays."
+
+**One inference to check.** `D-019` (the Week 1 scene spine) was marked
+`DEFERRED` along with `D-008`, because the owner deferred "scenes,
+storyboards". `D-010` (the assistant is scripted, not an agent) was left
+`LOCKED` and untouched. Say so if either is wrong.
 
 ## 1. The questions, most blocking first
 

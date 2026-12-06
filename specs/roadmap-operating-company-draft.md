@@ -4,7 +4,7 @@ title: Draft roadmap — from M13–M15 to the self-building agent company
 tier: 3
 authority: derived
 status: DRAFT
-doc_set_version: 0.2.18
+doc_set_version: 0.2.19
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [OPERATING-COMPANY-DIRECTION, ROADMAP, BRIDGE-PLATFORM-DESIGN]
@@ -62,7 +62,12 @@ P2  The office builds the office (Plaza) ──┤ parallel
 P3  The conductor                        ──┘ needs P1 and P2
 P4  Ceremonies                           ── needs P3
 P5  The office shows the work            ── grows with P3 and P4
+P6  Repackaged as a game                 ── last (D-041)
 ```
+
+**Framing, per `D-041`.** The app is the IDE. Through P0–P5 the working bridge
+and agent layers are the point, the UI is in permanent design mode, and the
+only user is the owner. Nothing in P0–P5 waits on a storyboard.
 
 **Why the office domain comes before the other teams.** It is the one domain
 whose project is always present, whose output is visible in the window the
@@ -152,7 +157,7 @@ it.
 
 **Owner answer to `Q-02`, 2026-12-06.** The tutorial and storyboard come after
 the office is built and working, so this phase and phase 5 no longer wait on a
-concept edit. The design must set where "ask for anything" stops: appearance
+concept edit (`D-041`). The design must set where "ask for anything" stops: appearance
 may change freely; anything that deletes files or history, crosses a
 permission, exposes a secret or reaches another person does not follow from a
 design request.
@@ -215,6 +220,20 @@ the deferred M5 (assistant) and M6 (unlocks, map) are either scheduled or
 retired (`Q-02`).
 
 Much of this phase is the office domain's own backlog once phase 2 is running.
+
+## 8a. Phase 6 — repackaged as a game
+
+**Goal (`D-041`, `D-040`, `D-008`):** someone who is not the owner can start
+the app and be led through it.
+
+Named only; nothing here is designed. It holds everything deferred to the end:
+the storyboard and its scenes, the tutorial that is the onboarding, unlocks
+that open working capabilities and blank canvas (`D-040`), the scripted
+assistant (M5), the map (M6), and what the first roadmap called polish: main
+menu, user profile, videos, settings. The Week 1 storyboard is rewritten for it
+by the owner.
+
+**Next document to write:** none until P5 is in use.
 
 ## 9. What happens to M13, M14 and M15
 

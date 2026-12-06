@@ -4,8 +4,8 @@ title: Spec Drivers v0.2.5 — what this doc-set version must produce
 tier: 0
 authority: constitution
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
@@ -542,7 +542,7 @@ and M15 hosted durability. M6 Engineering access additionally requires execution
 support while preserving earned unlocks and SB-08/SB-09 order. No runtime delivery,
 second playable department, concurrency or new acceptance is claimed here.
 
-### 4.16 The owner's direction of 2026-12-06 versus the registered scope — **OPEN**
+### 4.16 The owner's direction of 2026-12-06 versus the registered scope — **OPEN, partly ruled**
 
 Raised 2026-12-06 (`PLZG-320`). Entries §4.13–§4.15 were added after the count
 at the top of this section was last edited; this entry does not correct that
@@ -572,9 +572,18 @@ The full list of documents that differ, with the kind of change each would
 need, is §4 of the direction document. The questions that would settle it are
 in [`OC-DECISION-REVIEW`](../operating-company-decision-review.md).
 
-**Not resolved here.** No document has been edited to match the direction. It
-closes when the owner's answers have been written into the entitled documents
-and `doc_set_version` is bumped.
+**Ruled so far, doc set 0.2.19 (2026-12-06).** The owner answered five of the
+review's questions and the answers are written into the entitled documents:
+`D-040` (the unlock mechanic restated, superseding `D-009`), `D-041` (the app
+is the IDE; the game is the last stage), `D-042` (the office designer and its
+boundary, amending `D-038`), `D-043` (work closes on its gates) and `D-044`
+(the td2do ledger as tracker of record, not yet in effect). `D-008` and `D-019`
+are `DEFERRED` to the repackaging stage.
+
+**Still open.** Taxonomy and skills (`D-017`, `D-016`), models (`D-037`),
+meetings (`D-033`/`D-034`), the bridge contract (`D-014`), a home for standing
+delivery rules (§4.11), and the roadmap of record, which still ends at M15.
+This entry closes when those are ruled and `ROADMAP` is replaced or amended.
 
 ## 5. Exit criteria to v1.0.0
 
@@ -587,4 +596,4 @@ cut has not been made** — the set is still `0.2.16`. Making it is the owner's 
 Between here and there, each round closes with the same check: the register has no
 conflict that has been open longer than the round that discovered it.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

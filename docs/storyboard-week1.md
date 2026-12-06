@@ -4,11 +4,11 @@ title: 10110 TastesLike Plaza — Week 1 Storyboard
 tier: 1
 authority: concept
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-04
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: []
-decides: [D-002, D-008, D-009, D-010, D-019]
+decides: [D-002, D-008, D-009, D-010, D-019, D-040]
 enforcement: n/a
 ---
 
@@ -216,4 +216,24 @@ enforcement: n/a
 
 ---
 
-*Last updated: April 2026*
+## Owner ruling, 2026-12-06 — sequencing and the unlock mechanic
+
+Recorded under `PLZG-320` (doc set 0.2.19). **No beat above is changed.**
+
+- The guided story is built last. The office is first built from inside the
+  app and filled with working agent teams; only then is the app repackaged as
+  a game whose storyboard is a tutorial that is the onboarding. `D-008` and
+  `D-019` are `DEFERRED` to that stage, not withdrawn.
+- **`D-040` restates `D-009`.** Progress is still earned by what the player
+  completes. What opens is a working capability: an agent, a domain leader, or
+  a guide standing for a domain opens the next functional feature. The map
+  behind a locked door is a fresh canvas for the player to design the next
+  piece of the office on.
+
+Scenes above that hand over a finished floor (`SB-08`, `SB-15`–`SB-17`) will
+need rewriting to match `D-040` at the repackaging. That rewrite changes beats
+and is the owner's to sign then; it is not made here.
+
+---
+
+*Last updated: December 2026*

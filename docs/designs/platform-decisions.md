@@ -4,12 +4,12 @@ title: Platform Decisions — engine, transport, data layer, licence, repo polic
 tier: 2
 authority: implementation
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
-decides: [D-003, D-005, D-015, D-016, D-018, D-021, D-022, D-023, D-024, D-029, D-030, D-031, D-032, D-034, D-035, D-036, D-037, D-038, D-039]
+decides: [D-003, D-005, D-015, D-016, D-018, D-021, D-022, D-023, D-024, D-029, D-030, D-031, D-032, D-034, D-035, D-036, D-037, D-038, D-039, D-041, D-042, D-043, D-044]
 enforcement: asserted
 gates: [Validate Specs:live]
 weakest_claim: Nine of these were already made, already evidenced,
@@ -650,6 +650,90 @@ This deliberately brings bounded persistent project notes into M12; M13 retains
 richer application history and explicit task/state recovery. `D-036` diagnostic
 archives remain separate and must never prune these files.
 
+### `D-041` — The app is the IDE; the game is the last stage
+
+Owner ruling 2026-12-06 (`PLZG-320`). While the project is in development, the
+working bridge and agent layers doing real work are its primary purpose and
+the foundation the rest of the interface is built around. The UI is in
+permanent design mode. The game experience — scenes, storyboard, tutorial and
+onboarding, main menu, user profile, videos, settings, M5 and M6 — is the
+final stage of the roadmap, where the app is repackaged as a game.
+
+Why: the owner is the only user, and the frontend has not grown since M6–M8.
+Building the office from inside the app (`D-042`) advances the game and tests
+every layer end to end in the same work. `D-008` still holds and waits for that
+stage; `D-040` restates what its unlocks open.
+
+Scope test: this survives replacing the frontend. It is an order of work, not
+a property of Godot.
+
+### `D-042` — The office designer
+
+Owner ruling 2026-12-06 (`PLZG-320`). **No design or code exists yet**; this
+fixes what a design must respect.
+
+- **What it is.** A build mode that is a component of the Plaza: changes to
+  the app are described, designed and made from inside the app. It is present
+  at all times, including when no valid project is configured, and it is the
+  first domain added beyond the catalogue's departments.
+- **What it is not.** The Plaza repository configured as the project. There
+  the characters work as on any other codebase and do not take in that it is
+  the code they run on; the owner observed exactly that in an M11–M12
+  acceptance session. The designer knows what it is working on.
+- **Hard boundary.** How the bridge's input and output interact with the UI is
+  fixed for the designer. It may not change that interface, and may not edit
+  or redesign the bridge to make possible an office feature the present app
+  cannot support. `D-005` therefore stands unchanged: the designer's awareness
+  lives in its own instructions and a written interface description, and the
+  bridge still does not know the UI exists.
+- **Amends `D-038`.** The designer's workspace is in addition to the one
+  configured project and needs no Chief Architect setup. Everything else in
+  `D-038` holds, including guarded execution.
+- **Rollback.** Every change can be undone to a last known good version, by
+  commits that stay in history (`D-023`).
+- **Where "ask for anything" stops.** Appearance may change freely: an office
+  in floating mountains or half under water delegates work exactly as a square
+  one does. A request that would delete files or Git history, cross a file or
+  agent permission, expose a secret, or reach another person or system does
+  not follow from a design request, however it is dressed. The owner's example
+  is an incinerator that really removes what is thrown in.
+
+Not decided here: a later, board-meeting-style way to propose changes to the
+working design of the app itself.
+
+### `D-043` — Work closes on its gates, not on the owner
+
+Owner ruling 2026-12-06 (`PLZG-320`). A milestone, like a PR under `D-031`,
+closes when its machine-checkable gates pass. It does not wait for the owner,
+**except** where the change touches permissions, credentials or the tool
+guard. An owner check made later is a follow-up that can reopen the work.
+
+Why: merging is not shipping. Nothing here serves production, so a defect
+found after a merge is filed and handed to whoever picks the work up next.
+`D-031`'s exclusions (security findings, a failing required check, the
+ticket's own acceptance) are unchanged, and `dev` → `main` is still outside
+both decisions.
+
+### `D-044` — The tracker of record is the td2do ledger, once built
+
+Owner ruling 2026-12-06 (`PLZG-320`). **Not in effect yet: the ledger does not
+exist.** Until its first acceptance case passes in td2do, `D-026`, `D-031` and
+`D-032` hold exactly as written.
+
+When it is in effect: the ledger holds the key and the recorded state, notes,
+context and summaries for keyed work, and is the source of truth. GitHub
+Issues is the second source and the fallback when the ledger cannot be
+reached. GitHub, Jira and Linear tickets link to the ledger item and, through
+its key, to each other; the platforms' own links to one another are the second
+level of authority. Before minting a key the ledger looks for tickets already
+linked on the other platforms, so nothing is duplicated and existing links are
+reinforced.
+
+Why: a central record of state outside the platforms lets board drift and
+cross-platform disagreement be settled without a full investigation at every
+status check. The contract itself belongs to td2do; this decision records only
+what the Plaza will treat as the record.
+
 ## 4. Adding a decision here
 
 Same procedure as any entitled document —
@@ -661,4 +745,4 @@ not here. Add the `D-nnn` to this file's `decides:` list and to
 `scripts/validate_specs.py` fails the build if the two disagree, and now also fails
 if a document declares `decides:` without an authority licensed to originate.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

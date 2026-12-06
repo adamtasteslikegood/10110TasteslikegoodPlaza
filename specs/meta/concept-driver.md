@@ -4,8 +4,8 @@ title: Concept Driver — the storyboard as the origin of concept
 tier: 0
 authority: constitution
 status: ACTIVE
-doc_set_version: 0.2.18
-last_updated: 2026-10
+doc_set_version: 0.2.19
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
@@ -69,7 +69,10 @@ Two locked constraints the contract enforces, both easy to violate by accident:
   the player's always-on companion, distinct from every agent NPC (`D-010`).
   Scenes must not blur the two.
 - **Unlocks are earned, never handed over.** Completed tasks gate rooms; onboarding
-  completion *is* world expansion (`D-009`).
+  completion *is* world expansion (`D-009`). Restated by `D-040` on 2026-12-06:
+  what opens is a working capability and a blank canvas to design on, and the
+  mechanic is built in the roadmap's last stage (`D-041`). Scenes written before
+  that ruling follow `D-009` and are rewritten then, not now.
 
 ## 3. Scene index
 
@@ -123,7 +126,9 @@ file was read; the two do not match.
 
 Both versions agree on the co-founder framing, tutorial-as-onboarding, earned
 unlocks, and the M1/M4/M8 spine — those were never in dispute and are registered as
-`D-002`, `D-008`, and `D-009` in [`decision-register.md`](decision-register.md).
+`D-002`, `D-008`, and `D-009` in [`decision-register.md`](decision-register.md). (Since
+2026-12-06 `D-008` is `DEFERRED` and `D-009` is `SUPERSEDED` by `D-040`; see the
+register.)
 
 **Why this mattered enough to write down:** until this pass, the document that
 `CLAUDE.md`, `specs/README.md`, and `Docs/files/README.md` all called the source of
@@ -146,4 +151,4 @@ scene-level acceptance criteria and therefore block tasks:
 These are concept decisions. Only the human owner may close them, and the close
 lands in `STORYBOARD-W1` first — never here, and never in a task.
 
-*Doc set version: 0.2.18 · Last updated: October 2026*
+*Doc set version: 0.2.19 · Last updated: December 2026*

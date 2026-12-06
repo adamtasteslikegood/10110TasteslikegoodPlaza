@@ -4,7 +4,7 @@ title: The Plaza as a self-building agent company — owner direction, 2026-12-0
 tier: 2
 authority: implementation
 status: DRAFT
-doc_set_version: 0.2.18
+doc_set_version: 0.2.19
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, PLATFORM-DECISIONS, BRIDGE-PLATFORM-DESIGN, AGENT-DIRECTORY]
@@ -20,10 +20,17 @@ weakest_claim: No part of the direction below is built, approved or ratified
 **Status: DRAFT, for owner review (`PLZG-320`).** No part of the direction below is built, approved or ratified.
 This document records what the owner said on 2026-12-06, compares it with what
 the repositories hold today, and lists every governed document that states a
-different scope. It declares no `decides:` and changes no `D-nnn`. Until the
-owner ratifies it, [`specs/roadmap.md`](../../specs/roadmap.md) and the
+different scope. It declares no `decides:`. Until the
+owner ratifies the rest, [`specs/roadmap.md`](../../specs/roadmap.md) and the
 [decision register](../../specs/meta/decision-register.md) stay in force exactly
 as written.
+
+**Rulings so far (doc set 0.2.19).** The owner has answered five questions,
+and those answers are now decisions `D-040`–`D-044` in the
+[register](../../specs/meta/decision-register.md). Where a row in §4 names
+`D-008`, `D-009`, `D-038`, `D-031`/`D-032`/`D-026` or milestone acceptance, the
+register now holds the ruling and wins over this draft. The rest of §4 is
+still open.
 
 Companion documents:
 
