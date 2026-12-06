@@ -218,7 +218,10 @@ async def test_duplicate_during_commit_executes_once(durable):
     finally:
         controls["release"].set()
     await asyncio.gather(first, duplicate)
-    await wait_for(lambda: session._inflight is None)
+    await wait_for(
+        lambda: session._inflight is None
+        and any(p["type"] == "domain_result" for p in packets)
+    )
     terminal = next(p for p in packets if p["type"] == "domain_result")
     await manager.handle(command, context=context(), emit=emit)
     assert packets[-1] == terminal and len(owner.calls) == 1
@@ -246,7 +249,10 @@ async def test_cancelled_exact_commit_drains_and_preserves_disposition(
     finally:
         controls["release"].set()
     await caller
-    await wait_for(lambda: session._inflight is None)
+    await wait_for(
+        lambda: session._inflight is None
+        and any(p["type"] == "domain_result" for p in packets)
+    )
     terminal = coordinator.replay(session.domain_session_id, 0).entries[0]
     assert terminal["output_id"] == "1"
     assert terminal["status"] == ("success" if kind == "terminal" else "cancelled")
@@ -283,7 +289,10 @@ async def test_cancel_during_accept_delivery_settles_without_dispatch(durable):
     finally:
         release.set()
     await asyncio.wait_for(caller, 3)
-    await wait_for(lambda: session._inflight is None)
+    await wait_for(
+        lambda: session._inflight is None
+        and any(p["type"] == "domain_result" for p in packets)
+    )
     terminal = coordinator.replay(session.domain_session_id, 0).entries[0]
     assert terminal["status"] == "cancelled" and terminal["output_id"] == "1"
     assert not owner.calls
