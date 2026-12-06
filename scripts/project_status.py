@@ -12,13 +12,17 @@ Exit status: 0 when everything asked for was read. 1 when a remote or service
 could not be reached -- the read-out is still printed, with the gap named,
 because a partial answer that says where it is partial beats none.
 
-Repositories are the Plaza (wherever this script lives) and its siblings
-``pr-gate`` and ``td2do`` beside the Plaza's main checkout. Override with
-``PLAZA_STATUS_REPOS``, a list of paths separated by ``os.pathsep``.
+Repositories are the Plaza (the working tree this script lives in, so a
+worktree answers for itself) and its siblings ``pr-gate`` and ``td2do`` beside
+the Plaza's main checkout. Override with ``PLAZA_STATUS_REPOS``, a list of
+paths separated by ``os.pathsep``.
 
-Jira is read only when the Plaza's ``.env`` or the environment carries
-``ATLASSIAN_URL``, ``ATLASSIAN_JIRA_PROJECT_KEY`` and a credential; without
-them the line says "not configured" and that is not a failure. No coordinate is
+Jira is read only when the ``.env`` in the Plaza's main checkout or the
+environment carries ``ATLASSIAN_URL``, ``ATLASSIAN_JIRA_PROJECT_KEY`` and a
+credential; without them the line says "not configured" and that is not a
+failure. A credential Jira refuses is a failure: Jira answers a count from an
+unrecognised caller with 200 and zero, so the credential is proved first. No
+coordinate is
 held here (``D-026``). Unlike ``generate_report.py``, the Plaza's ``.env`` wins
 over the environment: this command is meant to be run from other checkouts,
 whose shells export their own project key, and it first reported a sibling
@@ -70,30 +74,59 @@ def main_checkout(start: Path) -> Path:
 
 
 def repositories(script_dir: Path) -> list:
+    """The Plaza working tree this script sits in, then its siblings.
+
+    A worktree reports its own branch and uncommitted files: the main
+    checkout's would read as an answer about the tree the session is in. The
+    siblings are beside the main checkout, wherever the worktree is.
+    """
     override = os.environ.get("PLAZA_STATUS_REPOS")
     if override:
         return [Path(p).expanduser() for p in override.split(os.pathsep) if p]
-    plaza = main_checkout(script_dir)
-    return [plaza] + [plaza.parent / name for name in SIBLINGS]
+    here = Path(run(["git", "rev-parse", "--show-toplevel"], script_dir))
+    main = main_checkout(script_dir)
+    return [here] + [main.parent / name for name in SIBLINGS]
+
+
+def env_home(plaza: Path) -> Path:
+    """The checkout whose ``.env`` configures Jira: the main one.
+
+    ``.env`` is untracked, so a worktree does not carry it.
+    """
+    try:
+        return main_checkout(plaza)
+    except (Unreachable, IndexError):
+        return plaza
 
 
 def integration_branch(repo: Path) -> str:
-    """The remote's default branch, e.g. ``origin/dev``.
+    """The remote's default branch, e.g. ``origin/dev``, fetched if absent.
 
-    ``origin/HEAD`` is unset in single-branch and CI clones, so the remote is
-    asked next. There is no guess after that: a wrong base gives ahead/behind
+    The remote is asked on every run. ``origin/HEAD`` is a local copy: unset
+    in single-branch and CI clones, and stale once the default branch changes.
+    It answers only when the remote does not, and that run already lists a
+    failed fetch. There is no guess after that: a wrong base gives ahead/behind
     and roadmap rows that look like an answer, which is the stale-state
     failure this command exists to catch.
+
+    A single-branch clone does not track the default branch, so the ref is
+    fetched by name when it is missing.
     """
     try:
-        return run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo)
+        listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
     except Unreachable:
-        pass
-    listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
+        return run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo)
     match = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", listing, re.MULTILINE)
     if not match:
         raise Unreachable("origin does not name a default branch")
-    return f"origin/{match.group(1)}"
+    name = match.group(1)
+    tracking = f"refs/remotes/origin/{name}"
+    try:
+        run(["git", "rev-parse", "--verify", "--quiet", tracking], repo)
+    except Unreachable:
+        refspec = f"+refs/heads/{name}:{tracking}"
+        run(["git", "fetch", "--quiet", "origin", refspec], repo)
+    return f"origin/{name}"
 
 
 def check_summary(rollup: list) -> str:
@@ -217,16 +250,20 @@ def parse_env(text: str) -> dict:
 
 
 def credential(values: dict) -> str | None:
-    """The Basic credential one source carries, in either of its two forms."""
-    token = values.get("ATLASSIAN_API_TOKEN_BASE64") or values.get(
-        "ATLASSIAN_API_TOKEN_BASE64_USEREMAIL"
-    )
-    if token:
-        return token
+    """The Basic credential one source carries, in either of its two forms.
+
+    The email and token pair comes first, as in ``scripts/sprint_5_gate.py``:
+    the base64 variables are a derived copy, and a derived copy is the one
+    left stale when the token is rotated.
+    """
     if values.get("ATLASSIAN_EMAIL") and values.get("ATLASSIAN_API_TOKEN"):
         pair = f"{values['ATLASSIAN_EMAIL']}:{values['ATLASSIAN_API_TOKEN']}"
         return base64.b64encode(pair.encode()).decode()
-    return None
+    return (
+        values.get("ATLASSIAN_API_TOKEN_BASE64")
+        or values.get("ATLASSIAN_API_TOKEN_BASE64_USEREMAIL")
+        or None
+    )
 
 
 def jira_settings(plaza: Path) -> tuple:
@@ -247,32 +284,49 @@ def jira_settings(plaza: Path) -> tuple:
     return pick("ATLASSIAN_URL"), pick("ATLASSIAN_JIRA_PROJECT_KEY"), token
 
 
+def jira_read(host: str, token: str, path: str, query: dict | None = None) -> dict:
+    """One authenticated Jira call: a GET, or a POST when ``query`` is given."""
+    request = urllib.request.Request(
+        f"https://{host}{path}",
+        data=json.dumps(query).encode() if query is not None else None,
+        headers={
+            "Authorization": f"Basic {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+        return json.load(answer)
+
+
 def report_jira(plaza: Path) -> tuple:
+    """The open and in-progress counts, once the credential is proved.
+
+    Jira answers a count from a caller it does not recognise with 200 and
+    zero, not a 401, so a revoked token would read as an empty board. One call
+    to an endpoint that does refuse anonymous callers comes first, as
+    ``scripts/sprint_5_gate.py`` does.
+    """
     site, key, token = jira_settings(plaza)
     if not (site and key and token):
         return ["Jira: not configured (see .env.example)"], []
 
     host = re.sub(r"^https?://", "", site).rstrip("/")
     counts = {}
-    for label, clause in (
-        ("open", "statusCategory != Done"),
-        ("in progress", 'statusCategory = "In Progress"'),
-    ):
-        body = json.dumps({"jql": f'project = "{key}" AND {clause}'}).encode()
-        request = urllib.request.Request(
-            f"https://{host}/rest/api/3/search/approximate-count",
-            data=body,
-            headers={
-                "Authorization": f"Basic {token}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
-                counts[label] = json.load(answer)["count"]
-        except (urllib.error.URLError, KeyError, ValueError, OSError) as exc:
-            return [f"Jira {key}: unreadable"], [f"Jira {key}: {exc}"]
+    try:
+        jira_read(host, token, "/rest/api/3/myself")
+        for label, clause in (
+            ("open", "statusCategory != Done"),
+            ("in progress", 'statusCategory = "In Progress"'),
+        ):
+            counts[label] = jira_read(
+                host,
+                token,
+                "/rest/api/3/search/approximate-count",
+                {"jql": f'project = "{key}" AND {clause}'},
+            )["count"]
+    except (urllib.error.URLError, KeyError, ValueError, OSError) as exc:
+        return [f"Jira {key}: unreadable"], [f"Jira {key}: {exc}"]
     return [
         f"Jira {key}: about {counts['open']} open, "
         f"{counts['in progress']} in progress"
@@ -321,7 +375,7 @@ def main() -> int:
         print()
         problems += found
 
-    lines, found = report_jira(plaza)
+    lines, found = report_jira(env_home(plaza))
     print("\n".join(lines))
     problems += found
 

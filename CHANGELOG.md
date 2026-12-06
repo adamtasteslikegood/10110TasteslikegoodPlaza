@@ -28,6 +28,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - It can be run from another checkout by path. The Plaza's `.env` outranks the
   caller's environment for the Jira coordinates, because a shell in a sibling
   repository exports its own project key.
+- Run from a worktree, it reports that worktree's branch and uncommitted
+  files; the siblings and the Jira `.env` are found from the main checkout.
+- The remote is asked for its default branch on every run, and a Jira
+  credential is proved before a count is read: Jira answers a caller it does
+  not recognise with 200 and zero, which read as an empty board.
 
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 

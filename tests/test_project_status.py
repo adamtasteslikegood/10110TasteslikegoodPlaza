@@ -6,10 +6,13 @@ picks out, and that the Plaza's .env outranks the caller's environment.
 """
 
 import base64
+import io
+import json
 import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -93,6 +96,38 @@ class MilestoneRows(unittest.TestCase):
         self.assertEqual(hits, ["M13", "M15"])
 
 
+class Repositories(unittest.TestCase):
+    def fake(self, args, cwd):
+        if args[1] == "rev-parse":
+            return "/w/plaza-wt"
+        return (
+            "worktree /w/plaza\nHEAD abc\nbranch refs/heads/dev\n\nworktree /w/plaza-wt"
+        )
+
+    def test_a_worktree_answers_for_itself_with_siblings_beside_the_main_checkout(
+        self,
+    ):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with mock.patch.object(project_status, "run", self.fake):
+                repos = project_status.repositories(Path("/w/plaza-wt/scripts"))
+        self.assertEqual(
+            repos, [Path("/w/plaza-wt"), Path("/w/pr-gate"), Path("/w/td2do")]
+        )
+
+    def test_env_file_is_read_from_the_main_checkout(self):
+        with mock.patch.object(project_status, "run", self.fake):
+            self.assertEqual(
+                project_status.env_home(Path("/w/plaza-wt")), Path("/w/plaza")
+            )
+
+    def test_env_home_of_a_path_that_is_no_checkout_is_itself(self):
+        def fake(args, cwd):
+            raise project_status.Unreachable("not a repository")
+
+        with mock.patch.object(project_status, "run", fake):
+            self.assertEqual(project_status.env_home(Path("/w/x")), Path("/w/x"))
+
+
 class JiraSettings(unittest.TestCase):
     def settings(self, file_text, ambient):
         with tempfile.TemporaryDirectory() as tmp:
@@ -116,6 +151,14 @@ class JiraSettings(unittest.TestCase):
         )
         self.assertEqual(token, basic("a@b.c", "fresh"))
 
+    def test_pair_outranks_a_base64_copy_in_the_same_source(self):
+        _, _, token = self.settings(
+            "ATLASSIAN_EMAIL=a@b.c\nATLASSIAN_API_TOKEN=fresh\n"
+            f"ATLASSIAN_API_TOKEN_BASE64={basic('old', 'old')}\n",
+            {},
+        )
+        self.assertEqual(token, basic("a@b.c", "fresh"))
+
     def test_environment_credential_is_used_when_the_file_has_none(self):
         _, _, token = self.settings(
             "ATLASSIAN_URL=h\n", {"ATLASSIAN_API_TOKEN_BASE64": "x"}
@@ -128,6 +171,48 @@ class JiraSettings(unittest.TestCase):
                 lines, problems = project_status.report_jira(Path(tmp))
         self.assertEqual(problems, [])
         self.assertIn("not configured", lines[0])
+
+
+class JiraRead(unittest.TestCase):
+    ENV = "ATLASSIAN_URL=h.example\nATLASSIAN_JIRA_PROJECT_KEY=KEY\n"
+
+    def report(self, urlopen):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".env").write_text(
+                self.ENV + f"ATLASSIAN_API_TOKEN_BASE64={basic('u', 's')}\n"
+            )
+            with mock.patch.dict(os.environ, {}, clear=True):
+                with mock.patch.object(
+                    project_status.urllib.request, "urlopen", urlopen
+                ):
+                    return project_status.report_jira(Path(tmp))
+
+    def test_a_refused_credential_is_a_gap_not_an_empty_board(self):
+        asked = []
+
+        def urlopen(request, timeout):
+            asked.append(request.full_url)
+            if request.full_url.endswith("/myself"):
+                raise urllib.error.HTTPError(
+                    request.full_url, 401, "Unauthorized", {}, None
+                )
+            return io.BytesIO(json.dumps({"count": 0}).encode())
+
+        lines, problems = self.report(urlopen)
+        self.assertEqual(asked, ["https://h.example/rest/api/3/myself"])
+        self.assertEqual(lines, ["Jira KEY: unreadable"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("401", problems[0])
+
+    def test_counts_are_read_once_the_credential_is_accepted(self):
+        answers = iter([{"accountId": "x"}, {"count": 7}, {"count": 2}])
+
+        def urlopen(request, timeout):
+            return io.BytesIO(json.dumps(next(answers)).encode())
+
+        lines, problems = self.report(urlopen)
+        self.assertEqual(problems, [])
+        self.assertEqual(lines, ["Jira KEY: about 7 open, 2 in progress"])
 
 
 class IntegrationBranch(unittest.TestCase):
@@ -149,6 +234,46 @@ class IntegrationBranch(unittest.TestCase):
         with mock.patch.object(project_status, "run", fake):
             with self.assertRaises(project_status.Unreachable):
                 project_status.integration_branch(Path("."))
+
+    def test_the_remote_outranks_a_stale_origin_head(self):
+        def fake(args, cwd):
+            if args[1] == "symbolic-ref":
+                return "origin/main"
+            return "ref: refs/heads/dev\tHEAD\nabc123\tHEAD"
+
+        with mock.patch.object(project_status, "run", fake):
+            self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
+
+    def test_origin_head_answers_when_the_remote_does_not(self):
+        def fake(args, cwd):
+            if args[1] == "ls-remote":
+                raise project_status.Unreachable("offline")
+            return "origin/dev"
+
+        with mock.patch.object(project_status, "run", fake):
+            self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
+
+    def test_an_untracked_default_branch_is_fetched_by_name(self):
+        calls = []
+
+        def fake(args, cwd):
+            calls.append(args)
+            if args[1] == "rev-parse":
+                raise project_status.Unreachable("no such ref")
+            return "ref: refs/heads/dev\tHEAD\nabc123\tHEAD"
+
+        with mock.patch.object(project_status, "run", fake):
+            self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
+        self.assertEqual(
+            calls[-1],
+            [
+                "git",
+                "fetch",
+                "--quiet",
+                "origin",
+                "+refs/heads/dev:refs/remotes/origin/dev",
+            ],
+        )
 
     def test_unreadable_roadmap_is_a_gap_not_a_fallback(self):
         def fake(args, cwd):
