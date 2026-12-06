@@ -51,6 +51,19 @@ and its limits separately from the historical direct API proof below.
 | **M14** | Independent execution workspaces beyond M12's minimum | Planned; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15; no bridge change yet, stage 2 not started); sequencing with M13 to be reviewed |
 | **M15** | Authenticated hosted durable state; hosted provider remains unselected | Planned after M14 |
 
+> **State check, 2026-12-06 (`PLZG-320`).** Added beside the table above, which
+> is left as written. M13's implementation merged in PR #381 on 2026-10-27;
+> owner desktop and OAuth acceptance are what remain, and `PLZG-290` is In
+> Progress. M14 stage 2 merged in PRs #431 (runner contract) and #435 (bridge
+> side); it is not deployed and has no live acceptance. PR #439 is open.
+>
+> **A successor is drafted, not adopted.** The owner's direction of 2026-12-06
+> is recorded in [`OPERATING-COMPANY-DIRECTION`](../docs/designs/2026-12-06-operating-company-direction.md)
+> and a [draft roadmap](roadmap-operating-company-draft.md) proposes the path
+> from M13–M15 to it. Both are `DRAFT`. This document stays the roadmap of
+> record until the owner ratifies a replacement; see open conflict §4.16 in
+> [`spec-drivers-v0.2.5.md`](meta/spec-drivers-v0.2.5.md).
+
 The detailed scope and acceptance contract live in `BRIDGE-PLATFORM-DESIGN`;
 this tier-3 roadmap owns the sequence. These milestones preserve the `D-005`
 boundary: replacing Godot with another client must not require a bridge change.

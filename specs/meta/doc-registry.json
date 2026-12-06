@@ -186,6 +186,30 @@
       "authority": "derived",
       "status": "ACTIVE",
       "note": "DevOps setup guide covering model routing, CI pipeline, issue triage, Claude routines, and release automation. Documents setup procedures; authoritative over nothing. State claims (job counts, file paths, labels) asserted as of last_updated."
+    },
+    {
+      "doc_id": "OPERATING-COMPANY-DIRECTION",
+      "path": "docs/designs/2026-12-06-operating-company-direction.md",
+      "tier": 2,
+      "authority": "implementation",
+      "status": "DRAFT",
+      "note": "Owner direction of 2026-12-06 recorded for review under PLZG-320: goals G-01 to G-10, verified current state, and the list of governed documents that state a different scope. DRAFT; declares no decides and changes no D-nnn. Open conflict 4.16 records the disagreement."
+    },
+    {
+      "doc_id": "ROADMAP-OC-DRAFT",
+      "path": "specs/roadmap-operating-company-draft.md",
+      "tier": 3,
+      "authority": "derived",
+      "status": "DRAFT",
+      "note": "Draft successor roadmap for owner review (PLZG-320). ROADMAP stays the roadmap of record until the owner ratifies a replacement."
+    },
+    {
+      "doc_id": "OC-DECISION-REVIEW",
+      "path": "specs/operating-company-decision-review.md",
+      "tier": 4,
+      "authority": "research",
+      "status": "DRAFT",
+      "note": "Every registered decision read against the 2026-12-06 direction, with owner questions Q-00 to Q-17. Agent recommendations only; decides nothing."
     }
   ],
   "exempt": [

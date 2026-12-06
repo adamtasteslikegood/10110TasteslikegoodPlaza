@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the owner's direction of 2026-12-06, for review (PLZG-320)
+
+- Three `DRAFT` documents, none of which changes a decision, a milestone or the
+  roadmap of record: the direction as goals `G-01`–`G-10` with the list of
+  governed documents that state a different scope
+  (`docs/designs/2026-12-06-operating-company-direction.md`), a draft roadmap
+  from M13–M15 to it (`specs/roadmap-operating-company-draft.md`), and a review
+  of every registered decision with the owner questions `Q-00`–`Q-17`
+  (`specs/operating-company-decision-review.md`).
+- Open conflict §4.16 records that the direction and the governed set
+  disagree. `specs/roadmap.md` gains a dated state check and a pointer to the
+  draft; its table is unchanged.
+
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 
 - Not deployed: the development deploy still runs the earlier code.

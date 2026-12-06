@@ -542,6 +542,40 @@ and M15 hosted durability. M6 Engineering access additionally requires execution
 support while preserving earned unlocks and SB-08/SB-09 order. No runtime delivery,
 second playable department, concurrency or new acceptance is claimed here.
 
+### 4.16 The owner's direction of 2026-12-06 versus the registered scope — **OPEN**
+
+Raised 2026-12-06 (`PLZG-320`). Entries §4.13–§4.15 were added after the count
+at the top of this section was last edited; this entry does not correct that
+count, and three conflicts are open with this one.
+
+On 2026-12-06 the owner described where the project is going: departments as
+standing agent teams, a shared tracking spine across this repository, pr-gate
+and td2do, ceremonies as real workflows, and a first dedicated domain that
+changes the office itself. It is recorded as goals `G-01`–`G-10` in
+[`OPERATING-COMPANY-DIRECTION`](../../docs/designs/2026-12-06-operating-company-direction.md)
+(`DRAFT`).
+
+**Both sides, stated fairly.**
+
+- The direction is the owner's, given directly. Under `CLAUDE.md` "know whose
+  rule it is", owner direction binds and an agent's written suggestion does
+  not.
+- The governed set is also the owner's, ratified decision by decision, and
+  `META-SPEC` §3 says a decision is made at the entitled tier first and only
+  then executed. A message in a session is not yet a storyboard act, a `D-nnn`
+  or a taxonomy row. Parts of the direction also touch rules made deliberately:
+  one project per session (`D-038`), one agent data source (`D-016`), one
+  runtime (`D-037`), earned unlocks (`D-009`), the protected storyboard
+  (`META-SPEC` §5.3).
+
+The full list of documents that differ, with the kind of change each would
+need, is §4 of the direction document. The questions that would settle it are
+in [`OC-DECISION-REVIEW`](../operating-company-decision-review.md).
+
+**Not resolved here.** No document has been edited to match the direction. It
+closes when the owner's answers have been written into the entitled documents
+and `doc_set_version` is bumped.
+
 ## 5. Exit criteria to v1.0.0
 
 `1.0.0` is cut when **M8 is demonstrable in-engine** — a player question travels
