@@ -39,7 +39,7 @@ Checked 2026-12-06 against each remote.
 
 | Thing | State | What closes it |
 |---|---|---|
-| **M13** local durable state | Implementation merged (PR #381, 2026-10-27). `PLZG-290` In Progress. | Owner desktop and fresh OAuth acceptance per `docs/m13-live-acceptance.md`, or a ruling on `Q-06`. |
+| **M13** local durable state | Implementation merged (PR #381, 2026-10-27). `PLZG-290` In Progress. | Its machine-checkable gates, under `D-043`. Owner desktop and fresh OAuth acceptance per `docs/m13-live-acceptance.md` is a follow-up that can reopen it. |
 | **M14** stage 1, cloud runner | Done (`PLZG-310`). | — |
 | **M14** stage 2, cloud departments | Runner contract and bridge side merged (PRs #431, #435). Not deployed, not live-checked. | Plan Task 11: one runner redeploy and the paid acceptance runs. Follow-ups `PLZG-312`–`PLZG-319`. |
 | PR #439 (cloud sync checks) | Open, mergeable, one failing check: `Validate Delivery Coordinates`. That check was failing on every branch, `dev` included, because the committed Jira flow snapshot had passed its 14-day limit; commit `87d9350`, now on `dev`, refreshes it. Separately, the title carries the Linear key `OFFICE-236` and no `PLZG` key. | Merge `dev` into it now that the refreshed snapshot has landed. The title is `Q-04`. |
@@ -90,7 +90,7 @@ Detailed, because it starts now. Each item is one PR or one owner action.
 |---|---|---|---|
 | 0.1 | **One status command.** A script that prints, for the Plaza, pr-gate and td2do: ahead/behind against the integration branch, open PRs with failing checks, open issues, open `PLZG` count, and the three milestone rows from §1. Read-only. | Plaza `scripts/` | Run from any of the three checkouts, it prints the table with no arguments and exits 0; exits non-zero only when a remote cannot be reached. |
 | 0.2 | **PR #439.** Take the refreshed snapshot from `dev`, settle the title under `Q-04`, then merge under `D-031`. | Plaza | Merged into `dev`, or closed with the reason recorded. |
-| 0.3 | **M13 acceptance.** Owner runs the live runbook, or `Q-06` replaces owner acceptance as the closing gate. | Plaza | `PLZG-290` Done with evidence, or re-scoped by ruling. |
+| 0.3 | **M13 close-out.** Under `D-043` M13 closes on its machine-checkable gates. Record which are passed and which remain; the owner's live runbook becomes a follow-up ticket. | Plaza | `PLZG-290` Done with the gate evidence, and a ticket filed for the owner check. |
 | 0.4 | **M14 stage 2 Task 11.** Redeploy the runner, run the paid acceptance, record evidence. | Plaza | Evidence file under `specs/evidence/`; `PLZG-311` Done. |
 | 0.5 | **Relay check.** Compare the deployed relay with pr-gate `main`; confirm grants and claim state survive a rollout; opt the three repositories in. | pr-gate | A dated note in the relay README with the deployed revision; a test claim taken and released from a second checkout. |
 | 0.6 | **Board triage.** Each open `PLZG` ticket is closed as done, closed as will-not-do with a reason, or kept. No ticket is re-stamped. | Plaza | Open count recorded before and after in the ticket for the triage. |
@@ -153,8 +153,9 @@ It may not change that interface, and may not edit or redesign the bridge to
 make possible an office feature that would not otherwise be. So the designer's
 awareness comes from its own instructions and the interface description (2.2),
 the bridge stays unaware of the UI, and `D-005` is expected to stand with
-little or no exception. The 2.1 design should confirm that rather than assume
-it.
+little or no exception. The 2.1 design must show that by passing the swap
+test, not assume it. Per `D-042`, `bridge/`, `scenes/bridge/` and `tests/` are
+outside the designer's reach.
 
 **Owner answer to `Q-02`, 2026-12-06.** The tutorial and storyboard come after
 the office is built and working, so this phase and phase 5 no longer wait on a

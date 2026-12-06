@@ -45,9 +45,9 @@ predates the rulings.
 
 | Id | Answer | What it changes when propagated |
 |---|---|---|
-| `Q-00` | **The interface is a hard boundary of the designer's scope.** The designer's awareness of the bridge–UI relationship may not need to go far, and `D-005` may need little or no exception, if the designer agents understand that how the bridge's input and output interact with the UI is fixed for them. The designer cannot change how the bridge and the UI interface with each other, and cannot redesign or edit the bridge so that the user can add features to the office that would not be possible with the present setup of the app. In the distant future, a more involved, board-meeting-style proposal to change the actual working design of the app may become a possible game feature. | The phase 2 design: the interface description (2.2) is the contract the designer works within, not something it may edit. It also answers most of `Q-17`: `bridge/` is outside the designer's reach. |
+| `Q-00` | **The interface is a hard boundary of the designer's scope.** The designer's awareness of the bridge–UI relationship may not need to go far, and `D-005` may need little or no exception, if the designer agents understand that how the bridge's input and output interact with the UI is fixed for them. The designer cannot change how the bridge and the UI interface with each other, and cannot redesign or edit the bridge so that the user can add features to the office that would not be possible with the present setup of the app. In the distant future, a more involved, board-meeting-style proposal to change the actual working design of the app may become a possible game feature. | The phase 2 design: the interface description (2.2) is the contract the designer works within, not something it may edit. It also answers part of `Q-17`: `bridge/`, the frontend end of the wire in `scenes/bridge/`, and the gates in `tests/` are outside the designer's reach (owner, 2026-12-06; now in `D-042`). The rest of `Q-17` is open. |
 | `Q-04` | **The td2do ledger, with GitHub Issues, once it is built.** The ledger holds the key and any recorded state, notes, context and summaries, and is the source of truth for keyed work. GitHub Issues is the second source and the fallback when the ledger cannot be reached. GitHub, Jira and Linear tickets link to the ledger item, and through its key to each other; the platforms' own links to one another become the second level of authority. If tickets were already linked before the ledger keyed them, the ledger looks for them on the other platforms, so nothing is duplicated and the links are reinforced. A central record of state outside the platforms is what lets board drift and cross-platform disagreement be settled without a full investigation at every status check. | `D-031`'s "a `PLZG` ticket", `D-032` and `D-026` once phase 1.2 passes. Until then they hold as written. Adds to the td2do ledger spec: look-up of already-linked tickets before minting, and recorded state on the ledger item. |
-| `Q-06` | **No waiting on the owner, except for permission, credential and tool-guard changes.** Option (c). | How M13 and M14 stage 2 close; `Q-16` is answered by the same exception for now (a guarded edit waits). |
+| `Q-06` | **No waiting on the owner, except for permission, credential and tool-guard changes.** Option (c). Narrowed the same day: the exception means changes to permission modes, credentials and guard policy, not every edit to a file on the guard's source list. | M13 and M14 stage 2 close on their gates. `Q-16` is not answered by this and stays open. |
 | `Q-01` | **Yes, and it is not "the Plaza repository as a project".** See below. | `D-038`, and the shape of phase 2. |
 | `Q-02` | **None of (a)–(c): the tutorial comes last.** See below. | The storyboard's place in the sequence; `D-008`, `D-009`, `D-019`; M5 and M6. |
 
@@ -101,9 +101,8 @@ harm. Apart from that exposure, such a customisation may have almost no effect
 on the projects and systems underneath.
 
 This answer was cut off at "…might have almost no effects on the projects and
-systems that run the". The owner then said the point was made and gave the
-`Q-00` answer above: what matters for scope is the interface boundary, not how
-a request looks.
+systems that run the". The owner then said the point was made. The conclusion
+the owner was drawing from that last point is not known and is not guessed.
 
 **Follow-up, same day.** Asked whether `D-008` and `D-009` are deferred or
 superseded, the owner said: deferred until the repackaging, the part of the
@@ -129,10 +128,24 @@ describes the project better than a game with a storyboard. And the tone to
 aim for: "GTA 6 with daily standups and basketball nets over rubbish cans and
 not-optional tie-dyed Tuesdays."
 
-**One inference to check.** `D-019` (the Week 1 scene spine) was marked
+**One inference, since confirmed.** `D-019` (the Week 1 scene spine) was marked
 `DEFERRED` along with `D-008`, because the owner deferred "scenes,
-storyboards". `D-010` (the assistant is scripted, not an agent) was left
-`LOCKED` and untouched. Say so if either is wrong.
+storyboards". The owner confirmed that on 2026-12-06 (see below). `D-010` (the
+assistant is scripted, not an agent) was left `LOCKED` and untouched; say so if
+that is wrong.
+
+### Confirmations on review, 2026-12-06
+
+Five points raised in review of PR #441 were put to the owner, who answered
+each. The answers are recorded in a comment on that PR.
+
+| Point | Owner's answer | Where it is written |
+|---|---|---|
+| Is `D-019` deferred? | Deferred. | Register row, unchanged. |
+| Does `D-005` "stand unchanged" under `D-042`, and what may the designer reach? | `D-005` is expected to stand, and the phase 2.1 design must pass the swap test. `scenes/bridge/` and `tests/` are outside the designer's reach. The `D-038` row points at `D-042`. | `D-042`, `D-038`. |
+| What does "touches the tool guard" mean in `D-043`? | The narrow reading: only changes to permission modes, credentials and guard policy wait for the owner. M13 and M14 stage 2 close on their gates. `Q-16` is open. | `D-043`; `ROADMAP` rows for M13 and M14. |
+| Which tier holds `D-041`? | Tier 2, as build order. The storyboard's ruling section cites it. | `D-041`; `STORYBOARD-W1`. |
+| Did the owner conclude "what matters for scope is the interface boundary, not how a request looks"? | Not the owner's words. The earlier wording is restored. | `Q-02`, above. |
 
 ## 1. The questions, most blocking first
 
@@ -334,6 +347,10 @@ not `bridge/`, `cloud-runner/`, `.github/` or `.claude/`; the office the owner
 runs is started from the last-known-good revision, not from the domain's
 worktree. Is that enough for phase 2, with stronger isolation left to M14?
 
+**Owner, 2026-12-06 (`D-042`):** `scenes/bridge/` and `tests/` are outside the
+designer's reach, as `bridge/` is. That narrows the list above. Whether the
+rest is enough for phase 2 is still open.
+
 ### `Q-16` — the paid guard probe
 
 A change to any guarded source invalidates `bridge/tool_guard_acceptance.json`,
@@ -347,6 +364,10 @@ has been run by hand. For automated PRs:
 - **(c)** Narrow what counts as guarded.
 
 Recommend **(b)** until `Q-12` is settled, then (a).
+
+**Still open.** `D-043`'s exception is the narrow one (permission modes,
+credentials, guard policy), so it does not say who runs the probe after an
+edit to a guarded source.
 
 ### `Q-09` — the bridge contract
 

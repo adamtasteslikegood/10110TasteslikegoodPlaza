@@ -10,7 +10,7 @@ owner: adamtasteslikegood
 derives_from: [PROJECT-OVERVIEW, DESIGN-25D, SPEC-DRIVERS-025, BRIDGE-PLATFORM-DESIGN]
 enforcement: asserted
 gates: [Validate Specs:live, Export Godot 4 Prototype:live]
-weakest_claim: M9–M12 are complete with owner acceptance; M13 persistence design is approved and implementation is in progress; the bounded in-memory extraction is implemented; M14–M15 remain planned.
+weakest_claim: M9–M12 are complete with owner acceptance; M13 persistence is merged and not yet closed on its gates; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
 ---
 
 # 10110 TastesLike Plaza — Bridge-First Platform Roadmap
@@ -31,7 +31,7 @@ remain deferred frontend milestones. M11 improves NPC conversation; it does not
 complete or replace M5 or M6.
 
 The owner approved the written bridge-first design and M10 plan on 2026-10-18.
-M9–M12 are complete with owner acceptance; M13 persistence design is approved and implementation is in progress; the bounded in-memory extraction is implemented; M14–M15 remain planned.
+M9–M12 are complete with owner acceptance; M13 persistence is merged and not yet closed on its gates; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
 M10 acceptance covers offline configuration, archive/lifecycle and loopback service
 tests; it does not establish later UI features or durable application recovery.
 `D-033` supersedes broad `D-006` with scoped synchronous NPC calls; `D-034`
@@ -47,15 +47,15 @@ and its limits separately from the historical direct API proof below.
 | **M10** | Validated central configuration, JSONL run/agent transcripts and standard debug logs with quotas and retention | Implemented and locally accepted by owner 2026-10-21 |
 | **M11** | Godot NPC conversation history, late responses, mouse window resizing and basic keyboard/scroll controls | Implemented and locally accepted by owner 2026-10-21 |
 | **M12** | Configured project/worktree bootstrap, native three-file memory and domain execution through clients | Complete; owner checklist, both local guard modes and clean shutdown accepted at dev `971ac2f` |
-| **M13** | Durable local user/project/domain application state in SQLite, with explicit restart semantics | In Progress; SQLite persistence design approved, implementation in progress; not shipped or accepted |
-| **M14** | Independent execution workspaces beyond M12's minimum | Planned; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15; no bridge change yet, stage 2 not started); sequencing with M13 to be reviewed |
+| **M13** | Durable local user/project/domain application state in SQLite, with explicit restart semantics | In Progress; SQLite persistence implementation merged in PR #381 (2026-10-27); closes on its machine-checkable gates under `D-043`, not yet recorded as passed; owner desktop and OAuth acceptance is a follow-up, not a precondition |
+| **M14** | Independent execution workspaces beyond M12's minimum | In Progress; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15); stage 2 merged in PRs #431 (runner contract) and #435 (bridge side), not deployed and not live-checked; it closes on its gates under `D-043`; sequencing with M13 to be reviewed |
 | **M15** | Authenticated hosted durable state; hosted provider remains unselected | Planned after M14 |
 
-> **State check, 2026-12-06 (`PLZG-320`).** Added beside the table above, which
-> is left as written. M13's implementation merged in PR #381 on 2026-10-27;
-> owner desktop and OAuth acceptance are what remain, and `PLZG-290` is In
-> Progress. M14 stage 2 merged in PRs #431 (runner contract) and #435 (bridge
-> side); it is not deployed and has no live acceptance. PR #439 is open.
+> **State check, 2026-12-06 (`PLZG-320`).** The M13 and M14 rows above were
+> corrected on this date, after the owner's `D-043` ruling: a milestone closes
+> on its machine-checkable gates and waits for the owner only for changes to
+> permission modes, credentials or tool-guard policy. `PLZG-290` is In
+> Progress; M14 stage 2 has no live acceptance; PR #439 is open.
 >
 > **A successor is drafted, not adopted.** The owner's direction of 2026-12-06
 > is recorded in [`OPERATING-COMPANY-DIRECTION`](../docs/designs/2026-12-06-operating-company-direction.md)
@@ -625,9 +625,9 @@ extract `DomainSessionStore` / `MemoryStore` while preserving current replay,
 retention and duplicate handling. This increment adds no persistent storage.
 [Its implementation record](../docs/superpowers/plans/2026-10-26-m13-memory-store-extraction.md)
 separates completed verification from later acceptance. The [bounded SQLite persistence design](../docs/superpowers/specs/2026-10-26-m13-sqlite-session-persistence-design.md)
-is owner-approved October 26, 2026; persistence implementation is in progress,
+is owner-approved October 26, 2026; persistence implementation merged in PR #381 on 2026-10-27,
 with Stop preserving application identity, separate explicit End and fresh execution
-identity on each explicit Start. This status does not claim delivery or acceptance. Stable application identity does not imply a surviving SDK
+identity on each explicit Start. This status does not claim acceptance. Stable application identity does not imply a surviving SDK
 process or permission to run tools on reconnect. See the
 [working owner queue](../M13_DECISIONS_AND_QUESTIONS.md) before later phases.
 

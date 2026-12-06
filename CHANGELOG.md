@@ -31,12 +31,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   experience the roadmap's last stage, with `D-008` and `D-019` deferred to it;
   `D-042` defines the office designer and its hard boundary at the bridge–UI
   interface, amending `D-038`; `D-043` closes work on its gates without
-  waiting for the owner, except for permission, credential and tool-guard
-  changes; `D-044` names the td2do ledger as tracker of record once it is
+  waiting for the owner, except for changes to permission modes, credentials
+  and tool-guard policy; `D-044` names the td2do ledger as tracker of record once it is
   built, and is not in effect until then. No runtime behaviour changes.
 - Open conflict §4.16 records that the direction and the governed set
   disagree; it stays open for the questions not yet answered. `specs/roadmap.md` gains a dated state check and a pointer to the
-  draft; its table is unchanged.
+  draft, and its M13 and M14 rows now say what is merged and that each closes
+  on its gates under `D-043`.
+- Confirmed by the owner on review of the PR: `D-019` is deferred; `D-005` is
+  expected to stand under `D-042`, to be shown by the swap test, with
+  `scenes/bridge/` and `tests/` outside the designer's reach; `D-043`'s
+  exception is narrow (permission modes, credentials, guard policy); `D-041`
+  is build order and stays in `PLATFORM-DECISIONS`.
 
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 

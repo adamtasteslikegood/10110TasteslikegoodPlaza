@@ -133,8 +133,9 @@ server-room door already asks it — with no gate table and no map.
 ## 4. Open-conflict register
 
 Per [`META-SPEC.md`](META-SPEC.md) §4, conflicts are recorded rather than silently
-resolved. **Ten resolved, two open** as of v0.2.13 — §4.10 closed by amendment in
-`PLZG-137`; §4.11 opened in `PLZG-232` and §4.12 in `PLZG-233`. Resolved entries are kept,
+resolved. **Thirteen resolved, three open** as of v0.2.19 — §4.10 closed by amendment in
+`PLZG-137`; §4.11 opened in `PLZG-232`, §4.12 in `PLZG-233` and §4.16 in `PLZG-320`;
+§4.13–§4.15 were raised and resolved in between. Resolved entries are kept,
 not deleted — the record of *how* a conflict was settled is what stops it reopening.
 
 ### 4.1 `ALIGNED-SPEC-025` §01.3 versus `STORYBOARD-W1` — **RESOLVED**
@@ -544,9 +545,8 @@ second playable department, concurrency or new acceptance is claimed here.
 
 ### 4.16 The owner's direction of 2026-12-06 versus the registered scope — **OPEN, partly ruled**
 
-Raised 2026-12-06 (`PLZG-320`). Entries §4.13–§4.15 were added after the count
-at the top of this section was last edited; this entry does not correct that
-count, and three conflicts are open with this one.
+Raised 2026-12-06 (`PLZG-320`). Three conflicts are open with this one: §4.11,
+§4.12 and this entry.
 
 On 2026-12-06 the owner described where the project is going: departments as
 standing agent teams, a shared tracking spine across this repository, pr-gate

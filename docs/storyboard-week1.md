@@ -220,9 +220,11 @@ enforcement: n/a
 
 Recorded under `PLZG-320` (doc set 0.2.19). **No beat above is changed.**
 
-- The guided story is built last. The office is first built from inside the
-  app and filled with working agent teams; only then is the app repackaged as
-  a game whose storyboard is a tutorial that is the onboarding. `D-008` and
+- The guided story is built last (`D-041`, a build-order decision held in
+  `PLATFORM-DECISIONS`: it sets when the story is built, not what it is). The
+  office is first built from inside the app and filled with working agent
+  teams; only then is the app repackaged as a game whose storyboard is a
+  tutorial that is the onboarding. `D-008` and
   `D-019` are `DEFERRED` to that stage, not withdrawn.
 - **`D-040` restates `D-009`.** Progress is still earned by what the player
   completes. What opens is a working capability: an agent, a domain leader, or

@@ -180,4 +180,4 @@ Original contributions and changes © 2026 Adam Schoen. MIT License.
 
 ---
 
-*Last updated: October 2026*
+*Last updated: December 2026*

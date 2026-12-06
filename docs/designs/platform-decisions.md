@@ -576,6 +576,10 @@ bridge awareness of rendering concepts.
 
 ### `D-038` — Configured project, reviewed bootstrap and guarded execution
 
+**Amended by `D-042` (owner ruling 2026-12-06, doc set 0.2.19):** the office
+designer's workspace is in addition to the one configured project and needs no
+Chief Architect setup. Everything else below holds.
+
 The owner approved the written
 [M12 specification](../superpowers/specs/2026-10-21-m12-domain-execution-design.md)
 at commit `57b631f` on 2026-10-21. Its §§4.1–4.3/4.5 define the exact contract.
@@ -665,7 +669,9 @@ every layer end to end in the same work. `D-008` still holds and waits for that
 stage; `D-040` restates what its unlocks open.
 
 Scope test: this survives replacing the frontend. It is an order of work, not
-a property of Godot.
+a property of Godot. It is also not a concept decision: it says when the story
+is built, and what the story is stays with `STORYBOARD-W1`, whose ruling
+section cites this decision.
 
 ### `D-042` — The office designer
 
@@ -683,9 +689,13 @@ fixes what a design must respect.
 - **Hard boundary.** How the bridge's input and output interact with the UI is
   fixed for the designer. It may not change that interface, and may not edit
   or redesign the bridge to make possible an office feature the present app
-  cannot support. `D-005` therefore stands unchanged: the designer's awareness
-  lives in its own instructions and a written interface description, and the
-  bridge still does not know the UI exists.
+  cannot support. `D-005` is therefore expected to stand: the designer's
+  awareness is meant to live in its own instructions and a written interface
+  description, with the bridge still not knowing the UI exists. That is to be
+  shown, not assumed: its design must pass the swap test.
+- **Outside its reach.** `bridge/`; the frontend end of the interface in
+  `scenes/bridge/` (the transport and its display stores); and `tests/`, the
+  gates that define last known good.
 - **Amends `D-038`.** The designer's workspace is in addition to the one
   configured project and needs no Chief Architect setup. Everything else in
   `D-038` holds, including guarded execution.
@@ -705,8 +715,14 @@ working design of the app itself.
 
 Owner ruling 2026-12-06 (`PLZG-320`). A milestone, like a PR under `D-031`,
 closes when its machine-checkable gates pass. It does not wait for the owner,
-**except** where the change touches permissions, credentials or the tool
-guard. An owner check made later is a follow-up that can reopen the work.
+**except** for a change to permission modes, credentials or tool-guard policy.
+An owner check made later is a follow-up that can reopen the work.
+
+The exception is narrow, as the owner confirmed the same day. An edit to a
+file on the guard's source list (`GUARD_SOURCES` in
+`bridge/tool_guard_evidence.py`) is not by itself a change to guard policy, so
+M13 and M14 stage 2 close on their gates. Who runs the paid guard probe after
+such an edit is not decided here.
 
 Why: merging is not shipping. Nothing here serves production, so a defect
 found after a merge is filed and handed to whoever picks the work up next.
