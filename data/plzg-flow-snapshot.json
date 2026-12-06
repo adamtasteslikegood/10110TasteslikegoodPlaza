@@ -2,37 +2,37 @@
   "$comment": "Committed PLZG flow snapshot. Clause (b) of the delivery gate (scripts/validate_delivery_coordinates.py) requires this file to be FRESH -- as_of inside the sprint window it declares, and that sprint not yet ended; or, BETWEEN SPRINTS, \"sprint\": null with as_of no more than 14 days old (PLZG-239) -- and HONEST, with work_item_age naming exactly counts.wip items. wip MAY BE 0: the previous wip > 0 rule was removed by owner ruling 2026-08-02 (PLZG-130) because it tested snapshot timing rather than health, and rewarded a fake transition. Shape matches the pm-skills jira_snapshot_bridge.py '--to flow' output so the two are interchangeable. THIS IS A SNAPSHOT, NOT A LIVE READING: it is true as of the as_of timestamp and nowhere else. Re-query Jira before citing any number here -- the board owns these facts, this file does not.",
   "mode": "flow",
   "project": "PLZG",
-  "as_of": "2026-11-09T09:45:09-08:00",
-  "source": "Atlassian current connector: exact counts (searchResultMode count) for project = PLZG, statusCategory = Done and statusCategory = \"In Progress\" (one complete page of 4); project = PLZG AND sprint in openSprints() returned 0.",
+  "as_of": "2026-12-06T02:55:19-08:00",
+  "source": "Jira REST /rest/api/3/search/jql, project = PLZG ORDER BY key ASC, paginated to the last page (100/100/90), unique keys, counts from statusCategory; project = PLZG AND sprint in openSprints() returned 0.",
   "regenerate": "Re-query every PLZG issue with pagination, count Done and In Progress status categories, recompute each WIP age from created to as_of, and read board 169 active sprint state. Do not refresh only the timestamp.",
   "counts": {
-    "total": 269,
-    "done": 185,
+    "total": 290,
+    "done": 191,
     "wip": 4
   },
   "work_item_age": [
     {
       "key": "PLZG-278",
       "created": "2026-10-09T08:36:02.907-0700",
-      "age_days": 31.09,
+      "age_days": 57.81,
       "age_basis": "created, not time in current status"
     },
     {
       "key": "PLZG-290",
       "created": "2026-10-21T03:08:33.201-0700",
-      "age_days": 19.32,
+      "age_days": 46.03,
       "age_basis": "created, not time in current status"
     },
     {
       "key": "PLZG-297",
       "created": "2026-10-25T19:41:58.252-0700",
-      "age_days": 14.63,
+      "age_days": 41.34,
       "age_basis": "created, not time in current status"
     },
     {
-      "key": "PLZG-299",
-      "created": "2026-11-02T12:41:28.184-0800",
-      "age_days": 6.88,
+      "key": "PLZG-311",
+      "created": "2026-11-15T10:20:36.380-0800",
+      "age_days": 20.69,
       "age_basis": "created, not time in current status"
     }
   ],
