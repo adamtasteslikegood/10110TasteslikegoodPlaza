@@ -124,19 +124,25 @@ def integration_branch(repo: Path) -> str:
 def base_ref(repo: Path) -> tuple:
     """(ref to compare against, problems): the remote's answer, else the local one.
 
-    When the remote does not confirm its default branch, this checkout's
+    When the default branch cannot be confirmed, this checkout's
     ``origin/HEAD`` still says where the work stood, so it is used -- and
     listed as a gap, whether or not the earlier fetch happened to succeed.
+    Without one, the error keeps the reason the remote gave.
     """
     try:
         return integration_branch(repo), []
     except Unreachable as exc:
-        local = run(
-            ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo
-        )
+        try:
+            local = run(
+                ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo
+            )
+        except Unreachable:
+            raise Unreachable(
+                f"default branch not confirmed ({exc}) and no local origin/HEAD"
+            ) from exc
         return local, [
             f"{repo.name}: {local} is this checkout's own record of the "
-            f"default branch; the remote did not confirm it ({exc})"
+            f"default branch; it could not be confirmed ({exc})"
         ]
 
 

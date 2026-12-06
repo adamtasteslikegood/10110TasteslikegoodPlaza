@@ -258,7 +258,18 @@ class IntegrationBranch(unittest.TestCase):
             base, problems = project_status.base_ref(Path("plaza"))
         self.assertEqual(base, "origin/dev")
         self.assertEqual(len(problems), 1)
-        self.assertIn("did not confirm", problems[0])
+        self.assertIn("could not be confirmed (offline)", problems[0])
+
+    def test_the_remote_failure_is_kept_when_origin_head_is_unset_too(self):
+        def fake(args, cwd):
+            if args[1] == "ls-remote":
+                raise project_status.Unreachable("offline")
+            raise project_status.Unreachable("not a symbolic ref")
+
+        with mock.patch.object(project_status, "run", fake):
+            with self.assertRaises(project_status.Unreachable) as raised:
+                project_status.base_ref(Path("plaza"))
+        self.assertIn("offline", str(raised.exception))
 
     def test_a_confirmed_base_is_not_a_gap(self):
         def fake(args, cwd):
