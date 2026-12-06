@@ -109,8 +109,8 @@ def integration_branch(repo: Path) -> str:
     and roadmap rows that look like an answer, which is the stale-state
     failure this command exists to catch.
 
-    A single-branch clone does not track the default branch, so the ref is
-    fetched by name when it is missing.
+    The default branch is fetched by name on every run: a single-branch clone
+    does not track it, so the plain fetch never creates or refreshes it there.
     """
     try:
         listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
@@ -120,12 +120,8 @@ def integration_branch(repo: Path) -> str:
     if not match:
         raise Unreachable("origin does not name a default branch")
     name = match.group(1)
-    tracking = f"refs/remotes/origin/{name}"
-    try:
-        run(["git", "rev-parse", "--verify", "--quiet", tracking], repo)
-    except Unreachable:
-        refspec = f"+refs/heads/{name}:{tracking}"
-        run(["git", "fetch", "--quiet", "origin", refspec], repo)
+    refspec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
+    run(["git", "fetch", "--quiet", "origin", refspec], repo)
     return f"origin/{name}"
 
 

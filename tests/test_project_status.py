@@ -153,9 +153,12 @@ class JiraSettings(unittest.TestCase):
 
     def test_pair_outranks_a_base64_copy_in_the_same_source(self):
         _, _, token = self.settings(
-            "ATLASSIAN_EMAIL=a@b.c\nATLASSIAN_API_TOKEN=fresh\n"
-            f"ATLASSIAN_API_TOKEN_BASE64={basic('old', 'old')}\n",
-            {},
+            None,
+            {
+                "ATLASSIAN_EMAIL": "a@b.c",
+                "ATLASSIAN_API_TOKEN": "fresh",
+                "ATLASSIAN_API_TOKEN_BASE64": basic("old", "old"),
+            },
         )
         self.assertEqual(token, basic("a@b.c", "fresh"))
 
@@ -177,11 +180,10 @@ class JiraRead(unittest.TestCase):
     ENV = "ATLASSIAN_URL=h.example\nATLASSIAN_JIRA_PROJECT_KEY=KEY\n"
 
     def report(self, urlopen):
+        ambient = {"ATLASSIAN_API_TOKEN_BASE64": basic("u", "s")}
         with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, ".env").write_text(
-                self.ENV + f"ATLASSIAN_API_TOKEN_BASE64={basic('u', 's')}\n"
-            )
-            with mock.patch.dict(os.environ, {}, clear=True):
+            Path(tmp, ".env").write_text(self.ENV)
+            with mock.patch.dict(os.environ, ambient, clear=True):
                 with mock.patch.object(
                     project_status.urllib.request, "urlopen", urlopen
                 ):
@@ -253,13 +255,11 @@ class IntegrationBranch(unittest.TestCase):
         with mock.patch.object(project_status, "run", fake):
             self.assertEqual(project_status.integration_branch(Path(".")), "origin/dev")
 
-    def test_an_untracked_default_branch_is_fetched_by_name(self):
+    def test_the_default_branch_is_fetched_by_name_on_every_run(self):
         calls = []
 
         def fake(args, cwd):
             calls.append(args)
-            if args[1] == "rev-parse":
-                raise project_status.Unreachable("no such ref")
             return "ref: refs/heads/dev\tHEAD\nabc123\tHEAD"
 
         with mock.patch.object(project_status, "run", fake):
