@@ -41,6 +41,8 @@ from pathlib import Path
 SIBLINGS = ("pr-gate", "td2do")
 MILESTONE_ROW = re.compile(r"^\|\s*\*\*(M1[3-5])\*\*\s*\|([^|]*)\|(.*)\|\s*$")
 TIMEOUT = 60
+PR_LIMIT = 100
+ISSUE_LIMIT = 500
 
 
 class Unreachable(Exception):
@@ -76,30 +78,56 @@ def repositories(script_dir: Path) -> list:
 
 
 def integration_branch(repo: Path) -> str:
-    """The remote's default branch, e.g. ``origin/dev``."""
+    """The remote's default branch, e.g. ``origin/dev``.
+
+    ``origin/HEAD`` is unset in single-branch and CI clones, so the remote is
+    asked next. There is no guess after that: a wrong base gives ahead/behind
+    and roadmap rows that look like an answer, which is the stale-state
+    failure this command exists to catch.
+    """
     try:
-        ref = run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo)
+        return run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo)
     except Unreachable:
-        return "origin/main"
-    return ref
+        pass
+    listing = run(["git", "ls-remote", "--symref", "origin", "HEAD"], repo)
+    match = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", listing, re.MULTILINE)
+    if not match:
+        raise Unreachable("origin does not name a default branch")
+    return f"origin/{match.group(1)}"
 
 
 def check_summary(rollup: list) -> str:
-    """One line for a PR's checks: what failed by name, else how many wait."""
-    bad = {"FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "ERROR"}
-    done = {"SUCCESS", "SKIPPED", "NEUTRAL"}
+    """One line for a PR's checks: what failed by name, else how many wait.
+
+    A check run that has a conclusion is finished, and any conclusion that is
+    not a pass is named as failing -- including ones not listed anywhere here,
+    such as STARTUP_FAILURE and STALE. Listing the bad ones instead reported a
+    finished, failed run as "still running" for ever.
+    """
+    passed = {"SUCCESS", "SKIPPED", "NEUTRAL"}
+    context_failed = {"FAILURE", "ERROR"}
     failed, waiting = [], 0
     for check in rollup or []:
-        state = (check.get("conclusion") or check.get("state") or "").upper()
-        if state in bad:
-            failed.append(check.get("name") or check.get("context") or "?")
-        elif state not in done:
+        name = check.get("name") or check.get("context") or "?"
+        conclusion = (check.get("conclusion") or "").upper()
+        state = (check.get("state") or "").upper()
+        if conclusion:
+            if conclusion not in passed:
+                failed.append(name)
+        elif state in context_failed:
+            failed.append(name)
+        elif state != "SUCCESS":
             waiting += 1
     if failed:
         return f"FAILING: {', '.join(sorted(set(failed)))}"
     if waiting:
         return f"{waiting} check(s) still running"
     return "checks green" if rollup else "no checks"
+
+
+def capped(count: int, limit: int) -> str:
+    """A count read with a limit is a floor once it reaches the limit."""
+    return f"{limit}+" if count >= limit else str(count)
 
 
 def report_repo(repo: Path) -> tuple:
@@ -113,8 +141,8 @@ def report_repo(repo: Path) -> tuple:
     except Unreachable as exc:
         problems.append(f"{repo.name}: fetch failed, counts below are stale ({exc})")
 
-    base = integration_branch(repo)
     try:
+        base = integration_branch(repo)
         branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], repo)
         head = run(["git", "rev-parse", "--short", "HEAD"], repo)
         ahead, behind = run(
@@ -139,7 +167,7 @@ def report_repo(repo: Path) -> tuple:
                     "pr",
                     "list",
                     "--limit",
-                    "100",
+                    str(PR_LIMIT),
                     "--json",
                     "number,title,isDraft,statusCheckRollup",
                 ],
@@ -147,13 +175,27 @@ def report_repo(repo: Path) -> tuple:
             )
         )
         issues = json.loads(
-            run(["gh", "issue", "list", "--limit", "500", "--json", "number"], repo)
+            run(
+                [
+                    "gh",
+                    "issue",
+                    "list",
+                    "--limit",
+                    str(ISSUE_LIMIT),
+                    "--json",
+                    "number",
+                ],
+                repo,
+            )
         )
     except (Unreachable, json.JSONDecodeError) as exc:
         problems.append(f"{repo.name}: GitHub unreadable ({exc})")
         return lines, problems
 
-    lines.append(f"  open PRs: {len(prs)}; open issues: {len(issues)}")
+    lines.append(
+        f"  open PRs: {capped(len(prs), PR_LIMIT)}; "
+        f"open issues: {capped(len(issues), ISSUE_LIMIT)}"
+    )
     for pr in prs:
         mark = check_summary(pr.get("statusCheckRollup"))
         draft = " (draft)" if pr.get("isDraft") else ""
@@ -166,34 +208,51 @@ def parse_env(text: str) -> dict:
     values = {}
     for raw in text.splitlines():
         line = raw.strip()
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             values[key.strip()] = value.strip().strip("'\"")
     return values
 
 
-def read_env(plaza: Path) -> dict:
-    """The Plaza's .env first, then the environment. See the module docstring."""
-    env = dict(os.environ)
+def credential(values: dict) -> str | None:
+    """The Basic credential one source carries, in either of its two forms."""
+    token = values.get("ATLASSIAN_API_TOKEN_BASE64") or values.get(
+        "ATLASSIAN_API_TOKEN_BASE64_USEREMAIL"
+    )
+    if token:
+        return token
+    if values.get("ATLASSIAN_EMAIL") and values.get("ATLASSIAN_API_TOKEN"):
+        pair = f"{values['ATLASSIAN_EMAIL']}:{values['ATLASSIAN_API_TOKEN']}"
+        return base64.b64encode(pair.encode()).decode()
+    return None
+
+
+def jira_settings(plaza: Path) -> tuple:
+    """(site, project key, credential): the Plaza's .env first, then the environment.
+
+    The credential is chosen per source, not per variable: a fresh email and
+    token pair in the file must not lose to an older base64 value the caller
+    happens to export.
+    """
     env_file = plaza / ".env"
-    if env_file.exists():
-        env.update(parse_env(env_file.read_text()))
-    return env
+    file_values = parse_env(env_file.read_text()) if env_file.exists() else {}
+    ambient = dict(os.environ)
+
+    def pick(name):
+        return file_values.get(name) or ambient.get(name)
+
+    token = credential(file_values) or credential(ambient)
+    return pick("ATLASSIAN_URL"), pick("ATLASSIAN_JIRA_PROJECT_KEY"), token
 
 
 def report_jira(plaza: Path) -> tuple:
-    env = read_env(plaza)
-    site, key = env.get("ATLASSIAN_URL"), env.get("ATLASSIAN_JIRA_PROJECT_KEY")
-    token = env.get("ATLASSIAN_API_TOKEN_BASE64") or env.get(
-        "ATLASSIAN_API_TOKEN_BASE64_USEREMAIL"
-    )
-    if not token and env.get("ATLASSIAN_EMAIL") and env.get("ATLASSIAN_API_TOKEN"):
-        pair = f"{env['ATLASSIAN_EMAIL']}:{env['ATLASSIAN_API_TOKEN']}"
-        token = base64.b64encode(pair.encode()).decode()
+    site, key, token = jira_settings(plaza)
     if not (site and key and token):
         return ["Jira: not configured (see .env.example)"], []
 
-    host = site.removeprefix("https://").rstrip("/")
+    host = re.sub(r"^https?://", "", site).rstrip("/")
     counts = {}
     for label, clause in (
         ("open", "statusCategory != Done"),
@@ -220,19 +279,19 @@ def report_jira(plaza: Path) -> tuple:
     ], []
 
 
-def report_milestones(plaza: Path) -> list:
+def report_milestones(plaza: Path) -> tuple:
     """The M13-M15 rows of the roadmap on the integration branch, not the tree.
 
     Read from the fetched integration branch because a stale checkout is the
-    failure this command exists to catch; the working tree is the fallback.
+    failure this command exists to catch. There is no fallback to the working
+    tree: rows printed under this heading from anywhere else would be that
+    failure with a green exit.
     """
     try:
-        text = run(
-            ["git", "show", f"{integration_branch(plaza)}:specs/roadmap.md"], plaza
-        )
-    except Unreachable:
-        path = plaza / "specs" / "roadmap.md"
-        text = path.read_text() if path.exists() else ""
+        base = integration_branch(plaza)
+        text = run(["git", "show", f"{base}:specs/roadmap.md"], plaza)
+    except Unreachable as exc:
+        return ["  (not read)"], [f"roadmap: {exc}"]
     lines = []
     for raw in text.splitlines():
         match = MILESTONE_ROW.match(raw)
@@ -241,7 +300,9 @@ def report_milestones(plaza: Path) -> list:
             status = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", status)
             lines.append(f"  {name}  {scope}")
             lines.append(f"       {status[:200]}")
-    return lines or ["  (no M13-M15 rows found in specs/roadmap.md)"]
+    if not lines:
+        return ["  (none)"], [f"roadmap: no M13-M15 rows in {base}:specs/roadmap.md"]
+    return lines, []
 
 
 def main() -> int:
@@ -265,7 +326,9 @@ def main() -> int:
     problems += found
 
     print("\nRoadmap of record (specs/roadmap.md on the integration branch):")
-    print("\n".join(report_milestones(plaza)))
+    lines, found = report_milestones(plaza)
+    print("\n".join(lines))
+    problems += found
 
     if problems:
         print("\nNot read:")
