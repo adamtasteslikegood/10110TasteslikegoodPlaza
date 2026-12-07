@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
+
+- `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
+  slow cloud-note write let the stop land before `start_run` and end clean
+  (CI run 47707965190). It now stops only once `start_run` is entered, and
+  checks that every wait in `stop()` ends at the same deadline instead of
+  timing the whole stop on the wall clock.
+- New `test_a_stop_before_the_run_start_is_clean_and_starts_nothing` holds the
+  note write to cover that ordering: a clean stop, no `start_run`, no runner
+  stop, and the note as it was. Test-only; no bridge behaviour changes.
+
 ### Added — the owner's direction of 2026-12-06, for review (PLZG-320)
 
 - Three `DRAFT` documents, which by themselves change no decision, milestone or
