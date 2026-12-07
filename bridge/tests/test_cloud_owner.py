@@ -5,7 +5,6 @@ import errno
 import json
 import os
 import threading
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -676,24 +675,58 @@ async def test_an_unclean_stop_ends_the_execute_in_flight_as_stopped(
 
 
 @pytest.mark.asyncio
+async def test_stop_during_the_note_write_cancels_before_launch(cloud, monkeypatch):
+    await cloud.owner.start()
+    writing = asyncio.Event()
+    mark = cloud.owner._mark
+
+    async def mark_during_stop(unsynced):
+        if unsynced:
+            writing.set()
+            await until(lambda: cloud.owner._stopping)
+        return await mark(unsynced)
+
+    monkeypatch.setattr(cloud.owner, "_mark", mark_during_stop)
+    execution = asyncio.create_task(run(cloud))
+    await asyncio.wait_for(writing.wait(), 5)
+    assert await cloud.owner.stop() == CleanupOutcome(True, None)
+    outcome = await execution
+    assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
+    assert "start_run" not in methods(cloud.runner)
+    assert "stop" not in methods(cloud.runner)
+    assert cloud.note() is False
+
+
+@pytest.mark.asyncio
 async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
-    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 0.6)
+    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 60)
     await cloud.owner.start()
     cloud.runner.script("status", ended(state="running"))
-    real_start_run = cloud.runner.start_run
-
-    def slow_start_run(*args, **kwargs):
-        time.sleep(0.4)
-        return real_start_run(*args, **kwargs)
-
-    cloud.runner.start_run = slow_start_run
+    entered, release = hold(cloud.runner, "start_run")
     execution = asyncio.create_task(run(cloud))
-    await asyncio.sleep(0.01)
     loop = asyncio.get_running_loop()
-    began = loop.time()
-    assert await cloud.owner.stop() == CleanupOutcome(False, "cloud_unavailable")
-    # Two separate waits would take about 0.4 + 0.6 s.
-    assert loop.time() - began < 0.85
+    clock = loop.time
+    waiting_for_finish = asyncio.Event()
+    try:
+        await until(entered.is_set)
+        wait = cloud.owner._finished.wait
+
+        async def wait_for_finish():
+            waiting_for_finish.set()
+            return await wait()
+
+        monkeypatch.setattr(cloud.owner._finished, "wait", wait_for_finish)
+        stopping = asyncio.create_task(cloud.owner.stop())
+        await until(lambda: cloud.owner._stopping)
+        monkeypatch.setattr(loop, "time", lambda: clock() + 40)
+    finally:
+        release.set()
+    await asyncio.wait_for(waiting_for_finish.wait(), 5)
+    monkeypatch.setattr(loop, "time", lambda: clock() + 61)
+    assert await asyncio.wait_for(stopping, 5) == CleanupOutcome(
+        False, "cloud_unavailable"
+    )
+    assert methods(cloud.runner).count("stop") == 1
     outcome = await asyncio.wait_for(execution, 5)
     assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
 
