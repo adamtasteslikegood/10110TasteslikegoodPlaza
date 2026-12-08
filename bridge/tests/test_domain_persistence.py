@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -38,8 +39,8 @@ class ObservedRepository(LazySQLiteStateRepository):
         return commit
 
 
-async def wait_for(predicate):
-    async with asyncio.timeout(5):
+async def wait_for(predicate, timeout=5):
+    async with asyncio.timeout(timeout):
         while not predicate():
             await asyncio.sleep(0.001)
 
@@ -103,13 +104,26 @@ async def durable(tmp_path, monkeypatch):
     service.close()
 
 
-async def settled_terminal(session, packets):
+async def settled_terminal(session, packets, timeout=5):
     test = asyncio.current_task()
-    await wait_for(
-        lambda: session._inflight is None
-        and asyncio.all_tasks() == {test}
-        and any(p["type"] == "domain_result" for p in packets)
-    )
+
+    def settled():
+        return (
+            session._inflight is None
+            and asyncio.all_tasks() == {test}
+            and any(p["type"] == "domain_result" for p in packets)
+        )
+
+    try:
+        await wait_for(settled, timeout)
+    except TimeoutError:
+        others = sorted(repr(task) for task in asyncio.all_tasks() - {test})
+        pytest.fail(
+            "settled_terminal timed out: "
+            f"inflight_cleared={session._inflight is None}, "
+            f"domain_results={sum(p['type'] == 'domain_result' for p in packets)}, "
+            f"other_tasks={others or 'none'}"
+        )
     results = [p for p in packets if p["type"] == "domain_result"]
     assert len(results) == 1
     return results[0]
@@ -121,6 +135,23 @@ async def run_until_terminal(durable):
     await manager.handle(command, context=context(), emit=emit)
     await wait_for(lambda: session._inflight is None and len(packets) >= expected)
     return packets[-1]
+
+
+@pytest.mark.asyncio
+async def test_settled_terminal_timeout_names_lingering_tasks():
+    async def heartbeat():
+        await asyncio.sleep(60)
+
+    lingering = asyncio.create_task(heartbeat(), name="lingering-heartbeat")
+    session = SimpleNamespace(_inflight=None)
+    try:
+        with pytest.raises(pytest.fail.Exception) as failure:
+            await settled_terminal(session, [dict(type="domain_result")], 0.05)
+    finally:
+        lingering.cancel()
+    message = str(failure.value)
+    assert "inflight_cleared=True" in message and "domain_results=1" in message
+    assert "lingering-heartbeat" in message and "heartbeat()" in message
 
 
 @pytest.mark.asyncio

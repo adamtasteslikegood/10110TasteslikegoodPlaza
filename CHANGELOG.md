@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a stuck `settled_terminal` wait now names the tasks it is waiting on (PLZG-332, OFFICE-253)
+
+- `settled_terminal` still waits until the test task is the only task on the
+  event loop, but a timeout no longer surfaces as a bare `TimeoutError`. It
+  fails with whether `_inflight` cleared, how many `domain_result` packets
+  arrived, and the `repr` of every other task still on the loop. A fixture or
+  bridge task that outlives the run now reads as that task, not as a bridge
+  regression. A new test pins the message. Test-only; no bridge behaviour
+  changes.
+
 ### Fixed — the bridge persistence tests now catch an extra terminal packet and an empty replay (PLZG-327, OFFICE-248)
 
 - The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
