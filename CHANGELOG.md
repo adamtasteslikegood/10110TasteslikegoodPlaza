@@ -27,6 +27,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
   regression. A new test pins the message. Test-only; no bridge behaviour
   changes.
 
+### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
+
+- `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s
+  budget, so one 0.8 s event-loop stall failed it with the bridge unchanged.
+  The bridge is still unchanged. The test now patches `cloud_owner`'s
+  `asyncio` with a logical clock that only the test moves: 40 s while
+  `start_run` is held (released only by the test), then to the deadline to end
+  the run-end wait. The launch, runner-stop and run-end waits must each end at
+  the configured 60 s; a fresh or changed budget fails it, and no wall-clock
+  stall can.
+
 ### Fixed — the bridge persistence tests now catch an extra terminal packet and an empty replay (PLZG-327, OFFICE-248)
 
 - The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
