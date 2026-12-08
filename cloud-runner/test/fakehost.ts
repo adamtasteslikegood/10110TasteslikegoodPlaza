@@ -83,8 +83,12 @@ export class FakeHost implements Host {
 		this.calls.push("image ready")
 	}
 
+	// What startFromSnapshot answers: undefined once the instance runs, or the error.
+	snapshotStartError: string | undefined = undefined
+
 	async startFromSnapshot(id: string): Promise<string | undefined> {
 		this.calls.push(`startFromSnapshot ${id}`)
+		if (this.snapshotStartError !== undefined) return this.snapshotStartError
 		this.running = true
 		return undefined
 	}

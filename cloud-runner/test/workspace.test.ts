@@ -933,6 +933,136 @@ describe("Workspace snapshot timeout (Copilot C8)", () => {
 	}
 })
 
+describe("Workspace unsynced start on an instance a refused sync marked for replacing (OFFICE-251)", () => {
+	const diverged = { diverged: true, reason: "The clone and the branch on GitHub each have a commit the other lacks" } as const
+
+	async function payloads(stub: Stub): Promise<Record<string, unknown>[]> {
+		const read = await direct(stub, (w) => w.events(0))
+		if (read === "missing") throw new Error("the workspace is missing")
+		return read.events.filter((e) => e.type === "runner").map((e) => e.payload as Record<string, unknown>)
+	}
+
+	// A start refused as diverged whose sweep after the sync leaves a process:
+	// the instance is marked for replacing and the run is not counted.
+	async function refusedAndMarked(stub: Stub, fake: FakeHost): Promise<void> {
+		fake.syncResult = diverged
+		fake.sweepCleanNext = [true, false]
+		expect(await stub.startRun("next", false, 5)).toBe("diverged")
+		expect(await stored(stub)).toMatchObject({ replaceInstance: true })
+		fake.calls.length = 0
+	}
+
+	async function unsyncedStart(stub: Stub, run: number): Promise<void> {
+		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run })
+	}
+
+	it("replaces the instance, restores the stored snapshot, skips the sync and starts one task", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+
+		await unsyncedStart(stub, 2)
+		const order = fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))
+		expect(order).toEqual(["destroy", "startFromSnapshot snap-1", "startTask"])
+		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1" })
+		expect((await stored(stub)).replaceInstance).toBeFalsy()
+		expect(await stub.status()).toMatchObject({ state: "running", run: 2, restored: "snapshot", uncommittedLost: false })
+		const events = await payloads(stub)
+		expect(events.slice(-2)).toEqual([
+			{ notice: "instance started", generation: 2, from: "snapshot" },
+			{ notice: "run started", run: 2, sync: false },
+		])
+	})
+
+	it("restores the snapshot the alarm took after the refusal, when the last one was still pending", async () => {
+		const { stub, fake } = await afterOneRun()
+		await stub.startRun("second", false, 5)
+		fake.finishTask(0, [resultLine])
+		fake.snapshotDelayMs = 100
+		await stub.status()
+		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotPending: true })
+		await refusedAndMarked(stub, fake)
+
+		// The marked instance is kept until its snapshot settles, then destroyed.
+		fake.snapshotDelayMs = 0
+		expect(await runDurableObjectAlarm(stub)).toBe(true)
+		expect(await stored(stub)).toMatchObject({ snapshot: "snap-3", snapshotPending: false })
+		expect(fake.count("destroy")).toBe(1)
+
+		await unsyncedStart(stub, 3)
+		expect(fake.calls).toContain("startFromSnapshot snap-3")
+		expect(fake.count("sync work")).toBe(0)
+		expect(fake.count("startTask")).toBe(1)
+		expect(await stub.status()).toMatchObject({ restored: "snapshot", uncommittedLost: false })
+	})
+
+	// The three ways the replacement cannot restore the clone. Each is the loss
+	// any start would take; the run still starts, on a fresh clone of the
+	// branch, and the status and the events say the clone's work is gone.
+	it("clones the branch when there is no stored snapshot, and says the uncommitted work was lost", async () => {
+		const fake = new FakeHost()
+		fake.snapshotError = "snapshots are not available"
+		const { stub } = await started(fake)
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded" })
+		expect((await stored(stub)).snapshot).toBeUndefined()
+		await refusedAndMarked(stub, fake)
+
+		await unsyncedStart(stub, 2)
+		expect(fake.calls.filter((c) => ["destroy", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual(["destroy", "startFromImage", "clone work", "startTask"])
+		expect(await stub.status()).toMatchObject({ state: "running", restored: "branch", uncommittedLost: true })
+		expect((await payloads(stub)).slice(-2)).toEqual([
+			{ notice: "instance started", generation: 2, from: "branch" },
+			{ notice: "run started", run: 2, sync: false },
+		])
+	})
+
+	it("clones the branch when the stored snapshot does not start, drops it and says why", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		fake.snapshotStartError = "The snapshot could not be restored"
+
+		await unsyncedStart(stub, 2)
+		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
+			"destroy",
+			"startFromSnapshot snap-1",
+			"startFromImage",
+			"clone work",
+			"startTask",
+		])
+		expect((await stored(stub)).snapshot).toBeUndefined()
+		expect(await stub.status()).toMatchObject({ state: "running", restored: "branch", uncommittedLost: true })
+		expect((await payloads(stub)).slice(-2)).toEqual([
+			{ notice: "instance started", generation: 2, from: "branch", snapshotError: "The snapshot could not be restored" },
+			{ notice: "run started", run: 2, sync: false },
+		])
+	})
+
+	it("drops a still-pending snapshot, clones the branch and says the uncommitted work was lost", async () => {
+		const { stub, fake } = await afterOneRun()
+		await stub.startRun("second", false, 5)
+		fake.finishTask(0, [resultLine])
+		fake.snapshotDelayMs = 100
+		await stub.status()
+		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotPending: true })
+		await refusedAndMarked(stub, fake)
+
+		await unsyncedStart(stub, 3)
+		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
+			"destroy",
+			"startFromImage",
+			"clone work",
+			"startTask",
+		])
+		expect(await stored(stub)).toMatchObject({ snapshot: undefined, snapshotPending: false })
+		expect(await stub.status()).toMatchObject({ state: "running", restored: "branch", uncommittedLost: true })
+		expect((await payloads(stub)).slice(-3)).toEqual([
+			{ notice: "snapshot failed", run: 2, error: "The instance was replaced before the snapshot was saved" },
+			{ notice: "instance started", generation: 2, from: "branch" },
+			{ notice: "run started", run: 3, sync: false },
+		])
+	})
+})
+
 describe("Workspace new instance readiness (Copilot C9)", () => {
 	it("sets intercepts only after the new instance answers, and a start that never answers leaves nothing set up", async () => {
 		const fake = new FakeHost()

@@ -26,6 +26,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   conversation. The `run started` event carries `sync: false`; the runner
   never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
 
+### Added — tests for an unsynced start on an instance marked for replacing (PLZG-330, OFFICE-251)
+
+- `cloud-runner/test/workspace.test.ts` covers a `sync: false` start after a
+  412 whose sweep left an agent process: the instance is replaced, the stored
+  snapshot (or the one the alarm saves) is restored, the sync is skipped and one
+  task starts. Each loss case (no snapshot, a snapshot that does not start, a
+  pending one dropped) is tested for what the caller sees: `restored:
+  "branch"`, `uncommittedLost: true` and the events that name it. The README's
+  412 note now states this instead of an unchecked claim.
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
