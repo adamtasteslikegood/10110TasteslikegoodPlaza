@@ -21,10 +21,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s
   budget, so one 0.8 s event-loop stall failed it with the bridge unchanged.
-  It now uses a 60 s budget and moves the loop's clock itself: 40 s while
-  `start_run` is held, then past the deadline to end the run-end wait. It
-  checks that the launch, runner-stop and run-end waits share one deadline,
-  and still fails when either later wait gets a fresh `STOP_WAIT_SECONDS`.
+  `CloudOwner` now reads a logical clock that only the test moves: 40 s while
+  `start_run` is held (released only by the test), then to the deadline to end
+  the run-end wait. The launch, runner-stop and run-end waits must each end at
+  the configured 60 s; a fresh or changed budget fails it, and no wall-clock
+  stall can.
 
 ### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
 

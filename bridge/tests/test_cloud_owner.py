@@ -705,57 +705,106 @@ async def test_a_stop_before_the_run_start_is_clean_and_starts_nothing(
     assert cloud.note() is before
 
 
+class LogicalClock:
+    """The clock CloudOwner reads, moved only by the test.
+
+    ``loop.time()`` answers ``now``, and the waits of ``stop()`` and
+    ``_ask_stop()`` give up once ``now`` reaches their end, never on wall time,
+    so a stall of the real loop or of a worker thread spends none of the budget.
+    ``ends`` records each of those waits and where it would give up.
+    """
+
+    def __init__(self):
+        self.now = 0.0
+        self.ends = []
+        self._moved = asyncio.Event()
+        clock = self
+
+        class Loop:
+            def __getattr__(self, name):
+                return getattr(asyncio.get_running_loop(), name)
+
+            def time(self):
+                return clock.now
+
+        class Asyncio:
+            def __getattr__(self, name):
+                return getattr(asyncio, name)
+
+            def get_running_loop(self):
+                return Loop()
+
+            def wait_for(self, awaitable, timeout):
+                caller = sys._getframe(1).f_code.co_name
+                if caller not in ("stop", "_ask_stop"):
+                    return asyncio.wait_for(awaitable, timeout)
+                end = clock.now + timeout
+                clock.ends.append((caller, end))
+                return clock._wait_until(awaitable, end)
+
+        self.asyncio = Asyncio()
+
+    def move(self, to):
+        self.now = to
+        self._moved.set()
+        self._moved = asyncio.Event()
+
+    async def _wait_until(self, awaitable, end):
+        task = asyncio.ensure_future(awaitable)
+        while not task.done() and self.now < end:
+            moved = asyncio.ensure_future(self._moved.wait())
+            await asyncio.wait({task, moved}, return_when=asyncio.FIRST_COMPLETED)
+            moved.cancel()
+        if task.done():
+            return task.result()
+        task.cancel()
+        raise TimeoutError
+
+
 @pytest.mark.asyncio
 async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
-    # A budget no scheduler stall can spend: the test moves the clock itself.
     monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 60.0)
     await cloud.owner.start()
     cloud.runner.script("status", ended(state="running"))
-    loop = asyncio.get_running_loop()
-    entered, answer = threading.Event(), threading.Event()
+    clock = LogicalClock()
+    monkeypatch.setattr(cloud_owner, "asyncio", clock.asyncio)
+    entered, answer, aborted = threading.Event(), threading.Event(), threading.Event()
     real_start_run = cloud.runner.start_run
 
     def held_start_run(*args, **kwargs):
+        """Answers only once the test releases it."""
         entered.set()
-        answer.wait(5)
+        answer.wait()
+        if aborted.is_set():
+            raise RunnerDown("the test ended first")
         return real_start_run(*args, **kwargs)
 
     cloud.runner.start_run = held_start_run
-    # The loop's clock, plus however far the test has moved it.
-    skew = [0.0]
-    real_time = loop.time
-    monkeypatch.setattr(loop, "time", lambda: real_time() + skew[0])
-    # Each of stop()'s waits, and where it would give up on that clock.
-    ends = []
-    real_wait_for = asyncio.wait_for
-
-    def wait_for(awaitable, timeout):
-        caller = sys._getframe(1).f_code.co_name
-        if caller in ("stop", "_ask_stop"):
-            ends.append((caller, loop.time() + timeout))
-        return real_wait_for(awaitable, timeout)
-
-    monkeypatch.setattr(asyncio, "wait_for", wait_for)
-    execution = asyncio.create_task(run(cloud))
-    # Past the cloud-note write: stop() lands while start_run is unanswered.
-    await until(entered.is_set)
-    stopping = asyncio.create_task(cloud.owner.stop())
-    await until(lambda: ends)  # stop() is waiting for start_run's answer
-    skew[0] = 40.0  # two thirds of the budget spent there
-    answer.set()
-    # The runner stop, then the wait for execute() to return.
-    await until(lambda: len(ends) == 3)
-    assert [caller for caller, _ in ends] == ["stop", "_ask_stop", "stop"]
+    try:
+        execution = asyncio.create_task(run(cloud))
+        # Past the cloud-note write: stop() lands while start_run is unanswered.
+        await until(entered.is_set)
+        stopping = asyncio.create_task(cloud.owner.stop())
+        await until(lambda: clock.ends)  # stop() is waiting for start_run's answer
+        clock.move(40.0)  # two thirds of the budget spent there
+        answer.set()
+        # The runner stop, then the wait for execute() to return.
+        await until(lambda: len(clock.ends) == 3)
+    finally:
+        if not answer.is_set():
+            aborted.set()
+            answer.set()
+    assert [caller for caller, _ in clock.ends] == ["stop", "_ask_stop", "stop"]
     assert stops(cloud.runner) == 1  # start_run answered inside the budget
-    # One deadline: a fresh budget after the start would end 40 s later.
-    deadlines = [end for _, end in ends]
-    assert max(deadlines) - min(deadlines) < 1.0
+    # One deadline, the configured one: a fresh budget after the start would
+    # end at 100.
+    assert [end for _, end in clock.ends] == [60.0] * 3
     assert not stopping.done()
-    skew[0] = 61.0  # past the one deadline: only the run end is left waiting
-    assert await real_wait_for(stopping, 5) == CleanupOutcome(
+    clock.move(60.0)  # the deadline: only the run end is left waiting
+    assert await asyncio.wait_for(stopping, 5) == CleanupOutcome(
         False, "cloud_unavailable"
     )
-    outcome = await real_wait_for(execution, 5)
+    outcome = await asyncio.wait_for(execution, 5)
     assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
 
 
