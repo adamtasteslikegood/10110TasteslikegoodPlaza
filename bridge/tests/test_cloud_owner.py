@@ -4,6 +4,7 @@ import asyncio
 import errno
 import json
 import os
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -676,25 +677,73 @@ async def test_an_unclean_stop_ends_the_execute_in_flight_as_stopped(
 
 
 @pytest.mark.asyncio
+async def test_a_stop_before_the_run_start_is_clean_and_starts_nothing(
+    cloud, monkeypatch
+):
+    await cloud.owner.start()
+    before = cloud.note()
+    entered, release = threading.Event(), threading.Event()
+    real_mark = cloud_owner.mark_cloud
+
+    def held_mark(workspace, *, unsynced):
+        """execute()'s first note write: held until stop() is in."""
+        if not entered.is_set():
+            entered.set()
+            release.wait(5)
+        return real_mark(workspace, unsynced=unsynced)
+
+    monkeypatch.setattr(cloud_owner, "mark_cloud", held_mark)
+    execution = asyncio.create_task(run(cloud))
+    await until(entered.is_set)
+    stopping = asyncio.create_task(cloud.owner.stop())
+    await until(lambda: not cloud.owner.healthy)
+    release.set()
+    assert await stopping == CleanupOutcome(True, None)
+    outcome = await asyncio.wait_for(execution, 5)
+    assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
+    assert "start_run" not in methods(cloud.runner)
+    assert stops(cloud.runner) == 0
+    assert cloud.note() is before
+
+
+@pytest.mark.asyncio
 async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
-    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 0.6)
+    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 1.0)
     await cloud.owner.start()
     cloud.runner.script("status", ended(state="running"))
+    loop = asyncio.get_running_loop()
+    entered, answer = threading.Event(), threading.Event()
     real_start_run = cloud.runner.start_run
 
-    def slow_start_run(*args, **kwargs):
-        time.sleep(0.4)
+    def held_start_run(*args, **kwargs):
+        entered.set()
+        answer.wait(5)
         return real_start_run(*args, **kwargs)
 
-    cloud.runner.start_run = slow_start_run
+    cloud.runner.start_run = held_start_run
+    # Where each of stop()'s waits would give up, on the loop's clock.
+    ends = []
+    real_wait_for = asyncio.wait_for
+
+    def wait_for(awaitable, timeout):
+        if sys._getframe(1).f_code.co_name in ("stop", "_ask_stop"):
+            ends.append(loop.time() + timeout)
+        return real_wait_for(awaitable, timeout)
+
+    monkeypatch.setattr(asyncio, "wait_for", wait_for)
     execution = asyncio.create_task(run(cloud))
-    await asyncio.sleep(0.01)
-    loop = asyncio.get_running_loop()
-    began = loop.time()
-    assert await cloud.owner.stop() == CleanupOutcome(False, "cloud_unavailable")
-    # Two separate waits would take about 0.4 + 0.6 s.
-    assert loop.time() - began < 0.85
-    outcome = await asyncio.wait_for(execution, 5)
+    # Past the cloud-note write: stop() lands while start_run is unanswered.
+    await until(entered.is_set)
+    stopping = asyncio.create_task(cloud.owner.stop())
+    await until(lambda: ends)  # stop() is waiting for start_run's answer
+    await asyncio.sleep(0.3)  # spend part of the budget there
+    answer.set()
+    assert await stopping == CleanupOutcome(False, "cloud_unavailable")
+    assert stops(cloud.runner) == 1  # start_run answered inside the budget
+    assert len(ends) >= 2
+    # One deadline: a fresh budget after the start would end 0.3 s or more later.
+    assert max(ends) - min(ends) < 0.1
+    outcome = await real_wait_for(execution, 5)
     assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
 
 
