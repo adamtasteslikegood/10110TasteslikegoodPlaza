@@ -6,7 +6,6 @@ import json
 import os
 import sys
 import threading
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -708,7 +707,8 @@ async def test_a_stop_before_the_run_start_is_clean_and_starts_nothing(
 
 @pytest.mark.asyncio
 async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
-    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 1.0)
+    # A budget no scheduler stall can spend: the test moves the clock itself.
+    monkeypatch.setattr(CloudOwner, "STOP_WAIT_SECONDS", 60.0)
     await cloud.owner.start()
     cloud.runner.script("status", ended(state="running"))
     loop = asyncio.get_running_loop()
@@ -721,13 +721,18 @@ async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
         return real_start_run(*args, **kwargs)
 
     cloud.runner.start_run = held_start_run
-    # Where each of stop()'s waits would give up, on the loop's clock.
+    # The loop's clock, plus however far the test has moved it.
+    skew = [0.0]
+    real_time = loop.time
+    monkeypatch.setattr(loop, "time", lambda: real_time() + skew[0])
+    # Each of stop()'s waits, and where it would give up on that clock.
     ends = []
     real_wait_for = asyncio.wait_for
 
     def wait_for(awaitable, timeout):
-        if sys._getframe(1).f_code.co_name in ("stop", "_ask_stop"):
-            ends.append(loop.time() + timeout)
+        caller = sys._getframe(1).f_code.co_name
+        if caller in ("stop", "_ask_stop"):
+            ends.append((caller, loop.time() + timeout))
         return real_wait_for(awaitable, timeout)
 
     monkeypatch.setattr(asyncio, "wait_for", wait_for)
@@ -736,13 +741,20 @@ async def test_stop_waits_one_budget_in_all(cloud, monkeypatch):
     await until(entered.is_set)
     stopping = asyncio.create_task(cloud.owner.stop())
     await until(lambda: ends)  # stop() is waiting for start_run's answer
-    await asyncio.sleep(0.3)  # spend part of the budget there
+    skew[0] = 40.0  # two thirds of the budget spent there
     answer.set()
-    assert await stopping == CleanupOutcome(False, "cloud_unavailable")
+    # The runner stop, then the wait for execute() to return.
+    await until(lambda: len(ends) == 3)
+    assert [caller for caller, _ in ends] == ["stop", "_ask_stop", "stop"]
     assert stops(cloud.runner) == 1  # start_run answered inside the budget
-    assert len(ends) >= 2
-    # One deadline: a fresh budget after the start would end 0.3 s or more later.
-    assert max(ends) - min(ends) < 0.1
+    # One deadline: a fresh budget after the start would end 40 s later.
+    deadlines = [end for _, end in ends]
+    assert max(deadlines) - min(deadlines) < 1.0
+    assert not stopping.done()
+    skew[0] = 61.0  # past the one deadline: only the run end is left waiting
+    assert await real_wait_for(stopping, 5) == CleanupOutcome(
+        False, "cloud_unavailable"
+    )
     outcome = await real_wait_for(execution, 5)
     assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
 

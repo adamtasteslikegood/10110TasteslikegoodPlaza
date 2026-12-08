@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
+
+- `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s
+  budget, so one 0.8 s event-loop stall failed it with the bridge unchanged.
+  It now uses a 60 s budget and moves the loop's clock itself: 40 s while
+  `start_run` is held, then past the deadline to end the run-end wait. It
+  checks that the launch, runner-stop and run-end waits share one deadline,
+  and still fails when either later wait gets a fresh `STOP_WAIT_SECONDS`.
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
