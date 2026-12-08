@@ -76,42 +76,33 @@ async def test_admission_precedes_immediate_terminal(setup):
 
 
 @pytest.mark.asyncio
-async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
-    setup, runtime_archive
-):
+async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup):
     """_finish_run clears _inflight before delivering the terminal (PLZG-328).
 
     No await separates the clear from settle_owned creating the delivery task,
-    so a Run admitted in that gap starts its job after the delivery task, and a
-    sink enqueues on its first step. A domain_state read in the gap can still
-    report idle ahead of the terminal; this pins only the Run packet order.
+    so a fresh Run successfully admitted in that gap starts its job after the
+    delivery task, and a sink enqueues on its first step. Replies delivered
+    inline by admission itself (rejections, retained-request replays) and a
+    domain_state read in the gap can still reach the sink ahead of the terminal;
+    this pins only the order of a successfully admitted Run's packets.
     """
     session, _, _ = setup
     await session.start()
-    packets, admissions = [], []
+    packets = []
 
     async def emit(packet):
         packets.append(packet)
 
-    recorder, _ = runtime_archive
-    record = recorder.message
+    async def admit_on_clear():
+        while session._inflight is not None:
+            await asyncio.sleep(0)
+        pending = not any(p["type"] == "domain_result" for p in packets)
+        await session.admit_query(query("next"), context=context("next"), emit=emit)
+        return pending
 
-    def message(origin, role, *args, **kwargs):
-        if origin.request_id == "run" and role != "user":
-            assert session._inflight is None
-            admissions.append(
-                asyncio.ensure_future(
-                    session.admit_query(
-                        query("next"), context=context("next"), emit=emit
-                    )
-                )
-            )
-        return record(origin, role, *args, **kwargs)
-
-    recorder.message = message
-    session._recorder = recorder
     await session.admit_query(query(), context=context(), emit=emit)
-    await asyncio.wait_for(asyncio.gather(*admissions), 3)
+    waiter = asyncio.ensure_future(admit_on_clear())
+    assert await asyncio.wait_for(waiter, 3)
     await collect_until(session, packets, 2)
     assert [(p["type"], p["request_id"]) for p in packets] == [
         ("domain_accepted", "run"),
