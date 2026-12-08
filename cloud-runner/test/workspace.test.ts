@@ -161,6 +161,28 @@ describe("Workspace start (I3)", () => {
 		expect(await stored(stub)).toEqual(before)
 	})
 
+	it("skips the sync when sync is false, so a clone that answers 412 can still run (PLZG-317)", async () => {
+		const fake = new FakeHost()
+		const { stub } = await created(fake)
+		fake.syncResult = { diverged: true, reason: "The clone and the branch on GitHub each have a commit the other lacks" }
+		expect(await stub.startRun("again", false, 5)).toBe("diverged")
+
+		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run: 1 })
+		expect(fake.count("sync work")).toBe(1)
+		expect(fake.count("startTask")).toBe(1)
+		const read = await direct(stub, (w) => w.events(0))
+		if (read === "missing") throw new Error("the workspace is missing")
+		const runStarted = read.events.map((e) => e.payload as { notice?: string }).find((p) => p.notice === "run started")
+		expect(runStarted).toEqual({ notice: "run started", run: 1, sync: false })
+	})
+
+	it("says nothing about sync in the run started event of a synced run", async () => {
+		const { stub } = await started()
+		const read = await direct(stub, (w) => w.events(0))
+		if (read === "missing") throw new Error("the workspace is missing")
+		expect(read.events.map((e) => e.payload as { notice?: string }).find((p) => p.notice === "run started")).toEqual({ notice: "run started", run: 1 })
+	})
+
 	it("syncs the branch after the instance is up and before the task starts", async () => {
 		const { fake } = await started()
 		expect(fake.calls.indexOf("sync work")).toBeGreaterThan(fake.calls.indexOf("image ready"))

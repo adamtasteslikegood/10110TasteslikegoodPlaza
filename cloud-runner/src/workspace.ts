@@ -126,7 +126,7 @@ export class Workspace extends DurableObject<Env> {
 		return this.exclusive(async () => statusOf(await this.refresh()))
 	}
 
-	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string): Promise<{ run: number } | "busy" | "missing" | "diverged" | { fetchError: string }> {
+	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string, sync = true): Promise<{ run: number } | "busy" | "missing" | "diverged" | { fetchError: string }> {
 		return this.exclusive(async () => {
 			const record = await this.refresh()
 			const decision = admit(record.state, record.repo !== undefined)
@@ -177,7 +177,9 @@ export class Workspace extends DurableObject<Env> {
 			// The run starts from the branch as it is on GitHub. A refused start stores
 			// nothing but its notice: the state, run number, key and session stay.
 			// The notice carries git's reason; the answer to the caller does not.
-			const synced = await this.host.sync(record.branch as string)
+			// A caller that sends sync: false skips this and the clone is left as it
+			// is, so a prompt can tell the agent to rebase out of a 412 (PLZG-317).
+			const synced = sync ? await this.host.sync(record.branch as string) : "skipped"
 
 			// The fetch and the fast-forward ran git as the agent, and git can start
 			// hooks or a detached `maintenance --auto`: the agent's processes are
@@ -235,7 +237,7 @@ export class Workspace extends DurableObject<Env> {
 				lastOverdueAttemptAt: undefined,
 			})
 			this.save(record)
-			this.note(record, { notice: "run started", run: record.run })
+			this.note(record, { notice: "run started", run: record.run, ...(sync ? {} : { sync: false }) })
 			await this.ctx.storage.setAlarm(Date.now() + runCheckInterval)
 
 			try {
