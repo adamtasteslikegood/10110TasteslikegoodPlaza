@@ -24,7 +24,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   prompt can tell the agent to rebase a clone that answers 412. Before this the
   only exit was `DELETE`, which lost unpushed commits, uncommitted files and the
   conversation. The `run started` event carries `sync: false`; the runner
-  never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
+  never rebases, resets or force-pushes. The bridge sends it for a Run with
+  `recover_sync` (PLZG-329, below).
+
+### Added — Run and rebase: the bridge's way out of `cloud_sync_failed` (PLZG-329, OFFICE-250)
+
+- A `domain_query` may carry `recover_sync: true`, valid only for a cloud
+  department (a local one answers `invalid_request`). The bridge starts that one
+  run with the runner's `sync: false`; the task text, which the player writes,
+  asks the agent to rebase. The bridge adds no prompt of its own, and the next
+  Run syncs again. The domain panel shows **Run and rebase** only when the
+  current session's latest cloud Run ended `cloud_sync_failed`. Owner decision
+  2026-12-08: an explicit action, not an automatic retry.
 
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 

@@ -199,6 +199,9 @@ func admit_command(packet: Dictionary) -> bool:
 	if kind in ["domain_query", "background_domain", "refocus_domain", "deactivate_domain"]: fields.append("execution_id")
 	if kind == "domain_query":
 		fields.append_array(["agent_id", "task"])
+		if packet.has("recover_sync"):
+			if not packet.recover_sync is bool: return false
+			fields.append("recover_sync")
 	if kind == "resume":
 		fields.append("cursor")
 		if packet.has("replay_format"):
@@ -252,6 +255,7 @@ func admit_command(packet: Dictionary) -> bool:
 			)
 			if not valid_id(packet.get("agent_id")) or not valid_task:
 				return false
+			if packet.get("recover_sync", false) and d.runs_on != "cloud": return false
 		elif kind == "resume":
 			if decimal(packet.get("cursor")) == "" or not d.pending_control.is_empty():
 				return false

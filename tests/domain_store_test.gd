@@ -173,6 +173,7 @@ func _ready() -> void:
 	persistence_v2_regressions()
 	work_claim_regression()
 	runs_on_regression()
+	recover_sync_regression()
 	duplicate_execution_regression()
 	stop_status_order_regression()
 	historical_envelope_regression()
@@ -459,6 +460,33 @@ func work_claim_regression() -> void:
 	bad.work_claim = "stolen"
 	s.apply_packet(bad)
 	check(s.snapshot("core").work_claim == "held", "unknown relay claim value is rejected, prior fact kept")
+
+func recover_sync_regression() -> void:
+	var panel: Script = load("res://scenes/hud/domain_panel.gd")
+	var local = fresh()
+	var asked := command("domain_query", "local-rebase")
+	asked.recover_sync = true
+	check(not local.admit_command(asked), "recover_sync is refused for a local department")
+	var s = fresh()
+	check(s.admit_command(command("domain_status", "cloud")), "cloud status admitted")
+	var cloud := state("cloud")
+	cloud.runs_on = "cloud"
+	s.apply_packet(cloud)
+	var typed := command("domain_query", "typed")
+	typed.recover_sync = "yes"
+	check(not s.admit_command(typed), "a non-boolean recover_sync is refused")
+	check(s.admit_command(command("domain_query", "first")), "a synced cloud Run admitted")
+	check(not panel.sync_refused(s.snapshot("core")), "no Run and rebase before a sync failure")
+	var refused := result("1", "A", "first")
+	refused.merge({"status": "error", "reason": "cloud_sync_failed"}, true)
+	check(not s.apply_packet(refused).is_empty(), "the 412 Run's result settles it")
+	check(panel.sync_refused(s.snapshot("core")), "Run and rebase is offered after cloud_sync_failed")
+	var rebase := command("domain_query", "rebase")
+	rebase.recover_sync = true
+	check(s.admit_command(rebase), "a cloud Run with recover_sync admitted")
+	check(s.snapshot("core").pending_query.get("recover_sync") == true, "the pending Run keeps recover_sync")
+	check(s.apply_packet(result("2", "A", "rebase")).get("reason") == "domain_result", "the recovery Run's result settles it")
+	check(not panel.sync_refused(s.snapshot("core")), "Run and rebase is withdrawn after a Run succeeds")
 
 func runs_on_regression() -> void:
 	var s = fresh()

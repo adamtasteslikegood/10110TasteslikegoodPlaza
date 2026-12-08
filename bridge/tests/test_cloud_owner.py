@@ -1347,6 +1347,18 @@ async def test_a_refused_start_run_puts_the_note_back(cloud, answer, reason, bef
 
 
 @pytest.mark.asyncio
+async def test_recover_sync_starts_the_run_without_the_branch_sync(cloud, capsys):
+    await cloud.owner.start()
+    cloud.runner.script("status", ended(result="done"))
+    await run(cloud)
+    cloud.runner.script("status", ended(run=2, result="done"))
+    outcome = await run(cloud, recover_sync=True)
+    assert outcome.status == "success"
+    assert cloud.runner.syncs == [True, False]
+    assert "without the branch sync (recover_sync)" in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
 async def test_a_start_run_with_no_answer_is_transport_error_and_stays_unsynced(cloud):
     await cloud.owner.start()
     cloud.runner.script("start_run", RunnerDown("no answer"))

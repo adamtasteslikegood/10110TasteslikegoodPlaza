@@ -534,7 +534,7 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   while pending).
   `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run refused` event carries git's
   reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as
-  `cloud_sync_failed` and a 409 as `cloud_run_active`, and cannot yet send `sync: false` (OFFICE-250).
+  `cloud_sync_failed` and a 409 as `cloud_run_active`; a Run with `recover_sync` sends `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in
   log 14: `restored: "branch"`, `uncommittedLost: true`). That is how it is built: a snapshot is taken when a run
   ends. Listed because a caller that writes files through the test exec route, or a later route, would lose them.

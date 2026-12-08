@@ -97,6 +97,10 @@ def validate_domain_command(payload: object) -> dict[str, object]:
         fields.add("domain_session_id")
     if kind == "domain_query":
         fields.update(("agent_id", "task"))
+        if "recover_sync" in payload:
+            if type(payload["recover_sync"]) is not bool:
+                raise DomainCommandError()
+            fields.add("recover_sync")
     if kind == "resume":
         fields.add("cursor")
         if "replay_format" in payload:

@@ -15,6 +15,7 @@ class FakeRunner:
         self.calls: list[tuple] = []
         self._scripts: dict[str, list] = {}
         self._runs = 0
+        self.syncs: list[bool] = []  # each start_run's sync, in order
         self.secret: str | None = None  # what ``clean`` replaces, as the client does
 
     def clean(self, text: str) -> str:
@@ -41,9 +42,16 @@ class FakeRunner:
         return self._answer("status", {"state": "idle"})
 
     def start_run(
-        self, name: str, prompt: str, *, conversation: str, max_turns: int
+        self,
+        name: str,
+        prompt: str,
+        *,
+        conversation: str,
+        max_turns: int,
+        sync: bool = True,
     ) -> int:
         self.calls.append(("start_run", name, prompt, conversation, max_turns))
+        self.syncs.append(sync)
         self._runs += 1
         return self._answer("start_run", self._runs)
 

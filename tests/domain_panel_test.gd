@@ -240,6 +240,7 @@ func _ready() -> void:
 	await deliver(cloud_ack)
 	check(count("resume") == 1, "matching Refocus ack precedes Resume")
 	check(hud.get_node("Panel/Scroll/Rows/StatusLabel").text.contains(" · cloud"), "a cloud department's state line says cloud")
+	check(not button("RunRebase").visible and button("RunRebase").disabled, "Run and rebase stays hidden until a cloud sync failure")
 	var resume := latest("resume")
 	var complete := state(resume.request_id)
 	complete.merge({"type": "resume_complete", "ended": false, "high_water_mark": "1", "earliest_output_id": "1", "history_gap": false}, true)

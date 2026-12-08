@@ -486,6 +486,8 @@ class DomainSession:
             return await self._error(
                 command, "session_unavailable", emit, context, started
             )
+        if command.get("recover_sync") and self.runs_on != "cloud":
+            return await self._error(command, "invalid_request", emit, context, started)
         if self._inflight is not None:
             run = self._inflight
             if run.command["request_id"] == command["request_id"]:
@@ -800,12 +802,16 @@ class DomainSession:
                         **supplied,
                     )
                 self._recap_supplied = True
+                recovery = (
+                    {"recover_sync": True} if run.command.get("recover_sync") else {}
+                )
                 outcome = await self._owner.execute(
                     agent_id=run.command["agent_id"],
                     definition=definition,
                     task=run.command["task"],
                     prior_project_notes=snapshot.as_context(),
                     context_packet=context_packet,
+                    **recovery,
                 )
         except asyncio.CancelledError:
             run.preparing = False
