@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
+
+- `DomainSession._finish_run` clears `_inflight` before it delivers the
+  terminal `domain_result`. That cannot put a later Run's `domain_accepted`
+  ahead of the terminal: nothing awaits between the clear and the delivery task
+  being created, so a Run admitted in that gap starts its job after it.
+- New `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  admits a second Run at the last point before delivery and checks the order
+  on the sink, and its docstring records why. Test-only: a comment in
+  `domain_session.py` would invalidate the committed M12 guard evidence.
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a

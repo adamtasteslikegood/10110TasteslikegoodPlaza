@@ -76,6 +76,52 @@ async def test_admission_precedes_immediate_terminal(setup):
 
 
 @pytest.mark.asyncio
+async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
+    setup, runtime_archive
+):
+    """_finish_run clears _inflight before delivering the terminal (PLZG-328).
+
+    No await separates the clear from settle_owned creating the delivery task,
+    so a Run admitted in that gap starts its job after the delivery task, and a
+    sink enqueues on its first step. A domain_state read in the gap can still
+    report idle ahead of the terminal; this pins only the Run packet order.
+    """
+    session, _, _ = setup
+    await session.start()
+    packets, admissions = [], []
+
+    async def emit(packet):
+        packets.append(packet)
+
+    recorder, _ = runtime_archive
+    record = recorder.message
+
+    def message(origin, role, *args, **kwargs):
+        if origin.request_id == "run" and role != "user":
+            assert session._inflight is None
+            admissions.append(
+                asyncio.ensure_future(
+                    session.admit_query(
+                        query("next"), context=context("next"), emit=emit
+                    )
+                )
+            )
+        return record(origin, role, *args, **kwargs)
+
+    recorder.message = message
+    session._recorder = recorder
+    await session.admit_query(query(), context=context(), emit=emit)
+    await asyncio.wait_for(asyncio.gather(*admissions), 3)
+    await collect_until(session, packets, 2)
+    assert [(p["type"], p["request_id"]) for p in packets] == [
+        ("domain_accepted", "run"),
+        ("domain_result", "run"),
+        ("domain_accepted", "next"),
+        ("domain_result", "next"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_duplicate_run_is_not_reexecuted(setup):
     session, _, owners = setup
     await session.start()
