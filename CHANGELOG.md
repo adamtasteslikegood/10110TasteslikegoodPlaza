@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the bridge persistence tests now catch an extra terminal packet and an empty replay (PLZG-327, OFFICE-248)
+
+- The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
+  one delivered after the first went unnoticed. A shared `settled_terminal`
+  helper now waits for the session's tracked jobs to drain, gives a late
+  delivery 200 ms to land, and requires exactly one `domain_result`.
+- `test_duplicate_during_commit_executes_once` asserted `packets[-1] == terminal`
+  after the re-send, which held even when replay sent nothing. It now requires
+  the re-send to append exactly the retained terminal. Test-only; no bridge
+  behaviour changes.
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
