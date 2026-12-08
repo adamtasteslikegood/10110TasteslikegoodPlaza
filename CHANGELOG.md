@@ -27,6 +27,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   (`test-container/workers-stub.ts`). The development deploy has not run the
   sequence yet.
 
+### Fixed — the bridge persistence tests now catch an extra terminal packet and an empty replay (PLZG-327, OFFICE-248)
+
+- The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
+  one delivered after the first went unnoticed. A shared `settled_terminal`
+  helper now waits until no other task is left on the event loop, so a late
+  delivery has either landed or cannot happen, and requires exactly one
+  `domain_result`.
+- `test_duplicate_during_commit_executes_once` asserted `packets[-1] == terminal`
+  after the re-send, which held even when replay sent nothing. It now requires
+  the re-send to append exactly the retained terminal. Test-only; no bridge
+  behaviour changes.
+
 ### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
 
 - `POST /workspaces/:name/runs` in `cloud-runner/` takes `sync: false`
