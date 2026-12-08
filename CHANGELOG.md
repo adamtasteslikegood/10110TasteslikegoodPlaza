@@ -19,10 +19,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
 
-- `cloud-runner/test-container/unsynced-run.ctest.ts` drives a run started with
-  `sync: false` on a real clone: a diverged clone that fails the sync is rebased
-  by an agent task and the closing push succeeds; one left diverged ends in
-  `pushError`. The development deploy has not run the sequence yet.
+- `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
+  routes and a real Workspace against a container: a diverged clone answers 412,
+  the retry with `sync: false` answers 202, and a stand-in agent that rebases
+  ends with the closing push in the status; one that leaves the clone diverged
+  ends with `pushError`. The Workspace runs in Node with in-memory storage
+  (`test-container/workers-stub.ts`). The development deploy has not run the
+  sequence yet.
 
 ### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
 
