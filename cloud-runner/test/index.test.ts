@@ -246,16 +246,27 @@ describe("run requests", () => {
     expect((await run({ prompt: "é".repeat(65535) + "a" })).status).toBe(202)
   })
 
-  it("passes prompt, fresh, maxTurns and the conversation key to startRun", async () => {
+  it("passes prompt, fresh, maxTurns, the conversation key and sync to startRun", async () => {
     const calls: Call[] = []
     const res = await run({ prompt: "do it", fresh: true, maxTurns: 7 }, calls)
     expect(res.status).toBe(202)
     expect(await res.json()).toEqual({ run: 1 })
-    expect(calls).toEqual([{ method: "startRun", args: ["do it", true, 7, undefined] }])
+    expect(calls).toEqual([{ method: "startRun", args: ["do it", true, 7, undefined, true] }])
 
     const keyed: Call[] = []
     await run({ prompt: "do it", conversation: "k-1" }, keyed)
-    expect(keyed).toEqual([{ method: "startRun", args: ["do it", false, 20, "k-1"] }])
+    expect(keyed).toEqual([{ method: "startRun", args: ["do it", false, 20, "k-1", true] }])
+
+    const unsynced: Call[] = []
+    expect((await run({ prompt: "rebase onto the branch on GitHub", sync: false }, unsynced)).status).toBe(202)
+    expect(unsynced).toEqual([{ method: "startRun", args: ["rebase onto the branch on GitHub", false, 20, undefined, false] }])
+  })
+
+  it("answers 400 for a sync that is not a boolean", async () => {
+    const calls: Call[] = []
+    expect((await run({ prompt: "a", sync: "false" }, calls)).status).toBe(400)
+    expect((await run({ prompt: "a", sync: 0 }, calls)).status).toBe(400)
+    expect(calls).toEqual([])
   })
 
   it("answers 413 for a body over the 1 MiB request cap", async () => {

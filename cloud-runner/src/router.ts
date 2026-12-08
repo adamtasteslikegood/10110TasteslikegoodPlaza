@@ -109,6 +109,8 @@ export const RunBody = z.object({
 	// The caller's name for the conversation: a key other than the stored one starts a new conversation.
 	conversation: z.string().regex(/^[A-Za-z0-9-]{1,128}$/).optional(),
 	maxTurns: z.number().int().min(1).max(100).default(20),
+	// false skips the fast-forward to the branch on GitHub, the way out of a 412 (PLZG-317).
+	sync: z.boolean().default(true),
 })
 
 export const MAX_EXEC_ARGS = 64
