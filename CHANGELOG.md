@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
+
+- `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
+  300 s locally and in CI (11:35:40 → 11:40:41 in the `Bridge Unit Tests` job
+  of #456). Its second run is run 2, but the scripted status still named run 1,
+  so `_poll` never saw its run and gave up after `OUTAGE_SECONDS` with
+  `cloud_run_lost`. That ending logs nothing, so the test passed without the
+  clean run it names ever happening. The status now names run 2 and the test
+  asserts the run succeeded; it takes about 0.4 s. The bridge is unchanged.
+
 ### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
 
 - `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s

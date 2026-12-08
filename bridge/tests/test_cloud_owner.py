@@ -1548,8 +1548,8 @@ async def test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt(
     await run(cloud, task="SECRET-PROMPT")
     err = capsys.readouterr().err
     assert "SECRET-RESULT" not in err and "SECRET-PROMPT" not in err
-    cloud.runner.script("status", ended(result="done"))
-    await run(cloud)
+    cloud.runner.script("status", ended(run=2, result="done"))
+    assert (await run(cloud)).status == "success"
     assert cloud_lines(capsys) == []
 
 
