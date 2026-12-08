@@ -104,8 +104,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   conversation can be resumed.
 - A run now starts from the branch as it is on GitHub: the clone is
   fast-forwarded first. A clone that cannot be fast-forwarded answers 412, a
-  branch that cannot be fetched answers 502, and no run starts. `DELETE` is
-  the only way out of a 412 today, and it destroys the clone's unpushed work.
+  branch that cannot be fetched answers 502, and no run starts. A start with
+  `sync: false` is the way out of a 412 (PLZG-317); `DELETE`, which was the
+  only exit before it, destroys the clone's unpushed work.
   This narrows the PLZG-312 gap and does not close it.
 
 ### Added — cloud departments, the bridge side of stage 2 (PLZG-311)

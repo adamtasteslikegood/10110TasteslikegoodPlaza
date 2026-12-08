@@ -527,7 +527,11 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
   stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes
-  (only `plaza/workspace-*`, never a force-push). An agent that does not rebase ends the run with `pushError`.
+  (only `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with
+  `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311) is replaced before an
+  unsynced run as before any other: the new one restores the stored snapshot, which holds the clone as the last
+  run left it, and loses it only where any start would (no snapshot, one that does not start, or one dropped
+  while pending).
   `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run refused` event carries git's
   reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as
   `cloud_sync_failed` and a 409 as `cloud_run_active`, and cannot yet send `sync: false` (OFFICE-250).
