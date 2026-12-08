@@ -103,6 +103,18 @@ async def durable(tmp_path, monkeypatch):
     service.close()
 
 
+async def settled_terminal(session, packets):
+    test = asyncio.current_task()
+    await wait_for(
+        lambda: session._inflight is None
+        and asyncio.all_tasks() == {test}
+        and any(p["type"] == "domain_result" for p in packets)
+    )
+    results = [p for p in packets if p["type"] == "domain_result"]
+    assert len(results) == 1
+    return results[0]
+
+
 async def run_until_terminal(durable):
     manager, session, _, _, _, _, packets, emit, command = durable
     expected = len(packets) + 2
@@ -218,13 +230,10 @@ async def test_duplicate_during_commit_executes_once(durable):
     finally:
         controls["release"].set()
     await asyncio.gather(first, duplicate)
-    await wait_for(
-        lambda: session._inflight is None
-        and any(p["type"] == "domain_result" for p in packets)
-    )
-    terminal = next(p for p in packets if p["type"] == "domain_result")
+    terminal = await settled_terminal(session, packets)
+    before = len(packets)
     await manager.handle(command, context=context(), emit=emit)
-    assert packets[-1] == terminal and len(owner.calls) == 1
+    assert packets[before:] == [terminal] and len(owner.calls) == 1
     assert controls["events"].count("accept") == 1
 
 
@@ -249,10 +258,7 @@ async def test_cancelled_exact_commit_drains_and_preserves_disposition(
     finally:
         controls["release"].set()
     await caller
-    await wait_for(
-        lambda: session._inflight is None
-        and any(p["type"] == "domain_result" for p in packets)
-    )
+    await settled_terminal(session, packets)
     terminal = coordinator.replay(session.domain_session_id, 0).entries[0]
     assert terminal["output_id"] == "1"
     assert terminal["status"] == ("success" if kind == "terminal" else "cancelled")
@@ -289,10 +295,7 @@ async def test_cancel_during_accept_delivery_settles_without_dispatch(durable):
     finally:
         release.set()
     await asyncio.wait_for(caller, 3)
-    await wait_for(
-        lambda: session._inflight is None
-        and any(p["type"] == "domain_result" for p in packets)
-    )
+    await settled_terminal(session, packets)
     terminal = coordinator.replay(session.domain_session_id, 0).entries[0]
     assert terminal["status"] == "cancelled" and terminal["output_id"] == "1"
     assert not owner.calls
