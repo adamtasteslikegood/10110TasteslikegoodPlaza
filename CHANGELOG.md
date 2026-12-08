@@ -21,8 +21,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
   one delivered after the first went unnoticed. A shared `settled_terminal`
-  helper now waits for the session's tracked jobs to drain, gives a late
-  delivery 200 ms to land, and requires exactly one `domain_result`.
+  helper now waits until no other task is left on the event loop, so a late
+  delivery has either landed or cannot happen, and requires exactly one
+  `domain_result`.
 - `test_duplicate_during_commit_executes_once` asserted `packets[-1] == terminal`
   after the re-send, which held even when replay sent nothing. It now requires
   the re-send to append exactly the retained terminal. Test-only; no bridge

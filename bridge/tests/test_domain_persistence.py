@@ -104,12 +104,12 @@ async def durable(tmp_path, monkeypatch):
 
 
 async def settled_terminal(session, packets):
+    test = asyncio.current_task()
     await wait_for(
         lambda: session._inflight is None
-        and not session._jobs
+        and asyncio.all_tasks() == {test}
         and any(p["type"] == "domain_result" for p in packets)
     )
-    await asyncio.sleep(0.2)
     results = [p for p in packets if p["type"] == "domain_result"]
     assert len(results) == 1
     return results[0]
