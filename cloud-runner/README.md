@@ -537,8 +537,8 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   A change made after the snapshot is not in it either: a diff driver or textconv the agent configured runs on
   each diff and can write files. The restore then drops that change while still reporting
   `uncommittedLost: false`, so the cases below are not a full guarantee. The clone the last run left is lost
-  only where any start would lose it, and the run still starts, on a fresh clone of the branch, with `202 {run}`. The status
-  then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when the last push
+  only where any start would lose it, and the run still starts, on a fresh clone of the branch, with
+  `202 {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when the last push
   failed), and the events say which case it was: no stored snapshot gives `instance started` with
   `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot dropped by the
   start comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`). A caller
