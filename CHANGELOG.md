@@ -21,7 +21,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s
   budget, so one 0.8 s event-loop stall failed it with the bridge unchanged.
-  `CloudOwner` now reads a logical clock that only the test moves: 40 s while
+  The bridge is still unchanged. The test now patches `cloud_owner`'s
+  `asyncio` with a logical clock that only the test moves: 40 s while
   `start_run` is held (released only by the test), then to the deadline to end
   the run-end wait. The launch, runner-stop and run-end waits must each end at
   the configured 60 s; a fresh or changed budget fails it, and no wall-clock
