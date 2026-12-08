@@ -531,10 +531,13 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311, including the sweep after
   a refused sync) is replaced before an unsynced run as before any other. The next request's refresh destroys it,
   or, while its snapshot is pending, the alarm once that snapshot settles. The new instance restores the stored
-  snapshot, taken after the last run's push and sweep; nothing runs as the agent between that snapshot and the
-  refusal except the refused fetch and fast-forward (and the test-only exec route), so it holds the clone as the
-  last run left it. A lock left by the refused git itself is not in it, and is not needed. It is lost only where
-  any start would lose it, and the run still starts, on a fresh clone of the branch, with `202 {run}`. The status
+  snapshot, taken after the last run's push and sweep. Between that snapshot and the refusal, git runs as the
+  agent for the refused fetch and fast-forward and for each `GET .../diff`, and the test-only exec route runs as
+  well. The clone the last run left is in the snapshot; a lock left by the refused git is not, and is not needed.
+  A change made after the snapshot is not in it either: a diff driver or textconv the agent configured runs on
+  each diff and can write files. The restore then drops that change while still reporting
+  `uncommittedLost: false`, so the cases below are not a full guarantee. The clone the last run left is lost
+  only where any start would lose it, and the run still starts, on a fresh clone of the branch, with `202 {run}`. The status
   then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when the last push
   failed), and the events say which case it was: no stored snapshot gives `instance started` with
   `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot dropped by the
