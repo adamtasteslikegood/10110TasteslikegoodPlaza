@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
+
+- `POST /workspaces/:name/runs` in `cloud-runner/` takes `sync: false`
+  (default `true`): the run starts without the fetch and fast-forward, so a
+  prompt can tell the agent to rebase a clone that answers 412. Before this the
+  only exit was `DELETE`, which lost unpushed commits, uncommitted files and the
+  conversation. The `run started` event carries `sync: false`; the runner
+  never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
