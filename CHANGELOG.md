@@ -17,6 +17,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
+
+- `cloud-runner/test-container/unsynced-run.ctest.ts` drives a run started with
+  `sync: false` on a real clone: a diverged clone that fails the sync is rebased
+  by an agent task and the closing push succeeds; one left diverged ends in
+  `pushError`. The development deploy has not run the sequence yet.
+
 ### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
 
 - `POST /workspaces/:name/runs` in `cloud-runner/` takes `sync: false`

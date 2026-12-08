@@ -528,7 +528,10 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
   stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes
   (only `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with
-  `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311) is replaced before an
+  `pushError`. Both are shown in a local container (`test-container/unsynced-run.ctest.ts`, PLZG-331): on a clone
+  with a commit on each side the sync answers diverged, a task the runner's launcher starts as the agent fetches
+  and rebases, and the closing push lands both commits; a task that leaves the clone diverged ends in a refused
+  push. The agent there is a shell script, not Claude Code following a prompt. An instance marked for replacing (a sweep left an agent process, PLZG-311) is replaced before an
   unsynced run as before any other: the new one restores the stored snapshot, which holds the clone as the last
   run left it, and loses it only where any start would (no snapshot, one that does not start, or one dropped
   while pending).
