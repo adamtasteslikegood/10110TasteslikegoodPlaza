@@ -361,7 +361,7 @@ All need `Authorization: Bearer <RUNNER_CALLER_SECRET>`.
 |---|---|
 | `PUT /workspaces/:name` `{repo, branch, allow?}` | create (clone) or confirm the workspace; 422 `No GitHub token is configured for this repository` when `GITHUB_TOKENS` lists none for it |
 | `GET /workspaces/:name` | status |
-| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?}` | start a run, 202 `{run}`; 409 while one is active. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes, and today the only way out is `DELETE`, which loses what the clone holds (see Known gaps). `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
+| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?, sync?}` | start a run, 202 `{run}`; 409 while one is active. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes. The way out is `sync: false` (default `true`): the run starts without the fetch and the fast-forward, the clone left as it is, so the prompt can tell the agent to fetch and rebase, clear an uncommitted file or remove a stale lock; its `run started` event carries `sync: false`. Nothing else about the run changes: it ends with the same push, which git refuses (`pushError`) if the agent left the clone diverged. `DELETE` still works and still loses what the clone holds. `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
 | `GET /workspaces/:name/events?after=N` | events after `seq` N, and `next` |
 | `POST /workspaces/:name/stop` | stop the run |
 | `GET /workspaces/:name/diff` | `git diff` of the clone, new files included |
@@ -523,14 +523,18 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   One that moves while the run is going is refused by git (`fetch first`) at the closing push: the status carries
   `pushError`, although the run `succeeded` and had nothing to push. Seen on the deploy (spike C, log 17). The
   fast-forward and the container test (`test-container/sync.ctest.ts`) were not tried on the deploy.
-- **A 412 has no way out but `DELETE`.** A clone with a commit on each side, an uncommitted file in the way of the
+- **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
-  clone from its snapshot. In stage 1 a run still started, so a prompt could tell the agent to rebase; now none
-  does. The only exit today is `DELETE /workspaces/:name`, which destroys the unpushed commits, the uncommitted
-  files and the conversation. `GET .../diff` shows the uncommitted changes but not the unpushed commits. The
-  `run refused` event carries git's reason. A route that resets the clone is a separate follow-up. At run start
-  the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_sync_failed` and a 409 as `cloud_run_active`, and has
-  no way out of a 412 either.
+  clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
+  stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes
+  (only `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with
+  `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311) is replaced before an
+  unsynced run as before any other: the new one restores the stored snapshot, which holds the clone as the last
+  run left it, and loses it only where any start would (no snapshot, one that does not start, or one dropped
+  while pending).
+  `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run refused` event carries git's
+  reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as
+  `cloud_sync_failed` and a 409 as `cloud_run_active`, and cannot yet send `sync: false` (OFFICE-250).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in
   log 14: `restored: "branch"`, `uncommittedLost: true`). That is how it is built: a snapshot is taken when a run
   ends. Listed because a caller that writes files through the test exec route, or a later route, would lose them.

@@ -28,6 +28,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   on the sink, and its docstring records why. Test-only: a comment in
   `domain_session.py` would invalidate the committed M12 guard evidence.
 
+### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
+
+- `POST /workspaces/:name/runs` in `cloud-runner/` takes `sync: false`
+  (default `true`): the run starts without the fetch and fast-forward, so a
+  prompt can tell the agent to rebase a clone that answers 412. Before this the
+  only exit was `DELETE`, which lost unpushed commits, uncommitted files and the
+  conversation. The `run started` event carries `sync: false`; the runner
+  never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
+
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
 - `test_stop_waits_one_budget_in_all` stopped after a fixed 10 ms sleep, so a
@@ -106,8 +115,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   conversation can be resumed.
 - A run now starts from the branch as it is on GitHub: the clone is
   fast-forwarded first. A clone that cannot be fast-forwarded answers 412, a
-  branch that cannot be fetched answers 502, and no run starts. `DELETE` is
-  the only way out of a 412 today, and it destroys the clone's unpushed work.
+  branch that cannot be fetched answers 502, and no run starts. A start with
+  `sync: false` is the way out of a 412 (PLZG-317); `DELETE`, which was the
+  only exit before it, destroys the clone's unpushed work.
   This narrows the PLZG-312 gap and does not close it.
 
 ### Added — cloud departments, the bridge side of stage 2 (PLZG-311)
