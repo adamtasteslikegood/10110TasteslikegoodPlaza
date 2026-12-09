@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
+
+- `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
+  routes and a real Workspace against a container: a diverged clone answers 412,
+  the retry with `sync: false` answers 202, and a stand-in agent that rebases
+  ends with the closing push in the status; one that leaves the clone diverged
+  ends with `pushError`. The Workspace runs in Node with in-memory storage
+  (`test-container/workers-stub.ts`). The development deploy has not run the
+  sequence yet.
+
 ### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
 
 - `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s

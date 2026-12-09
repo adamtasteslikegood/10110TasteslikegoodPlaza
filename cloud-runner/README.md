@@ -528,10 +528,15 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
   stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes
   (only `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with
-  `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311) is replaced before an
-  unsynced run as before any other: the new one restores the stored snapshot, which holds the clone as the last
-  run left it, and loses it only where any start would (no snapshot, one that does not start, or one dropped
-  while pending).
+  `pushError`. Both are shown in a local container (`test-container/unsynced-run.ctest.ts`, PLZG-331), through the
+  Worker's routes and a real Workspace whose host is the container: on a clone with a commit on each side a start
+  answers 412 and launches nothing, the same start with `sync: false` answers 202, and an agent that fetches and
+  rebases ends with both commits pushed and `pushed` in the status; one that leaves the clone diverged ends with
+  `pushError`. The agent there is a shell script, not Claude Code following a prompt, and the Workspace runs in
+  Node with in-memory storage (`test-container/workers-stub.ts`), not in the Workers runtime. An instance marked
+  for replacing (a sweep left an agent process, PLZG-311) is replaced before an unsynced run as before any other:
+  the new one restores the stored snapshot, which holds the clone as the last run left it, and loses it only where
+  any start would (no snapshot, one that does not start, or one dropped while pending).
   `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run refused` event carries git's
   reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as
   `cloud_sync_failed` and a 409 as `cloud_run_active`, and cannot yet send `sync: false` (OFFICE-250).
