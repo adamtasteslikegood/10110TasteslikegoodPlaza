@@ -36,6 +36,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
   Run syncs again. The domain panel shows **Run and rebase** only when the
   current session's latest cloud Run ended `cloud_sync_failed`. Owner decision
   2026-12-08: an explicit action, not an automatic retry.
+- This touches two guarded sources (`domain_protocol.py`, `domain_session.py`),
+  so the guard probe was run again on this source in both permission modes on
+  2026-12-09 (33 cases each, all accepted, no errors) and
+  `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
+  reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
 
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 

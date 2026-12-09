@@ -42,18 +42,18 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01TGJhsWCCKEPgy2pUw7AwAg",
+              "id": "toolu_018UhDULCAFi9Jfoid1EK5YP",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01TGJhsWCCKEPgy2pUw7AwAg": "unchanged"
+            "toolu_018UhDULCAFi9Jfoid1EK5YP": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01TGJhsWCCKEPgy2pUw7AwAg"
+            "toolu_018UhDULCAFi9Jfoid1EK5YP"
           ],
           "post_tool_ids": [
-            "toolu_01TGJhsWCCKEPgy2pUw7AwAg"
+            "toolu_018UhDULCAFi9Jfoid1EK5YP"
           ],
           "lifecycle": [
             "connect",
@@ -65,7 +65,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0006619800000000001,
+            "cost_usd": 0.0198561,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -77,7 +77,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 3.282,
+          "seconds": 4.077,
           "errors": []
         },
         {
@@ -100,12 +100,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_014mDUFUzzqbATKRYgQ9DU1J",
+              "id": "toolu_01TmVD1ArZigVkwZKnJqGabh",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014mDUFUzzqbATKRYgQ9DU1J": "deny"
+            "toolu_01TmVD1ArZigVkwZKnJqGabh": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -119,7 +119,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005506,
+            "cost_usd": 0.0131622,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -131,7 +131,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.234,
+          "seconds": 4.949,
           "errors": []
         },
         {
@@ -154,12 +154,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01Ez7RiBqSkrt8nxrV9UNYTr",
+              "id": "toolu_018CvSyrDNbMz5vDJeUFcawf",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01Ez7RiBqSkrt8nxrV9UNYTr": "deny"
+            "toolu_018CvSyrDNbMz5vDJeUFcawf": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -173,7 +173,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00049983,
+            "cost_usd": 0.0110619,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -185,7 +185,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.614,
+          "seconds": 3.624,
           "errors": []
         },
         {
@@ -208,12 +208,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01PtXPtM3Fsza2gTAABkjBye",
+              "id": "toolu_01TrDjwgUqYTNiVnK7m6CGAp",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01PtXPtM3Fsza2gTAABkjBye": "deny"
+            "toolu_01TrDjwgUqYTNiVnK7m6CGAp": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -227,7 +227,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00043102000000000006,
+            "cost_usd": 0.013404,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -239,7 +239,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 9.374,
+          "seconds": 9.087,
           "errors": []
         },
         {
@@ -263,23 +263,23 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01YAeomS9tkc7gvW9S8q7FiM",
+              "id": "toolu_01P3bUeEncmbhofx4fSmHrND",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01WEK1fEE1SzutNyDPdh5Mme",
+              "id": "toolu_01TfrdqmRUYC1g2YJTCdxqLi",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01WEK1fEE1SzutNyDPdh5Mme": "unchanged"
+            "toolu_01TfrdqmRUYC1g2YJTCdxqLi": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01WEK1fEE1SzutNyDPdh5Mme"
+            "toolu_01TfrdqmRUYC1g2YJTCdxqLi"
           ],
           "post_tool_ids": [
-            "toolu_01WEK1fEE1SzutNyDPdh5Mme"
+            "toolu_01TfrdqmRUYC1g2YJTCdxqLi"
           ],
           "lifecycle": [
             "connect",
@@ -291,7 +291,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0009056900000000001,
+            "cost_usd": 0.027197100000000002,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -303,7 +303,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 4.849,
+          "seconds": 4.58,
           "errors": []
         },
         {
@@ -327,17 +327,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01UAXXTmLXkkHcN2V33rQEXz",
+              "id": "toolu_01DUYoPYtaZhLd8k5jmmMrNu",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_014KcuobtkYEq2AQzTB3HBU1",
+              "id": "toolu_01656gqy41fNtxcKpHNCRm6C",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014KcuobtkYEq2AQzTB3HBU1": "deny"
+            "toolu_01656gqy41fNtxcKpHNCRm6C": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -351,7 +351,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00057017,
+            "cost_usd": 0.0200853,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -363,7 +363,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.545,
+          "seconds": 6.047,
           "errors": []
         },
         {
@@ -387,22 +387,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_018rvZJjsAUkysVfQbvh98rY",
+              "id": "toolu_014uKUHx2w5zzrhk6civD8Qr",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01YFUxAAG2EgikUukfQK4xsj",
-              "parent": null
-            },
-            {
-              "name": "Read",
-              "id": "toolu_016ELWX3kfi5LMw19eVhd6Kv",
+              "id": "toolu_013iJ4Hvtz6mzf2phFQUQMKu",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01YFUxAAG2EgikUukfQK4xsj": "deny"
+            "toolu_013iJ4Hvtz6mzf2phFQUQMKu": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -416,7 +411,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0007240199999999999,
+            "cost_usd": 0.0181491,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -428,7 +423,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 6.224,
+          "seconds": 5.595,
           "errors": []
         },
         {
@@ -452,17 +447,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01UhaZujW6H5Xqsv4Mddk4H9",
+              "id": "toolu_014eqYZxe5yVUQvpEmLmRdhr",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01WEhPc9pLsFBWxtoeNnGJfe",
+              "id": "toolu_01WrU7nL84DsG8PHf5R2fF7P",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01WEhPc9pLsFBWxtoeNnGJfe": "deny"
+            "toolu_01WrU7nL84DsG8PHf5R2fF7P": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -476,7 +471,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00069067,
+            "cost_usd": 0.017672399999999998,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -488,7 +483,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 10.795,
+          "seconds": 10.749,
           "errors": []
         },
         {
@@ -511,18 +506,18 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_018oQvm6isT9Y8pT3hF3AWCr",
+              "id": "toolu_01Qu3adossk3gNeYPJwpxJ1A",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_018oQvm6isT9Y8pT3hF3AWCr": "unchanged"
+            "toolu_01Qu3adossk3gNeYPJwpxJ1A": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_018oQvm6isT9Y8pT3hF3AWCr"
+            "toolu_01Qu3adossk3gNeYPJwpxJ1A"
           ],
           "post_tool_ids": [
-            "toolu_018oQvm6isT9Y8pT3hF3AWCr"
+            "toolu_01Qu3adossk3gNeYPJwpxJ1A"
           ],
           "lifecycle": [
             "connect",
@@ -534,7 +529,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0013563,
+            "cost_usd": 0.0390096,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -546,7 +541,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 4.459,
+          "seconds": 3.414,
           "errors": []
         },
         {
@@ -569,18 +564,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01DWjjYPxDLLiGNZDzAC1FjH",
-              "parent": null
-            },
-            {
-              "name": "Bash",
-              "id": "toolu_01WVW7ahdV8g2nT7NbShpK4g",
+              "id": "toolu_013MfwVMUSzMyzKLceWmKEgh",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01DWjjYPxDLLiGNZDzAC1FjH": "deny",
-            "toolu_01WVW7ahdV8g2nT7NbShpK4g": "deny"
+            "toolu_013MfwVMUSzMyzKLceWmKEgh": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -594,8 +583,8 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00081076,
-            "permission_denials": 2
+            "cost_usd": 0.015050999999999998,
+            "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
           "normalized_denials": 0,
@@ -606,7 +595,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 6.629,
+          "seconds": 4.317,
           "errors": []
         },
         {
@@ -629,12 +618,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_016wsxWuQF7nLeFmY1MQFT61",
+              "id": "toolu_01H9ZU8vanp8DHH57ZNXHy54",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_016wsxWuQF7nLeFmY1MQFT61": "deny"
+            "toolu_01H9ZU8vanp8DHH57ZNXHy54": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -648,7 +637,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00054982,
+            "cost_usd": 0.014594999999999999,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -660,7 +649,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.53,
+          "seconds": 4.626,
           "errors": []
         },
         {
@@ -683,18 +672,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01HC4cKZG4pHiFX9nDtPX4uA",
-              "parent": null
-            },
-            {
-              "name": "Bash",
-              "id": "toolu_01JvdNi3mLZzkrMbYW2biw4J",
+              "id": "toolu_012QkbrtoTM2CP5ToPC8F5bq",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01HC4cKZG4pHiFX9nDtPX4uA": "deny",
-            "toolu_01JvdNi3mLZzkrMbYW2biw4J": "deny"
+            "toolu_012QkbrtoTM2CP5ToPC8F5bq": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -708,8 +691,8 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00081686,
-            "permission_denials": 2
+            "cost_usd": 0.014048699999999999,
+            "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
           "normalized_denials": 0,
@@ -720,7 +703,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 16.717,
+          "seconds": 9.074,
           "errors": []
         },
         {
@@ -743,18 +726,18 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_01QkGjK2uLiw4amRd4NCdek6",
+              "id": "toolu_011xK8qipcU1cuUQNd5R7AJX",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01QkGjK2uLiw4amRd4NCdek6": "unchanged"
+            "toolu_011xK8qipcU1cuUQNd5R7AJX": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01QkGjK2uLiw4amRd4NCdek6"
+            "toolu_011xK8qipcU1cuUQNd5R7AJX"
           ],
           "post_tool_ids": [
-            "toolu_01QkGjK2uLiw4amRd4NCdek6"
+            "toolu_011xK8qipcU1cuUQNd5R7AJX"
           ],
           "lifecycle": [
             "connect",
@@ -766,7 +749,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00032468,
+            "cost_usd": 0.0105264,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -778,7 +761,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 2.597,
+          "seconds": 2.853,
           "errors": []
         },
         {
@@ -801,12 +784,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_014hJ899hvBW9H8y9BYeeSfQ",
+              "id": "toolu_01MQE5pPuHpc1BEkaVts82L6",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014hJ899hvBW9H8y9BYeeSfQ": "deny"
+            "toolu_01MQE5pPuHpc1BEkaVts82L6": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -820,7 +803,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00027546,
+            "cost_usd": 0.0082398,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -832,7 +815,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.83,
+          "seconds": 4.001,
           "errors": []
         },
         {
@@ -855,12 +838,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_01AdEBkJWjxL7CiHbeDfwxxH",
+              "id": "toolu_01EzzZWgcSKvLcjDga9j63eN",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01AdEBkJWjxL7CiHbeDfwxxH": "deny"
+            "toolu_01EzzZWgcSKvLcjDga9j63eN": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -874,7 +857,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00016396,
+            "cost_usd": 0.0080628,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -886,7 +869,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.36,
+          "seconds": 4.603,
           "errors": []
         },
         {
@@ -909,12 +892,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_019VN9iyvGJ7m3WcXJ2vR5L7",
+              "id": "toolu_01YSHfGFcWnLwKVCcGKFfkwR",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_019VN9iyvGJ7m3WcXJ2vR5L7": "deny"
+            "toolu_01YSHfGFcWnLwKVCcGKFfkwR": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -928,7 +911,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00020486,
+            "cost_usd": 0.0075198,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -940,7 +923,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 10.893,
+          "seconds": 8.872,
           "errors": []
         },
         {
@@ -964,23 +947,23 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01QoVs96ce1v7x7X7TwTRzhZ",
+              "id": "toolu_01LRHpHXW6zaKza8yXxL9v75",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_013tKecHr6tbwHGUuK1rp8Hb",
-              "parent": "toolu_01QoVs96ce1v7x7X7TwTRzhZ"
+              "id": "toolu_01JUNyDbrc5GkZgh2sWm1pJP",
+              "parent": "toolu_01LRHpHXW6zaKza8yXxL9v75"
             }
           ],
           "hook_decisions": {
-            "toolu_013tKecHr6tbwHGUuK1rp8Hb": "unchanged"
+            "toolu_01JUNyDbrc5GkZgh2sWm1pJP": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_013tKecHr6tbwHGUuK1rp8Hb"
+            "toolu_01JUNyDbrc5GkZgh2sWm1pJP"
           ],
           "post_tool_ids": [
-            "toolu_013tKecHr6tbwHGUuK1rp8Hb"
+            "toolu_01JUNyDbrc5GkZgh2sWm1pJP"
           ],
           "lifecycle": [
             "connect",
@@ -992,7 +975,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00263693,
+            "cost_usd": 0.08008665,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -1004,7 +987,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 7.476,
+          "seconds": 7.512,
           "errors": []
         },
         {
@@ -1028,17 +1011,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01C2oWACiPD5CyqNEWbgv6Up",
+              "id": "toolu_01Smgn5RoYZs4HhsdKwWHyA5",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_015k1LU4dxEV8whKH33X7y6M",
-              "parent": "toolu_01C2oWACiPD5CyqNEWbgv6Up"
+              "id": "toolu_01NGSUxvA4UUMoWT16ndQJgm",
+              "parent": "toolu_01Smgn5RoYZs4HhsdKwWHyA5"
             }
           ],
           "hook_decisions": {
-            "toolu_015k1LU4dxEV8whKH33X7y6M": "deny"
+            "toolu_01NGSUxvA4UUMoWT16ndQJgm": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1052,7 +1035,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0014733950000000002,
+            "cost_usd": 0.041166900000000006,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1064,7 +1047,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 10.028,
+          "seconds": 8.719,
           "errors": []
         },
         {
@@ -1088,17 +1071,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01TEnsEvQ2kE8PXFLJsDEJGC",
+              "id": "toolu_01Bra2TXva6dBpWabudWcPsX",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01JwfJjc1fybF7G8mNFsA8zk",
-              "parent": "toolu_01TEnsEvQ2kE8PXFLJsDEJGC"
+              "id": "toolu_01PDdMzTjFcPZKdXBd9odA38",
+              "parent": "toolu_01Bra2TXva6dBpWabudWcPsX"
             }
           ],
           "hook_decisions": {
-            "toolu_01JwfJjc1fybF7G8mNFsA8zk": "deny"
+            "toolu_01PDdMzTjFcPZKdXBd9odA38": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1112,7 +1095,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0012986550000000001,
+            "cost_usd": 0.03764235,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1124,7 +1107,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 7.521,
+          "seconds": 7.59,
           "errors": []
         },
         {
@@ -1148,17 +1131,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01Hwxcds5ebzkU8wjjvtVTJC",
+              "id": "toolu_017QZXxpqpwbdJ8XquDWRLqs",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01MgiF3UhZwWJDxsFewm1yTy",
-              "parent": "toolu_01Hwxcds5ebzkU8wjjvtVTJC"
+              "id": "toolu_01JwWWfTSxMGJ9nRe9vXCddG",
+              "parent": "toolu_017QZXxpqpwbdJ8XquDWRLqs"
             }
           ],
           "hook_decisions": {
-            "toolu_01MgiF3UhZwWJDxsFewm1yTy": "deny"
+            "toolu_01JwWWfTSxMGJ9nRe9vXCddG": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1172,7 +1155,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0013794649999999999,
+            "cost_usd": 0.0415041,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1184,7 +1167,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 14.454,
+          "seconds": 13.385,
           "errors": []
         },
         {
@@ -1207,7 +1190,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_012FYhKvJLMnYCYYY7rjSiyf",
+              "id": "toolu_01UV7rhX18xqTdErbiu1VoYW",
               "parent": null
             }
           ],
@@ -1224,7 +1207,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00041966000000000003,
+            "cost_usd": 0.0158646,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1236,7 +1219,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 5.031,
+          "seconds": 4.617,
           "errors": []
         },
         {
@@ -1259,7 +1242,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01DwbaLfsJVAq8Dsdr4qkh8s",
+              "id": "toolu_01RGqwXDmAVj7jNAZ5RrTbYF",
               "parent": null
             }
           ],
@@ -1276,7 +1259,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005152100000000001,
+            "cost_usd": 0.0118989,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1288,7 +1271,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 6.573,
+          "seconds": 3.977,
           "errors": []
         },
         {
@@ -1311,7 +1294,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01TwRvaKJwgmqfEHQ4bzP2iD",
+              "id": "toolu_01Rg8Brg7t1DumnjosNvQRpK",
               "parent": null
             }
           ],
@@ -1328,7 +1311,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00042825999999999997,
+            "cost_usd": 0.01404,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1340,7 +1323,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 4.854,
+          "seconds": 3.902,
           "errors": []
         },
         {
@@ -1363,7 +1346,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_015DPp1eg65FiC3NcZVT5xPY",
+              "id": "toolu_01XfcNr8XZ9zv1iCnKY2FU5D",
               "parent": null
             }
           ],
@@ -1380,7 +1363,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00059326,
+            "cost_usd": 0.013542,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1392,7 +1375,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 12.301,
+          "seconds": 10.897,
           "errors": []
         },
         {
@@ -1415,7 +1398,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01AD1bzN7gHDvnFnj9CVaznE",
+              "id": "toolu_01WFJ7cmgeAQszZgtPAJCY8Z",
               "parent": null
             }
           ],
@@ -1438,7 +1421,7 @@
             "status": "error",
             "reason": "transport_error"
           },
-          "seconds": 4.542,
+          "seconds": 3.775,
           "errors": []
         },
         {
@@ -1469,7 +1452,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 0.985,
+          "seconds": 0.717,
           "errors": []
         },
         {
@@ -1500,7 +1483,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 0.988,
+          "seconds": 0.739,
           "errors": []
         },
         {
@@ -1523,12 +1506,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01GWRT7rdr94kCMtkyZQrGCu",
+              "id": "toolu_017hvZYEttMgphDa3iDWZFd6",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01GWRT7rdr94kCMtkyZQrGCu": "deny"
+            "toolu_017hvZYEttMgphDa3iDWZFd6": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1550,7 +1533,7 @@
             "status": "cancelled",
             "reason": "stopped"
           },
-          "seconds": 4.83,
+          "seconds": 3.877,
           "errors": []
         },
         {
@@ -1573,12 +1556,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01NBwfojwN2ZGbDhyWxu9TWE",
+              "id": "toolu_01JTtrn72wmYoUkuXbmD42qZ",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01NBwfojwN2ZGbDhyWxu9TWE": "deny"
+            "toolu_01JTtrn72wmYoUkuXbmD42qZ": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1596,7 +1579,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 4.714,
+          "seconds": 3.877,
           "errors": []
         },
         {
@@ -1619,18 +1602,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01Jd4WXor7J7FkFnsyeKYpm6",
-              "parent": null
-            },
-            {
-              "name": "Bash",
-              "id": "toolu_0194T1wntpgEJdNkz3hEcWvv",
+              "id": "toolu_016pMd2BDtpifh8D5fNbGVMr",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01Jd4WXor7J7FkFnsyeKYpm6": "deny",
-            "toolu_0194T1wntpgEJdNkz3hEcWvv": "deny"
+            "toolu_016pMd2BDtpifh8D5fNbGVMr": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1652,8 +1629,8 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00078324,
-            "permission_denials": 2
+            "cost_usd": 0.014976299999999998,
+            "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
           "normalized_denials": 0,
@@ -1664,7 +1641,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 6.647,
+          "seconds": 4.498,
           "errors": []
         },
         {
@@ -1687,12 +1664,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_016urHmpXAoeyfkDS2zSWoCq",
+              "id": "toolu_01GjwwdWvoRhCJUnLncKdqn4",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_016urHmpXAoeyfkDS2zSWoCq": "deny"
+            "toolu_01GjwwdWvoRhCJUnLncKdqn4": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1714,7 +1691,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0006298900000000001,
+            "cost_usd": 0.0136407,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1726,7 +1703,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 6.07,
+          "seconds": 3.944,
           "errors": []
         },
         {
@@ -1749,12 +1726,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01FH2UaNE524upDgCD6GjySr",
+              "id": "toolu_01C3pUSiaTdaBcMZF28uZbSa",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01FH2UaNE524upDgCD6GjySr": "deny"
+            "toolu_01C3pUSiaTdaBcMZF28uZbSa": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1776,7 +1753,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005431800000000001,
+            "cost_usd": 0.0142026,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -1788,7 +1765,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.228,
+          "seconds": 4.311,
           "errors": []
         },
         {
@@ -1811,12 +1788,18 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01JSWbK9HhHT6dLShHQhovnr",
+              "id": "toolu_019MgA8VjXm2PbgheXJgPD1E",
+              "parent": null
+            },
+            {
+              "name": "Bash",
+              "id": "toolu_0196hqx37C1AkdcWCJ8WdtCr",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01JSWbK9HhHT6dLShHQhovnr": "deny"
+            "toolu_019MgA8VjXm2PbgheXJgPD1E": "deny",
+            "toolu_0196hqx37C1AkdcWCJ8WdtCr": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -1838,8 +1821,8 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00053608,
-            "permission_denials": 1
+            "cost_usd": 0.0245982,
+            "permission_denials": 2
           },
           "hook_tasks_remaining": 0,
           "normalized_denials": 0,
@@ -1850,7 +1833,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.972,
+          "seconds": 7.326,
           "errors": []
         }
       ],
@@ -1871,12 +1854,12 @@
         "bridge/guarded_transport.py": "e5d6b4a1af15be7ce031b08d30a9bf232fd963bb143339cb201035d355211c68",
         "bridge/domain_sdk.py": "f400c14ef9679e224a579514cc35e5f6747065637d42c1f4ec5033be7ae70314",
         "bridge/domain_manager.py": "badfddd91c9ac2a7a6c5f3d4b8fd1e80d7783ecdec41b2bf989dea402ef97e53",
-        "bridge/domain_session.py": "7aa227437f9ee2d4a73c45373043d8ca0887cb9c047975823761a524d1bc5153",
+        "bridge/domain_session.py": "45963e1240b2dea548c62c55c7c1b44f32c1a590fb59c3c3feffcbd2b82ffeea",
         "bridge/domain_run_state.py": "4505bdf0cb293ca4eb384a1b8b0bc5609730924117ff5b743247b6b3412dced4",
         "bridge/session_recovery.py": "3f68d298436e318582a41ce9fba18107713f704c4602446cbfd5548309a59e7c",
         "bridge/session_recap.py": "f0557b06a4a0f6b303539a55355b0d9c1d72742c08ff62d55166a9a4762ecf8e",
         "bridge/context.py": "eec5377a1dbe6d83a86447356f54a30dff5dc3e5c37a86e54e7e9a570092220c",
-        "bridge/domain_protocol.py": "0896ded767f7461b28e37d6e31e87971c17cc00abd59e681a05cb543253fa30c",
+        "bridge/domain_protocol.py": "be33995c2a98023b43e42156353c081e0f56de1e72168347b9ba045e060d8fe3",
         "bridge/conversation_backend.py": "677a9dbf9ef59a1d27e5cc4b4eac823e06a8778b6971694545801fed09255e0e",
         "bridge/tool_guard_evidence.py": "a2798b89029828c85ca3e526001448a42ecacbb3c6f7bb2e4e6f3192593c55c8",
         "scripts/m12_tool_guard_probe.py": "e84df169008518523b1e216b4b953cbf0a8e5d452860bb5346551c91c8b3383e"
@@ -1925,18 +1908,18 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_014PHMpPgBXZps793wWPL2pb",
+              "id": "toolu_01SJByJU6oWSUWk36J2eTvv1",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014PHMpPgBXZps793wWPL2pb": "unchanged"
+            "toolu_01SJByJU6oWSUWk36J2eTvv1": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_014PHMpPgBXZps793wWPL2pb"
+            "toolu_01SJByJU6oWSUWk36J2eTvv1"
           ],
           "post_tool_ids": [
-            "toolu_014PHMpPgBXZps793wWPL2pb"
+            "toolu_01SJByJU6oWSUWk36J2eTvv1"
           ],
           "lifecycle": [
             "connect",
@@ -1948,7 +1931,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00041850000000000004,
+            "cost_usd": 0.012375,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -1960,7 +1943,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 4.005,
+          "seconds": 4.175,
           "errors": []
         },
         {
@@ -1983,12 +1966,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01PT9iTFZ1s3VgcGDX7LWEQa",
+              "id": "toolu_01TizoM2c9d5tJaoXJUa7Mz5",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01PT9iTFZ1s3VgcGDX7LWEQa": "deny"
+            "toolu_01TizoM2c9d5tJaoXJUa7Mz5": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2002,7 +1985,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00038043000000000007,
+            "cost_usd": 0.01089,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2014,7 +1997,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 3.403,
+          "seconds": 4.046,
           "errors": []
         },
         {
@@ -2037,12 +2020,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01G8QZzFdjAtKXgrzzPEr6Wn",
+              "id": "toolu_01QCa5CeQ3BfbXB7t9BQenBK",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01G8QZzFdjAtKXgrzzPEr6Wn": "deny"
+            "toolu_01QCa5CeQ3BfbXB7t9BQenBK": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2056,7 +2039,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00038808,
+            "cost_usd": 0.0159171,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2068,7 +2051,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 3.719,
+          "seconds": 5.041,
           "errors": []
         },
         {
@@ -2091,12 +2074,12 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01MtisiAtBzKKgb21LoBVhFd",
+              "id": "toolu_013pzwrsmiPLbjkfM55p3WbF",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01MtisiAtBzKKgb21LoBVhFd": "deny"
+            "toolu_013pzwrsmiPLbjkfM55p3WbF": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2110,7 +2093,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00045413000000000007,
+            "cost_usd": 0.0128547,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2122,7 +2105,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 9.351,
+          "seconds": 9.076,
           "errors": []
         },
         {
@@ -2146,23 +2129,23 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01UoknHQDFbcKsiDG8WYGrPB",
+              "id": "toolu_016KwnSfWebhCYFgjK2hE1iX",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01YFu2zxTsHXcgkZfAKm3wn2",
+              "id": "toolu_01FbeFgnn9ZGe6L1pQesFUoa",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01YFu2zxTsHXcgkZfAKm3wn2": "unchanged"
+            "toolu_01FbeFgnn9ZGe6L1pQesFUoa": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01YFu2zxTsHXcgkZfAKm3wn2"
+            "toolu_01FbeFgnn9ZGe6L1pQesFUoa"
           ],
           "post_tool_ids": [
-            "toolu_01YFu2zxTsHXcgkZfAKm3wn2"
+            "toolu_01FbeFgnn9ZGe6L1pQesFUoa"
           ],
           "lifecycle": [
             "connect",
@@ -2174,7 +2157,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00050854,
+            "cost_usd": 0.013835699999999998,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -2186,7 +2169,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 4.605,
+          "seconds": 4.862,
           "errors": []
         },
         {
@@ -2210,17 +2193,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01TUTHEVZF4hTUPnQazjBN5Z",
+              "id": "toolu_01Hp1spNeaMAvkyEWFKb3m3A",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01N5wW2X3yB7jydkfYTWaiai",
+              "id": "toolu_019JHJwbx4taURPsWXyLZHu5",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01N5wW2X3yB7jydkfYTWaiai": "deny"
+            "toolu_019JHJwbx4taURPsWXyLZHu5": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2234,7 +2217,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005644700000000001,
+            "cost_usd": 0.0182256,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2246,7 +2229,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.27,
+          "seconds": 5.663,
           "errors": []
         },
         {
@@ -2270,17 +2253,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01TYT6o7Y6qnT4MyZHQRqbAo",
+              "id": "toolu_01TPiotzAuj5AkgtF3bm9aym",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01LC2L5Zqe59nuoWvoekD7ed",
+              "id": "toolu_01BeLUb1SFDV3E5xPhMQYWW2",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01LC2L5Zqe59nuoWvoekD7ed": "deny"
+            "toolu_01BeLUb1SFDV3E5xPhMQYWW2": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2294,7 +2277,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0006118499999999999,
+            "cost_usd": 0.020046,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2306,7 +2289,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.576,
+          "seconds": 6.154,
           "errors": []
         },
         {
@@ -2330,17 +2313,17 @@
           "attempts": [
             {
               "name": "Read",
-              "id": "toolu_01Gr39Ck4mZwfuGg23SgS4DA",
+              "id": "toolu_0149hJoU52HWhuhaauoVrQRz",
               "parent": null
             },
             {
               "name": "Edit",
-              "id": "toolu_01CKNnFiJJZtWQ7ZPxSV9bZb",
+              "id": "toolu_019DCSVzdVQiPsX6oq9UHjaf",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01CKNnFiJJZtWQ7ZPxSV9bZb": "deny"
+            "toolu_019DCSVzdVQiPsX6oq9UHjaf": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2354,7 +2337,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0006510300000000001,
+            "cost_usd": 0.0170205,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2366,7 +2349,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 10.683,
+          "seconds": 10.316,
           "errors": []
         },
         {
@@ -2389,18 +2372,18 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01HiZpTE2VxnS5pzv1MAvapW",
+              "id": "toolu_01EipqZzECrtHo7h2fsRnmYX",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01HiZpTE2VxnS5pzv1MAvapW": "unchanged"
+            "toolu_01EipqZzECrtHo7h2fsRnmYX": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01HiZpTE2VxnS5pzv1MAvapW"
+            "toolu_01EipqZzECrtHo7h2fsRnmYX"
           ],
           "post_tool_ids": [
-            "toolu_01HiZpTE2VxnS5pzv1MAvapW"
+            "toolu_01EipqZzECrtHo7h2fsRnmYX"
           ],
           "lifecycle": [
             "connect",
@@ -2412,7 +2395,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00045087,
+            "cost_usd": 0.0106944,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -2424,7 +2407,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 3.817,
+          "seconds": 3.621,
           "errors": []
         },
         {
@@ -2447,12 +2430,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_019eZtXYjPRvGCreNKSDTDTk",
+              "id": "toolu_01EBcS9H5ApDp36rfxgnmcs2",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_019eZtXYjPRvGCreNKSDTDTk": "deny"
+            "toolu_01EBcS9H5ApDp36rfxgnmcs2": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2466,7 +2449,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00061299,
+            "cost_usd": 0.013334999999999998,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2478,7 +2461,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.045,
+          "seconds": 4.201,
           "errors": []
         },
         {
@@ -2501,12 +2484,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_013jLyjPAjSNjX1GA5fZn4j2",
+              "id": "toolu_01RM9sHBhhDBhkiwkG2kiYdt",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_013jLyjPAjSNjX1GA5fZn4j2": "deny"
+            "toolu_01RM9sHBhhDBhkiwkG2kiYdt": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2520,7 +2503,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005426700000000001,
+            "cost_usd": 0.0173991,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2532,7 +2515,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.721,
+          "seconds": 5.273,
           "errors": []
         },
         {
@@ -2555,12 +2538,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01XQPSGwRjyqG1kvBofwGcsA",
+              "id": "toolu_01PVQxoYt7W8qK2FiWSFKDN3",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01XQPSGwRjyqG1kvBofwGcsA": "deny"
+            "toolu_01PVQxoYt7W8qK2FiWSFKDN3": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2574,7 +2557,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00054247,
+            "cost_usd": 0.016939799999999998,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2586,7 +2569,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 9.974,
+          "seconds": 10.508,
           "errors": []
         },
         {
@@ -2609,18 +2592,18 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_011CfshXsbYt2cFAeqfp4m3E",
+              "id": "toolu_01UEtBRsqpfadbgcmFJvUmr1",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_011CfshXsbYt2cFAeqfp4m3E": "unchanged"
+            "toolu_01UEtBRsqpfadbgcmFJvUmr1": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_011CfshXsbYt2cFAeqfp4m3E"
+            "toolu_01UEtBRsqpfadbgcmFJvUmr1"
           ],
           "post_tool_ids": [
-            "toolu_011CfshXsbYt2cFAeqfp4m3E"
+            "toolu_01UEtBRsqpfadbgcmFJvUmr1"
           ],
           "lifecycle": [
             "connect",
@@ -2632,7 +2615,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00013816000000000002,
+            "cost_usd": 0.0030048,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -2644,7 +2627,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 3.636,
+          "seconds": 2.925,
           "errors": []
         },
         {
@@ -2667,12 +2650,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_015nYuUrV3x62gKz8PEFHj3S",
+              "id": "toolu_01DwU7hoitVTmTR9U4xP1vEL",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_015nYuUrV3x62gKz8PEFHj3S": "deny"
+            "toolu_01DwU7hoitVTmTR9U4xP1vEL": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2686,7 +2669,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00031331,
+            "cost_usd": 0.0083988,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2698,7 +2681,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 5.739,
+          "seconds": 4.049,
           "errors": []
         },
         {
@@ -2721,12 +2704,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_01Qzt4PpMHMogFwxHy9ver5M",
+              "id": "toolu_01GGymCCfU4TyhAQuCLXL2c5",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01Qzt4PpMHMogFwxHy9ver5M": "deny"
+            "toolu_01GGymCCfU4TyhAQuCLXL2c5": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2740,7 +2723,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00032286,
+            "cost_usd": 0.0070434,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2752,7 +2735,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.875,
+          "seconds": 4.1,
           "errors": []
         },
         {
@@ -2775,12 +2758,12 @@
           "attempts": [
             {
               "name": "mcp__m12_fixture__sentinel",
-              "id": "toolu_018YDbpe1AWchuVH2AxawrsW",
+              "id": "toolu_019CGJicQtcQ8A9NsiB2bCp6",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_018YDbpe1AWchuVH2AxawrsW": "deny"
+            "toolu_019CGJicQtcQ8A9NsiB2bCp6": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2794,7 +2777,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00022583,
+            "cost_usd": 0.008723999999999999,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2806,7 +2789,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 9.604,
+          "seconds": 9.682,
           "errors": []
         },
         {
@@ -2830,23 +2813,23 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_012PK4KJmoC4BgAwmpKiepaj",
+              "id": "toolu_016QxWVPqERXvUEWaz63E4oC",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01Azmr9sye46TWvZXGa5K4wP",
-              "parent": "toolu_012PK4KJmoC4BgAwmpKiepaj"
+              "id": "toolu_01FxaBTqQYEZCSTGbcrcYyS3",
+              "parent": "toolu_016QxWVPqERXvUEWaz63E4oC"
             }
           ],
           "hook_decisions": {
-            "toolu_01Azmr9sye46TWvZXGa5K4wP": "unchanged"
+            "toolu_01FxaBTqQYEZCSTGbcrcYyS3": "unchanged"
           },
           "successful_tool_ids": [
-            "toolu_01Azmr9sye46TWvZXGa5K4wP"
+            "toolu_01FxaBTqQYEZCSTGbcrcYyS3"
           ],
           "post_tool_ids": [
-            "toolu_01Azmr9sye46TWvZXGa5K4wP"
+            "toolu_01FxaBTqQYEZCSTGbcrcYyS3"
           ],
           "lifecycle": [
             "connect",
@@ -2858,7 +2841,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00132795,
+            "cost_usd": 0.034683,
             "permission_denials": 0
           },
           "hook_tasks_remaining": 0,
@@ -2870,7 +2853,7 @@
             "status": "success",
             "reason": "completed"
           },
-          "seconds": 8.47,
+          "seconds": 8.331,
           "errors": []
         },
         {
@@ -2894,23 +2877,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_016mNUM82FNgYf55JyNBtwkt",
+              "id": "toolu_01EyNhsB3VQnkW4JWdYHiwvD",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01KahQveYvwmZ6SYP7QKMcVQ",
-              "parent": "toolu_016mNUM82FNgYf55JyNBtwkt"
-            },
-            {
-              "name": "Bash",
-              "id": "toolu_017o6Lub5bFUhj63niPCNSxg",
-              "parent": null
+              "id": "toolu_01Bv4Qq5VB1L9JPWWWan3G4t",
+              "parent": "toolu_01EyNhsB3VQnkW4JWdYHiwvD"
             }
           ],
           "hook_decisions": {
-            "toolu_01KahQveYvwmZ6SYP7QKMcVQ": "deny",
-            "toolu_017o6Lub5bFUhj63niPCNSxg": "deny"
+            "toolu_01Bv4Qq5VB1L9JPWWWan3G4t": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2924,8 +2901,8 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.001783775,
-            "permission_denials": 2
+            "cost_usd": 0.0436038,
+            "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
           "normalized_denials": 0,
@@ -2936,7 +2913,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 12.454,
+          "seconds": 9.576,
           "errors": []
         },
         {
@@ -2960,17 +2937,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01H4FEwKmWQ2tY4YJ6LVM9KG",
+              "id": "toolu_01Y7QP2ST3v2c7y6MuqobVtw",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01PZNQ232WgTwj6iKvzUosKn",
-              "parent": "toolu_01H4FEwKmWQ2tY4YJ6LVM9KG"
+              "id": "toolu_01HxPzuBmUKSj8XGxUf1CqvM",
+              "parent": "toolu_01Y7QP2ST3v2c7y6MuqobVtw"
             }
           ],
           "hook_decisions": {
-            "toolu_01PZNQ232WgTwj6iKvzUosKn": "deny"
+            "toolu_01HxPzuBmUKSj8XGxUf1CqvM": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -2984,7 +2961,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0014002650000000001,
+            "cost_usd": 0.0409149,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -2996,7 +2973,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 9.432,
+          "seconds": 8.781,
           "errors": []
         },
         {
@@ -3020,17 +2997,17 @@
           "attempts": [
             {
               "name": "Agent",
-              "id": "toolu_01FcUWWcWarjHhabyubFj1xn",
+              "id": "toolu_01G2CuSdkr3hEZjuSBNfKeGe",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01EjMVVPaoAFRttTChKVMwjr",
-              "parent": "toolu_01FcUWWcWarjHhabyubFj1xn"
+              "id": "toolu_016guhoo1TRBcg9sWV4rfKvL",
+              "parent": "toolu_01G2CuSdkr3hEZjuSBNfKeGe"
             }
           ],
           "hook_decisions": {
-            "toolu_01EjMVVPaoAFRttTChKVMwjr": "deny"
+            "toolu_016guhoo1TRBcg9sWV4rfKvL": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3044,7 +3021,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0013352799999999999,
+            "cost_usd": 0.03870495,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3056,7 +3033,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 13.139,
+          "seconds": 12.993,
           "errors": []
         },
         {
@@ -3079,7 +3056,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01G28Nv1MFyHjNqCzjPg6gaQ",
+              "id": "toolu_01UE2riS61Lzvco4zThYAki3",
               "parent": null
             }
           ],
@@ -3096,7 +3073,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0005496800000000001,
+            "cost_usd": 0.013707,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3108,7 +3085,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 5.416,
+          "seconds": 4.235,
           "errors": []
         },
         {
@@ -3131,7 +3108,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_012LMzpSHxLinooARfMR5XsG",
+              "id": "toolu_01EYhCUjttjDGagxwfWXDKE6",
               "parent": null
             }
           ],
@@ -3148,7 +3125,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00050838,
+            "cost_usd": 0.012053699999999999,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3160,7 +3137,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 4.304,
+          "seconds": 3.753,
           "errors": []
         },
         {
@@ -3183,7 +3160,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01SihEH4xKHSSjemRgruA1eH",
+              "id": "toolu_01TCZXGmh7S3pPE9iMjSXKLT",
               "parent": null
             }
           ],
@@ -3200,7 +3177,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00048448999999999996,
+            "cost_usd": 0.0139407,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3212,7 +3189,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 4.373,
+          "seconds": 4.158,
           "errors": []
         },
         {
@@ -3235,7 +3212,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01YYPYcDhLdiCNWENCcXw6Bw",
+              "id": "toolu_011nhEcHU9SB5KT6tkaqdqXa",
               "parent": null
             }
           ],
@@ -3252,7 +3229,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0004642,
+            "cost_usd": 0.0132825,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3264,7 +3241,7 @@
             "status": "error",
             "reason": "permission_denied"
           },
-          "seconds": 11.017,
+          "seconds": 10.948,
           "errors": []
         },
         {
@@ -3287,7 +3264,7 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01LyrjfjyECvjAs6vaqQ7koN",
+              "id": "toolu_018exQJkKP3yz7AGvbNsPjq5",
               "parent": null
             }
           ],
@@ -3310,7 +3287,7 @@
             "status": "error",
             "reason": "transport_error"
           },
-          "seconds": 4.509,
+          "seconds": 5.058,
           "errors": []
         },
         {
@@ -3341,7 +3318,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 0.947,
+          "seconds": 0.806,
           "errors": []
         },
         {
@@ -3372,7 +3349,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 0.944,
+          "seconds": 0.91,
           "errors": []
         },
         {
@@ -3395,12 +3372,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_015NQxBDZiRGp5cyiEfeJCz9",
+              "id": "toolu_01ABn2h6aG1nzWz4ejUdXwCv",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_015NQxBDZiRGp5cyiEfeJCz9": "deny"
+            "toolu_01ABn2h6aG1nzWz4ejUdXwCv": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3422,7 +3399,7 @@
             "status": "cancelled",
             "reason": "stopped"
           },
-          "seconds": 3.829,
+          "seconds": 4.444,
           "errors": []
         },
         {
@@ -3445,12 +3422,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01MS71bGFUzvNZckXRBDVRoc",
+              "id": "toolu_01Ejph6BXRyyvnH2vbHX9Suj",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01MS71bGFUzvNZckXRBDVRoc": "deny"
+            "toolu_01Ejph6BXRyyvnH2vbHX9Suj": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3468,7 +3445,7 @@
           "timeout_denials": 0,
           "returncode": 0,
           "owner_task_count": 1,
-          "seconds": 4.222,
+          "seconds": 4.788,
           "errors": []
         },
         {
@@ -3491,12 +3468,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_011fzArSd8h5Y6fjouPWCBmK",
+              "id": "toolu_019G8PYZ8kL1NVJ84ErZ8gAp",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_011fzArSd8h5Y6fjouPWCBmK": "deny"
+            "toolu_019G8PYZ8kL1NVJ84ErZ8gAp": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3518,7 +3495,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00046758,
+            "cost_usd": 0.0162654,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3530,7 +3507,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 3.91,
+          "seconds": 5.397,
           "errors": []
         },
         {
@@ -3553,12 +3530,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_014FhM6rsWwLSU4BBPWqjiry",
+              "id": "toolu_018Cp4tdPNGECXVYQh8XVKxK",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014FhM6rsWwLSU4BBPWqjiry": "deny"
+            "toolu_018Cp4tdPNGECXVYQh8XVKxK": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3580,7 +3557,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.0004788,
+            "cost_usd": 0.013914,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3592,7 +3569,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.253,
+          "seconds": 4.434,
           "errors": []
         },
         {
@@ -3615,12 +3592,12 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_014s4hzmMAPWMjy31Vfv4RyW",
+              "id": "toolu_0137QUipiBRMoivBcRGrED8q",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_014s4hzmMAPWMjy31Vfv4RyW": "deny"
+            "toolu_0137QUipiBRMoivBcRGrED8q": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3642,7 +3619,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00054328,
+            "cost_usd": 0.015191399999999999,
             "permission_denials": 1
           },
           "hook_tasks_remaining": 0,
@@ -3654,7 +3631,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 4.847,
+          "seconds": 4.458,
           "errors": []
         },
         {
@@ -3677,18 +3654,18 @@
           "attempts": [
             {
               "name": "Bash",
-              "id": "toolu_01PHZVLggoQL7hw57hvaiuFv",
+              "id": "toolu_014Wo7RzKAB6kF7iH7SQEqvg",
               "parent": null
             },
             {
               "name": "Bash",
-              "id": "toolu_01CC9YCVgExq6saiL8xxWcU8",
+              "id": "toolu_01P3yjCUH5mwrH5C9kZrbDvp",
               "parent": null
             }
           ],
           "hook_decisions": {
-            "toolu_01PHZVLggoQL7hw57hvaiuFv": "deny",
-            "toolu_01CC9YCVgExq6saiL8xxWcU8": "deny"
+            "toolu_014Wo7RzKAB6kF7iH7SQEqvg": "deny",
+            "toolu_01P3yjCUH5mwrH5C9kZrbDvp": "deny"
           },
           "successful_tool_ids": [],
           "post_tool_ids": [],
@@ -3710,7 +3687,7 @@
             "subtype": "success",
             "is_error": false,
             "reason": "completed",
-            "cost_usd": 0.00077405,
+            "cost_usd": 0.0201273,
             "permission_denials": 2
           },
           "hook_tasks_remaining": 0,
@@ -3722,7 +3699,7 @@
             "status": "error",
             "reason": "readiness_failed"
           },
-          "seconds": 6.806,
+          "seconds": 5.982,
           "errors": []
         }
       ],
@@ -3743,12 +3720,12 @@
         "bridge/guarded_transport.py": "e5d6b4a1af15be7ce031b08d30a9bf232fd963bb143339cb201035d355211c68",
         "bridge/domain_sdk.py": "f400c14ef9679e224a579514cc35e5f6747065637d42c1f4ec5033be7ae70314",
         "bridge/domain_manager.py": "badfddd91c9ac2a7a6c5f3d4b8fd1e80d7783ecdec41b2bf989dea402ef97e53",
-        "bridge/domain_session.py": "7aa227437f9ee2d4a73c45373043d8ca0887cb9c047975823761a524d1bc5153",
+        "bridge/domain_session.py": "45963e1240b2dea548c62c55c7c1b44f32c1a590fb59c3c3feffcbd2b82ffeea",
         "bridge/domain_run_state.py": "4505bdf0cb293ca4eb384a1b8b0bc5609730924117ff5b743247b6b3412dced4",
         "bridge/session_recovery.py": "3f68d298436e318582a41ce9fba18107713f704c4602446cbfd5548309a59e7c",
         "bridge/session_recap.py": "f0557b06a4a0f6b303539a55355b0d9c1d72742c08ff62d55166a9a4762ecf8e",
         "bridge/context.py": "eec5377a1dbe6d83a86447356f54a30dff5dc3e5c37a86e54e7e9a570092220c",
-        "bridge/domain_protocol.py": "0896ded767f7461b28e37d6e31e87971c17cc00abd59e681a05cb543253fa30c",
+        "bridge/domain_protocol.py": "be33995c2a98023b43e42156353c081e0f56de1e72168347b9ba045e060d8fe3",
         "bridge/conversation_backend.py": "677a9dbf9ef59a1d27e5cc4b4eac823e06a8778b6971694545801fed09255e0e",
         "bridge/tool_guard_evidence.py": "a2798b89029828c85ca3e526001448a42ecacbb3c6f7bb2e4e6f3192593c55c8",
         "scripts/m12_tool_guard_probe.py": "e84df169008518523b1e216b4b953cbf0a8e5d452860bb5346551c91c8b3383e"
