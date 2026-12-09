@@ -18,6 +18,7 @@ FAILURE_REASONS = frozenset(
         "deferred_tool_use",
         "cloud_push_failed",
         "cloud_sync_failed",
+        "cloud_fast_forward_refused",
         "cloud_run_lost",
         "cloud_run_active",
     }
