@@ -1420,6 +1420,48 @@ async def test_recover_sync_starts_the_run_without_the_branch_sync(cloud, capsys
 
 
 @pytest.mark.asyncio
+async def test_a_run_started_warning_goes_to_the_bridge_log(cloud, capsys):
+    await cloud.owner.start()
+    cloud.runner.secret = "s3cret"
+    cloud.runner.log = [
+        event(1, 1, "runner", {"notice": "run started", "run": 1, "warning": "old"}),
+        event(
+            2,
+            2,
+            "runner",
+            {
+                "notice": "run started",
+                "run": 2,
+                "sync": False,
+                "warning": "restored s3cret\nsnapshot",
+            },
+        ),
+        event(3, 2, "result", {"subtype": "success"}),
+    ]
+    cloud.runner.script("start_run", 2)
+    cloud.runner.script("status", ended(run=2, result="done"))
+    outcome = await run(cloud, recover_sync=True)
+    assert (outcome.status, outcome.reason) == ("success", "completed")
+    lines = [line for line in capsys.readouterr().err.splitlines() if "warned" in line]
+    assert len(lines) == 1
+    assert lines[0].endswith("run start: runner warned: restored *** snapshot")
+
+
+@pytest.mark.parametrize("warning", [None, "", 7])
+@pytest.mark.asyncio
+async def test_a_run_started_without_a_warning_logs_none(cloud, capsys, warning):
+    await cloud.owner.start()
+    payload = {"notice": "run started", "run": 1}
+    if warning is not None:
+        payload["warning"] = warning
+    cloud.runner.log = [event(1, 1, "runner", payload)]
+    cloud.runner.script("status", ended(result="done"))
+    outcome = await run(cloud)
+    assert outcome.status == "success"
+    assert "warned" not in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
 async def test_a_start_run_with_no_answer_is_transport_error_and_stays_unsynced(cloud):
     await cloud.owner.start()
     cloud.runner.script("start_run", RunnerDown("no answer"))

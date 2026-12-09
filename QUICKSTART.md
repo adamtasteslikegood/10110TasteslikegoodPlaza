@@ -322,7 +322,10 @@ file in the way, or a stale lock) is in the runner's `run refused` event
 rebase onto the branch on GitHub (or clear that file or lock) and commit, then
 press it. That one run skips the runner's
 sync; the clone's commits and files are kept. If the agent leaves the branch
-diverged, the run ends `cloud_push_failed`.
+diverged, the run ends `cloud_push_failed`. If the runner restored that clone
+from a snapshot first, the bridge log shows `runner warned:` at `run start`:
+changes made to the clone after the snapshot may be missing, even though the
+Run reports success.
 
 ## Copying NPC dialogue and domain results
 
