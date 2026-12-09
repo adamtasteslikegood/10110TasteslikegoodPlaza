@@ -486,7 +486,7 @@ class DomainSession:
             return await self._error(
                 command, "session_unavailable", emit, context, started
             )
-        if command.get("recover_sync") and self.runs_on != "cloud":
+        if "recover_sync" in command and self.runs_on != "cloud":
             return await self._error(command, "invalid_request", emit, context, started)
         if self._inflight is not None:
             run = self._inflight

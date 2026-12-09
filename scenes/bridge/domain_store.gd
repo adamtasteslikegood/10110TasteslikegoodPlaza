@@ -255,7 +255,7 @@ func admit_command(packet: Dictionary) -> bool:
 			)
 			if not valid_id(packet.get("agent_id")) or not valid_task:
 				return false
-			if packet.get("recover_sync", false) and d.runs_on != "cloud": return false
+			if packet.has("recover_sync") and d.runs_on != "cloud": return false
 		elif kind == "resume":
 			if decimal(packet.get("cursor")) == "" or not d.pending_control.is_empty():
 				return false

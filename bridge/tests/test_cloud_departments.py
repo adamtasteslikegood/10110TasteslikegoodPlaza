@@ -674,8 +674,9 @@ async def test_a_recovery_run_after_a_412_starts_without_the_sync(bridge):
     assert bridge.runner.syncs == [True, False, True]
 
 
+@pytest.mark.parametrize("recover_sync", [True, False])
 @pytest.mark.asyncio
-async def test_recover_sync_on_a_local_department_is_refused(bridge):
+async def test_recover_sync_on_a_local_department_is_refused(bridge, recover_sync):
     bridge.service.cloud = set()
     await send(bridge, "activate_domain", "start")
     current = bridge.manager.snapshot("engineering")
@@ -694,7 +695,7 @@ async def test_recover_sync_on_a_local_department_is_refused(bridge):
             execution_id=current["execution_id"],
             agent_id="backend-architect",
             task="rebase",
-            recover_sync=True,
+            recover_sync=recover_sync,
         ),
         context=context("local"),
         emit=emit,

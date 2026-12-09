@@ -155,13 +155,19 @@ func _submit_rebase() -> void:
 	if task.strip_edges().is_empty(): return
 	BridgeClient.send_domain_query(selected_domain_id, _agents.get(selected_domain_id, ""), task, true)
 
-## A cloud department whose latest Run in this session ended cloud_sync_failed.
+## A cloud department whose latest Run in this session ended cloud_sync_failed,
+## and no later result is known to exist (another client may have recovered).
 static func sync_refused(snapshot: Dictionary) -> bool:
 	if snapshot.get("runs_on", "") != "cloud": return false
+	var session: Variant = snapshot.get("domain_session_id")
+	var reported := "0"
+	for saved in snapshot.get("saved_sessions", []):
+		if saved.get("domain_session_id") == session: reported = DomainStore.decimal(saved.get("high_water_mark"))
 	var results: Array = snapshot.get("results", [])
 	for i in range(results.size() - 1, -1, -1):
 		var result: Dictionary = results[i]
-		if result.get("domain_session_id") != snapshot.get("domain_session_id"): continue
+		if result.get("domain_session_id") != session: continue
+		if reported != "" and DomainStore.compare(reported, DomainStore.decimal(result.get("output_id"))) > 0: return false
 		return result.get("status") == "error" and result.get("reason") == "cloud_sync_failed"
 	return false
 

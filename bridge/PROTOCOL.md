@@ -252,7 +252,8 @@ Use the actual observed revision/token rather than copying these placeholders.
 A Run may carry `"recover_sync": true` (a boolean; absent means `false`), the
 way out of a cloud Run that ended `cloud_sync_failed` because the runner could
 not fast-forward its clone (a 412 at run start). It is valid only for a cloud
-department; a local one rejects it as `invalid_request`. The bridge then starts
+department; a local one rejects the field, whatever its value, as
+`invalid_request`. The bridge then starts
 the run with the runner's `sync: false`, so the clone is left as it is and the
 task text, which the client writes, can ask the agent to fetch and rebase. The
 bridge adds no prompt of its own. Only that Run skips the sync; the next Run

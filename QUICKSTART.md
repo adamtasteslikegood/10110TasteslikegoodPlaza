@@ -312,10 +312,13 @@ program or redirect a push (the log names the key); remove that key. The note
 behind the switch is `<git-common-dir>/plaza/cloud/<department>.json`.
 
 When a cloud Run ends `cloud_sync_failed` because the runner could not bring
-its clone up to the branch on GitHub (the log shows a 412 at `run start`), the
-domain panel offers **Run and rebase**. Write a task that asks the agent to
-fetch, rebase onto the branch on GitHub (or clear the uncommitted file or stale
-lock the log names) and commit, then press it. That one run skips the runner's
+its clone up to the branch on GitHub (the bridge log shows a 412 at `run
+start`), the domain panel offers **Run and rebase**. The bridge log carries only
+the runner's fixed 412 text; git's reason (a commit on each side, an uncommitted
+file in the way, or a stale lock) is in the runner's `run refused` event
+(`GET /workspaces/:name/events`). Write a task that asks the agent to fetch,
+rebase onto the branch on GitHub (or clear that file or lock) and commit, then
+press it. That one run skips the runner's
 sync; the clone's commits and files are kept. If the agent leaves the branch
 diverged, the run ends `cloud_push_failed`.
 

@@ -467,6 +467,9 @@ func recover_sync_regression() -> void:
 	var asked := command("domain_query", "local-rebase")
 	asked.recover_sync = true
 	check(not local.admit_command(asked), "recover_sync is refused for a local department")
+	var declined := command("domain_query", "local-false")
+	declined.recover_sync = false
+	check(not local.admit_command(declined), "recover_sync: false is refused for a local department too")
 	var s = fresh()
 	check(s.admit_command(command("domain_status", "cloud")), "cloud status admitted")
 	var cloud := state("cloud")
@@ -487,6 +490,20 @@ func recover_sync_regression() -> void:
 	check(s.snapshot("core").pending_query.get("recover_sync") == true, "the pending Run keeps recover_sync")
 	check(s.apply_packet(result("2", "A", "rebase")).get("reason") == "domain_result", "the recovery Run's result settles it")
 	check(not panel.sync_refused(s.snapshot("core")), "Run and rebase is withdrawn after a Run succeeds")
+	var other = fresh()
+	check(other.admit_command(command("domain_status", "cloud")), "second client's cloud status admitted")
+	other.apply_packet(cloud)
+	check(other.admit_command(command("domain_query", "other-first")), "second client's Run admitted")
+	var other_refused := result("1", "A", "other-first")
+	other_refused.merge({"status": "error", "reason": "cloud_sync_failed"}, true)
+	other.apply_packet(other_refused)
+	check(panel.sync_refused(other.snapshot("core")), "the second client offers Run and rebase after its 412")
+	check(other.admit_command(command("domain_status", "ahead")), "status after another client recovered admitted")
+	var ahead := state("ahead")
+	ahead.runs_on = "cloud"
+	ahead.saved_sessions[0].high_water_mark = "2"
+	other.apply_packet(ahead)
+	check(not panel.sync_refused(other.snapshot("core")), "Run and rebase is withdrawn when Status reports a later result than the 412")
 
 func runs_on_regression() -> void:
 	var s = fresh()
