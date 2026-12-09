@@ -96,6 +96,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
   reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
 
+### Added — a warning when a recovery run starts on a restored snapshot (PLZG-335, OFFICE-251)
+
+- In `cloud-runner/`, the `run started` event of a `sync: false` run on an
+  instance restored from a snapshot, with no run started on it since, carries
+  a `warning`. Changes made to the clone after that snapshot, such as by a
+  diff driver during `GET /diff`, may be missing, and until now the status
+  reported `uncommittedLost: false` with nothing else to tell. Owner decision
+  on OFFICE-251.
+
 ### Added — tests for an unsynced start on an instance marked for replacing (PLZG-330, OFFICE-251)
 
 - `cloud-runner/test/workspace.test.ts` covers a `sync: false` start after a
