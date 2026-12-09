@@ -214,13 +214,18 @@ class CloudRunner:
         return self._send("GET", self._path(name))
 
     def start_run(
-        self, name: str, prompt: str, *, conversation: str, max_turns: int
+        self,
+        name: str,
+        prompt: str,
+        *,
+        conversation: str,
+        max_turns: int,
+        sync: bool = True,
     ) -> int:
-        answer = self._send(
-            "POST",
-            self._path(name, "/runs"),
-            {"prompt": prompt, "conversation": conversation, "maxTurns": max_turns},
-        )
+        body = {"prompt": prompt, "conversation": conversation, "maxTurns": max_turns}
+        if not sync:
+            body["sync"] = False
+        answer = self._send("POST", self._path(name, "/runs"), body)
         run = answer.get("run")
         if not isinstance(run, int) or isinstance(run, bool):
             raise RunnerRefused(202, "the runner did not name the run")

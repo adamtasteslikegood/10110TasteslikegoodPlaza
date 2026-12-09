@@ -1388,7 +1388,7 @@ async def test_a_failed_fast_forward_after_a_run_is_cloud_sync_failed_with_the_a
     "answer, reason",
     [
         (RunnerRefused(409, "busy"), "cloud_run_active"),
-        (RunnerRefused(412, "diverged"), "cloud_sync_failed"),
+        (RunnerRefused(412, "diverged"), "cloud_fast_forward_refused"),
         (RunnerRefused(413, "too large"), "sdk_error"),
     ],
 )
@@ -1405,6 +1405,18 @@ async def test_a_refused_start_run_puts_the_note_back(cloud, answer, reason, bef
     assert (outcome.status, outcome.reason) == ("error", reason)
     assert cloud.note() is before
     assert "events" not in methods(cloud.runner)
+
+
+@pytest.mark.asyncio
+async def test_recover_sync_starts_the_run_without_the_branch_sync(cloud, capsys):
+    await cloud.owner.start()
+    cloud.runner.script("status", ended(result="done"))
+    await run(cloud)
+    cloud.runner.script("status", ended(run=2, result="done"))
+    outcome = await run(cloud, recover_sync=True)
+    assert outcome.status == "success"
+    assert cloud.runner.syncs == [True, False]
+    assert "without the branch sync (recover_sync)" in capsys.readouterr().err
 
 
 @pytest.mark.asyncio
