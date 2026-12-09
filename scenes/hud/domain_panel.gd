@@ -54,6 +54,7 @@ func _ready() -> void:
 		_refresh())
 	_action("Start").pressed.connect(func(): BridgeClient.activate_domain(selected_domain_id))
 	_action("Run").pressed.connect(_submit.bind(""))
+	_action("RunRebase").pressed.connect(_submit_rebase)
 	_action("Refocus").pressed.connect(_refocus)
 	_action("Background").pressed.connect(_background)
 	_action("Stop").pressed.connect(func(): BridgeClient.deactivate_domain(selected_domain_id))
@@ -148,6 +149,28 @@ func _submit(text: String) -> void:
 	if task.strip_edges().is_empty(): return
 	BridgeClient.send_domain_query(selected_domain_id, _agents.get(selected_domain_id, ""), task)
 
+func _submit_rebase() -> void:
+	if _action("RunRebase").disabled: return
+	var task := _task_input.text
+	if task.strip_edges().is_empty(): return
+	BridgeClient.send_domain_query(selected_domain_id, _agents.get(selected_domain_id, ""), task, true)
+
+## A cloud department whose latest Run in this session ended cloud_fast_forward_refused (a 412),
+## and no later result is known to exist (another client may have recovered).
+static func sync_refused(snapshot: Dictionary) -> bool:
+	if snapshot.get("runs_on", "") != "cloud": return false
+	var session: Variant = snapshot.get("domain_session_id")
+	var reported := "0"
+	for saved in snapshot.get("saved_sessions", []):
+		if saved.get("domain_session_id") == session: reported = DomainStore.decimal(saved.get("high_water_mark"))
+	var results: Array = snapshot.get("results", [])
+	for i in range(results.size() - 1, -1, -1):
+		var result: Dictionary = results[i]
+		if result.get("domain_session_id") != session: continue
+		if reported != "" and DomainStore.compare(reported, DomainStore.decimal(result.get("output_id"))) > 0: return false
+		return result.get("status") == "error" and result.get("reason") == "cloud_fast_forward_refused"
+	return false
+
 func _draft(text: String) -> void:
 	if selected_domain_id.is_empty(): return
 	if not BridgeClient.set_domain_draft(selected_domain_id, text):
@@ -229,6 +252,8 @@ func _refresh() -> void:
 	var ready := connected and not snapshot.is_empty()
 	_set_enabled(_action("Start"), ready and settled and state == "inactive" and execution == "idle" and character.get("capabilities", {}).get("can_start", false) and snapshot.get("state_store", {}).get("error_type") == null)
 	_set_enabled(_action("Run"), ready and settled and not uncertain and state in ["active", "background"] and execution == "idle" and snapshot.get("pending_query", {}).is_empty() and _agents.has(selected_domain_id) and not snapshot.get("read_only", false) and snapshot.get("state_store", {}).get("error_type") == null)
+	_set_enabled(_action("RunRebase"), not _action("Run").disabled and sync_refused(snapshot))
+	_action("RunRebase").visible = sync_refused(snapshot)
 	_set_enabled(_action("End"), ready and settled and not generation.is_empty() and not snapshot.get("read_only", false))
 	_set_enabled(_action("Stop"), ready and not snapshot.get("execution_id", "").is_empty() and (settled or pending.get("type") == "activate_domain") and (state != "inactive" or uncertain))
 	_set_enabled($Global/Toolbar/StopButton, not _action("Stop").disabled)
@@ -315,7 +340,7 @@ func _input(event: InputEvent) -> void:
 		else: owner.release_focus()
 	elif _panel.is_ancestor_of(owner) and (event.is_action_pressed("chat_focus_next", false, true) or event.is_action_pressed("chat_focus_previous", false, true)):
 		var controls: Array[Control] = [_results, _action("Copy"), _action("SelectAll"), _task_input]
-		for name in ["Start", "Run", "Refocus", "Background", "Stop", "End", "Status"]: controls.append(_action(name))
+		for name in ["Start", "Run", "RunRebase", "Refocus", "Background", "Stop", "End", "Status"]: controls.append(_action(name))
 		controls.append(_history)
 		var enabled: Array[Control] = []
 		for control in controls:

@@ -15,6 +15,7 @@ var player: CharacterBody2D
 var lifecycle := "active"
 var execution := "idle"
 var generation := "A"
+var cloud := false
 var status_attempts := 0
 var fail_next_status := false
 var unconfigured := false
@@ -41,11 +42,13 @@ func service() -> void:
 		elif p.get("type") == "agent_status":
 			var observation := state("", lifecycle if count("activate_domain") > 0 else "inactive")
 			observation.erase("request_id")
+			if cloud: observation.runs_on = "cloud"
 			if count("activate_domain") == 0: observation.domain_session_id = null; observation.execution_id = null; observation.saved_sessions = []
 			peer.send_text(JSON.stringify({"type": "agent_status", "request_id": p.request_id, "agent_id": p.agent_id, "execution_kind": "extra" if p.agent_id.begins_with("fixture-extra") else "working", "domain_id": null if p.agent_id.begins_with("fixture-extra") else "core", "project": workspace(""), "workspace": {"stage": "unprepared"}, "domain_state": observation, "capabilities": {"protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null},"can_start": true, "can_run": true, "can_prepare_project": true}}))
 		elif p.get("type") == "domain_status":
 			status_attempts += 1
 			var response := state(p.request_id, lifecycle)
+			if cloud: response.runs_on = "cloud"
 			if fail_next_status:
 				fail_next_status = false
 				response.merge({"type": "domain_error", "status": "error", "error_type": "status_unavailable", "message": "status unavailable"}, true)
@@ -240,6 +243,7 @@ func _ready() -> void:
 	await deliver(cloud_ack)
 	check(count("resume") == 1, "matching Refocus ack precedes Resume")
 	check(hud.get_node("Panel/Scroll/Rows/StatusLabel").text.contains(" · cloud"), "a cloud department's state line says cloud")
+	check(not button("RunRebase").visible and button("RunRebase").disabled, "Run and rebase stays hidden until a cloud sync failure")
 	var resume := latest("resume")
 	var complete := state(resume.request_id)
 	complete.merge({"type": "resume_complete", "ended": false, "high_water_mark": "1", "earliest_output_id": "1", "history_gap": false}, true)
@@ -273,6 +277,7 @@ func _ready() -> void:
 	await deliver({"type": "project_setup", "agent_id": "systems-architect", "request_id": chief_request, "status": "ok", "output": "Chief explicit review decision", "project": workspace(""), "architect_decision": null})
 	check(BridgeClient.character_snapshot("systems-architect").setup_output == "Chief explicit review decision", "typed Chief review remains separate from work history")
 	await recovery_checks()
+	await run_and_rebase_checks()
 	# Explicit NPC-domain action reattaches even after remote recovery.
 	hud.get_node("Global/Toolbar/NearbyDomainButton").pressed.emit()
 	await frames()
@@ -412,6 +417,34 @@ func recovery_checks() -> void:
 	check(hud.get_node("Global/StatusLabel").text.contains("at least 2147483647 omitted"), "saturated omissions displayed as lower bound")
 	check(hud.get_node("Global/StatusLabel").text.contains("99999999999999999999 unread"), "unread cursor arithmetic does not narrow to int64")
 	check(count("domain_query") == runs, "replay history gap never retries task")
+
+func run_and_rebase_checks() -> void:
+	cloud = true
+	button("Status").pressed.emit()
+	await frames(20)
+	check(BridgeClient.domain_snapshot("core").get("runs_on") == "cloud" and not button("RunRebase").visible, "a cloud department hides Run and rebase before a sync failure")
+	var runs := count("domain_query")
+	input.text = "work that meets a diverged clone"
+	input.text_changed.emit(input.text)
+	button("Run").pressed.emit()
+	await frames()
+	var refused := latest("domain_query")
+	check(count("domain_query") == runs + 1 and not refused.has("recover_sync"), "a plain Run sends no recover_sync")
+	var terminal := {"type": "domain_result", "protocol_version": 2, "execution_id": "E-" + generation, "request_id": refused.request_id, "project_id": "P", "workspace_id": "W", "domain_id": "core", "domain_session_id": generation, "output_id": "100000000000000000000", "agent_id": "systems-architect", "task": refused.task, "output": "", "status": "error", "reason": "cloud_fast_forward_refused", "truncated": false, "memory": {"saved": true, "revision": 10, "error_type": null}}
+	await deliver(terminal)
+	check(button("RunRebase").visible and not button("RunRebase").disabled, "Run and rebase is offered after cloud_fast_forward_refused")
+	input.text = "fetch, rebase onto the branch on GitHub and commit"
+	input.text_changed.emit(input.text)
+	button("RunRebase").pressed.emit()
+	await frames()
+	var rebase := latest("domain_query")
+	check(count("domain_query") == runs + 2 and rebase.get("recover_sync") == true and rebase.get("task") == "fetch, rebase onto the branch on GitHub and commit" and rebase.request_id != refused.request_id, "Run and rebase sends one Run with the typed task, a new ID and recover_sync")
+	terminal.merge({"request_id": rebase.request_id, "task": rebase.task, "output_id": "100000000000000000001", "status": "success", "reason": "completed", "output": "rebased"}, true)
+	await deliver(terminal)
+	check(not button("RunRebase").visible, "Run and rebase is withdrawn after the recovery Run succeeds")
+	cloud = false
+	button("Status").pressed.emit()
+	await frames(20)
 
 func layout_checks() -> void:
 	var viewport := get_viewport()

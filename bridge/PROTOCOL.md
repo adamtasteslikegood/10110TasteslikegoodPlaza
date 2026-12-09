@@ -249,6 +249,17 @@ controls fail `stale_execution`, even if the application ID still matches. End
 and replay bind the application ID without granting old execution authority.
 Use the actual observed revision/token rather than copying these placeholders.
 
+A Run may carry `"recover_sync": true` (a boolean; absent means `false`), the
+way out of a cloud Run that ended `cloud_fast_forward_refused` (the runner
+could not fast-forward its clone: a 412 at run start). It is valid only for a cloud
+department; a local one rejects the field, whatever its value, as
+`invalid_request`. The bridge then starts
+the run with the runner's `sync: false`, so the clone is left as it is and the
+task text, which the client writes, can ask the agent to fetch and rebase. The
+bridge adds no prompt of its own. Only that Run skips the sync; the next Run
+syncs again. Send it under a new `request_id`: a duplicate is matched on agent
+and task alone, so resending the refused Run's ID returns its retained result.
+
 A Run is acknowledged by `domain_accepted` only after successful preflight,
 pending-note checkpoint and committed accepted request. Dispatch is committed
 before invoking the SDK. It later produces one retained `domain_result`, even on error
@@ -476,11 +487,14 @@ Wire changes, all absent for a local department:
   on its own) and `cloud_switch_refused` (a local Start, below).
 - Run terminal reasons: `cloud_push_failed` (the runner could not push; the
   answer is kept and the Run ends as an error), `cloud_sync_failed` (the
-  commit it pushed could not be taken here, a cloud note that could not be
-  written, or a 412 from the runner at run start), `cloud_run_lost` and
-  `cloud_run_active` (also a 409 at run start). A 412 has one exit today,
-  `DELETE /workspaces/:name` on the runner by hand, which destroys the
-  clone's unpushed commits (see "Known gaps" in `cloud-runner/README.md`).
+  commit it pushed could not be taken here, or a cloud note that could not be
+  written), `cloud_fast_forward_refused` (a 412 from the runner at run start:
+  its clone cannot be fast-forwarded to the branch on GitHub; no run started),
+  `cloud_run_lost` and `cloud_run_active` (also a 409 at run start). The way
+  out of a 412 is a Run with `recover_sync: true` (above), which the panel
+  sends as Run and rebase only after `cloud_fast_forward_refused`;
+  `DELETE /workspaces/:name` on the runner still works and still destroys the
+  clone's unpushed commits.
 - The reason behind a code is in the bridge log: the bridge process's stderr,
   one line per event from the `bridge.cloud` logger, `<time> bridge.cloud
   <department>: <step>: <what happened>`. These lines can carry git's and the

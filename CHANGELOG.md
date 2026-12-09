@@ -26,6 +26,31 @@ spec-set versions, and no application release existed before `v0.1.22`.
   matching comment at the clear in `bridge/domain_session.py` is deferred to
   the next PR that already refreshes the M12 guard evidence for that file.
 
+### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
+
+- `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
+  300 s locally and in CI (11:35:40 → 11:40:41 in the `Bridge Unit Tests` job
+  of #456). Its second run is run 2, but the scripted status still named run 1,
+  so `_poll` never saw its run and gave up after `OUTAGE_SECONDS` with
+  `cloud_run_lost`. That ending logs nothing, so the test passed without the
+  clean run it names ever happening. The status now names run 2 and the test
+  asserts the run succeeded; it takes about 0.4 s. The bridge is unchanged.
+
+### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
+
+- `DomainSession._finish_run` clears `_inflight` before it delivers the
+  terminal `domain_result`. That cannot put a fresh, successfully admitted
+  Run's `domain_accepted` ahead of the terminal: nothing awaits between the
+  clear and the delivery task being created, so a Run admitted in that gap
+  starts its job after it. Replies admission delivers inline (rejections,
+  retained-request replays) and a `domain_state` read can still precede it;
+  the owner accepted that ordering on OFFICE-249.
+- New `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  arms a second caller that admits a Run as soon as the clear happens, checks
+  it got in before the terminal reached the sink, and checks the order on the
+  sink. Its docstring records why the order holds. Test-only: a comment in
+  `domain_session.py` would invalidate the committed M12 guard evidence.
+
 ### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
 
 - `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
@@ -66,7 +91,48 @@ spec-set versions, and no application release existed before `v0.1.22`.
   prompt can tell the agent to rebase a clone that answers 412. Before this the
   only exit was `DELETE`, which lost unpushed commits, uncommitted files and the
   conversation. The `run started` event carries `sync: false`; the runner
-  never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
+  never rebases, resets or force-pushes. The bridge sends it for a Run with
+  `recover_sync` (PLZG-329, below).
+
+### Added — Run and rebase: the bridge's way out of a runner 412 (PLZG-329, OFFICE-250)
+
+- A `domain_query` may carry `recover_sync: true`, valid only for a cloud
+  department (a local one answers `invalid_request`). The bridge starts that one
+  run with the runner's `sync: false`; the task text, which the player writes,
+  asks the agent to rebase. The bridge adds no prompt of its own, and the next
+  Run syncs again. Owner decision 2026-12-08: an explicit action, not an
+  automatic retry.
+- **Changed:** a 412 at run start now ends the Run with its own terminal reason,
+  `cloud_fast_forward_refused`, instead of `cloud_sync_failed`, which keeps the
+  two faults on this machine (a pushed commit that cannot be taken here, a
+  cloud note that cannot be written). The domain panel shows **Run and rebase**
+  only when the current session's latest cloud Run ended
+  `cloud_fast_forward_refused` and Status reports no later result.
+- This touches three guarded sources (`domain_protocol.py`, `domain_session.py`,
+  `failure_diagnostics.py`),
+  so the guard probe was run again on this source (f2953ff) in both permission
+  modes on 2026-12-09 (33 cases each, all accepted, no errors) and
+  `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
+  reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
+
+### Added — a warning when a recovery run starts on a restored snapshot (PLZG-335, OFFICE-251)
+
+- In `cloud-runner/`, the `run started` event of a `sync: false` run on an
+  instance restored from a snapshot, with no run started on it since, carries
+  a `warning`. Changes made to the clone after that snapshot, such as by a
+  diff driver during `GET /diff`, may be missing, and until now the status
+  reported `uncommittedLost: false` with nothing else to tell. Owner decision
+  on OFFICE-251.
+
+### Added — tests for an unsynced start on an instance marked for replacing (PLZG-330, OFFICE-251)
+
+- `cloud-runner/test/workspace.test.ts` covers a `sync: false` start after a
+  412 whose sweep left an agent process: the instance is replaced, the stored
+  snapshot (or the one the alarm saves) is restored, the sync is skipped and one
+  task starts. Each loss case (no snapshot, a snapshot that does not start, a
+  pending one dropped) is tested for what the caller sees: `restored:
+  "branch"`, `uncommittedLost: true` and the events that name it. The README's
+  412 note now states this instead of an unchecked claim.
 
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
