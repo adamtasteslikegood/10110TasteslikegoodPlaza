@@ -328,9 +328,11 @@ func activate_domain(domain_id: String) -> String:
 	return _send_domain_command({"type": "activate_domain", "domain_id": domain_id, "expected_domain_revision": domain_snapshot(domain_id).get("domain_revision", "0")})
 
 
-func send_domain_query(domain_id: String, agent_id: String, task: String) -> String:
+func send_domain_query(domain_id: String, agent_id: String, task: String, recover_sync: bool = false) -> String:
 	if not AgentRegistry.has_agent(agent_id): return ""
-	return _generation_command("domain_query", domain_id, {"agent_id": agent_id, "task": task})
+	var extra := {"agent_id": agent_id, "task": task}
+	if recover_sync: extra.recover_sync = true
+	return _generation_command("domain_query", domain_id, extra)
 
 
 func background_domain(domain_id: String) -> String:

@@ -14,7 +14,7 @@ import pytest_asyncio
 
 from bridge.cloud_git import mark_cloud
 from bridge.cloud_owner import CloudOwner, CloudStartRefused
-from bridge.cloud_runner import RunnerDown
+from bridge.cloud_runner import RunnerDown, RunnerRefused
 from bridge.config import ConfigError, default_config, load_config
 from bridge.domain_manager import DomainManager
 from bridge.domain_protocol import ERROR_MESSAGES, DomainCommandError
@@ -406,14 +406,19 @@ class GitRunner(FakeRunner):
         self.branch = None
         self.run = 0
         self.pushed = None
+        self.diverged = False  # the clone cannot fast-forward: a synced start is 412
 
     def create(self, name, repo, branch):
         self.branch = branch
         return super().create(name, repo, branch)
 
-    def start_run(self, name, prompt, *, conversation, max_turns):
+    def start_run(self, name, prompt, *, conversation, max_turns, sync=True):
+        if self.diverged and sync:
+            self.calls.append(("start_run", name, prompt, conversation, max_turns))
+            self.syncs.append(sync)
+            raise RunnerRefused(412, "The clone could not be fast-forwarded")
         run = super().start_run(
-            name, prompt, conversation=conversation, max_turns=max_turns
+            name, prompt, conversation=conversation, max_turns=max_turns, sync=sync
         )
         self.held = conversation
         clone = self.tmp_path / f"cloud-{run}"
@@ -646,6 +651,60 @@ async def test_a_cloud_run_delivers_one_domain_result_and_checkpoints_the_pushed
     assert checkpoints[-1]["text"] == "success (completed): Build first"
     # The Start set the workspace up once; a Run does not redo it.
     assert [c[0] for c in bridge.runner.calls].count("create") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_recovery_run_after_a_412_starts_without_the_sync(bridge):
+    await send(bridge, "activate_domain", "start")
+    bridge.runner.diverged = True
+    refused = await send(bridge, "domain_query", "first")
+    results = [p for p in refused if p["type"] == "domain_result"]
+    assert [(r["status"], r["reason"]) for r in results] == [
+        ("error", "cloud_fast_forward_refused")
+    ]
+    recovered = await send(bridge, "domain_query", "rebase", recover_sync=True)
+    results = [p for p in recovered if p["type"] == "domain_result"]
+    assert [(r["status"], r["reason"]) for r in results] == [("success", "completed")]
+    assert bridge.runner.syncs == [True, False]
+    workspace = bridge.service.workspace
+    assert git(workspace.worktree_path, "rev-parse", "HEAD") == bridge.runner.pushed
+    # Only the Run that asks for it goes unsynced; the next one syncs again.
+    bridge.runner.diverged = False
+    await send(bridge, "domain_query", "after")
+    assert bridge.runner.syncs == [True, False, True]
+
+
+@pytest.mark.parametrize("recover_sync", [True, False])
+@pytest.mark.asyncio
+async def test_recover_sync_on_a_local_department_is_refused(bridge, recover_sync):
+    bridge.service.cloud = set()
+    await send(bridge, "activate_domain", "start")
+    current = bridge.manager.snapshot("engineering")
+    packets = []
+
+    async def emit(packet):
+        packets.append(packet)
+
+    await bridge.manager.handle(
+        dict(
+            type="domain_query",
+            protocol_version=2,
+            request_id="local",
+            domain_id="engineering",
+            domain_session_id=current["domain_session_id"],
+            execution_id=current["execution_id"],
+            agent_id="backend-architect",
+            task="rebase",
+            recover_sync=recover_sync,
+        ),
+        context=context("local"),
+        emit=emit,
+    )
+    assert [(p["type"], p.get("error_type")) for p in packets] == [
+        ("domain_error", "invalid_request")
+    ]
+    (owner,) = bridge.owners
+    assert owner.calls == []
 
 
 @pytest.mark.asyncio

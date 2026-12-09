@@ -309,3 +309,36 @@ def test_history_envelope_format_is_explicit_and_closed(replay_format):
     else:
         with pytest.raises(DomainCommandError):
             validate_domain_command(command)
+
+
+@pytest.mark.parametrize("recover_sync", [True, False, None, 1, "true", {}])
+def test_recover_sync_is_an_optional_boolean_on_domain_query_only(recover_sync):
+    from bridge.domain_protocol import DomainCommandError, validate_domain_command
+
+    query = dict(
+        type="domain_query",
+        protocol_version=2,
+        request_id="r",
+        domain_id="engineering",
+        domain_session_id="s",
+        execution_id="e",
+        agent_id="backend-architect",
+        task="rebase",
+        recover_sync=recover_sync,
+    )
+    if type(recover_sync) is bool:
+        assert validate_domain_command(query)["recover_sync"] is recover_sync
+    else:
+        with pytest.raises(DomainCommandError):
+            validate_domain_command(query)
+    background = dict(
+        type="background_domain",
+        protocol_version=2,
+        request_id="b",
+        domain_id="engineering",
+        domain_session_id="s",
+        execution_id="e",
+        recover_sync=True,
+    )
+    with pytest.raises(DomainCommandError):
+        validate_domain_command(background)

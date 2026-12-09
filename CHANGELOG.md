@@ -32,6 +32,39 @@ spec-set versions, and no application release existed before `v0.1.22`.
   sink. Its docstring records why the order holds. Test-only: a comment in
   `domain_session.py` would invalidate the committed M12 guard evidence.
 
+### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
+
+- `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
+  routes and a real Workspace against a container: a diverged clone answers 412,
+  the retry with `sync: false` answers 202, and a stand-in agent that rebases
+  ends with the closing push in the status; one that leaves the clone diverged
+  ends with `pushError`. The Workspace runs in Node with in-memory storage
+  (`test-container/workers-stub.ts`). The development deploy has not run the
+  sequence yet.
+
+### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
+
+- `test_stop_waits_one_budget_in_all` still slept a real 0.3 s inside a 1 s
+  budget, so one 0.8 s event-loop stall failed it with the bridge unchanged.
+  The bridge is still unchanged. The test now patches `cloud_owner`'s
+  `asyncio` with a logical clock that only the test moves: 40 s while
+  `start_run` is held (released only by the test), then to the deadline to end
+  the run-end wait. The launch, runner-stop and run-end waits must each end at
+  the configured 60 s; a fresh or changed budget fails it, and no wall-clock
+  stall can.
+
+### Fixed — the bridge persistence tests now catch an extra terminal packet and an empty replay (PLZG-327, OFFICE-248)
+
+- The three tests PLZG-323 touched waited for *a* `domain_result`, so a second
+  one delivered after the first went unnoticed. A shared `settled_terminal`
+  helper now waits until no other task is left on the event loop, so a late
+  delivery has either landed or cannot happen, and requires exactly one
+  `domain_result`.
+- `test_duplicate_during_commit_executes_once` asserted `packets[-1] == terminal`
+  after the re-send, which held even when replay sent nothing. It now requires
+  the re-send to append exactly the retained terminal. Test-only; no bridge
+  behaviour changes.
+
 ### Added — a way out of the cloud runner's 412 that keeps the clone (PLZG-317, OFFICE-238)
 
 - `POST /workspaces/:name/runs` in `cloud-runner/` takes `sync: false`
@@ -39,7 +72,29 @@ spec-set versions, and no application release existed before `v0.1.22`.
   prompt can tell the agent to rebase a clone that answers 412. Before this the
   only exit was `DELETE`, which lost unpushed commits, uncommitted files and the
   conversation. The `run started` event carries `sync: false`; the runner
-  never rebases, resets or force-pushes. The bridge cannot send it yet (OFFICE-250).
+  never rebases, resets or force-pushes. The bridge sends it for a Run with
+  `recover_sync` (PLZG-329, below).
+
+### Added — Run and rebase: the bridge's way out of a runner 412 (PLZG-329, OFFICE-250)
+
+- A `domain_query` may carry `recover_sync: true`, valid only for a cloud
+  department (a local one answers `invalid_request`). The bridge starts that one
+  run with the runner's `sync: false`; the task text, which the player writes,
+  asks the agent to rebase. The bridge adds no prompt of its own, and the next
+  Run syncs again. Owner decision 2026-12-08: an explicit action, not an
+  automatic retry.
+- **Changed:** a 412 at run start now ends the Run with its own terminal reason,
+  `cloud_fast_forward_refused`, instead of `cloud_sync_failed`, which keeps the
+  two faults on this machine (a pushed commit that cannot be taken here, a
+  cloud note that cannot be written). The domain panel shows **Run and rebase**
+  only when the current session's latest cloud Run ended
+  `cloud_fast_forward_refused` and Status reports no later result.
+- This touches three guarded sources (`domain_protocol.py`, `domain_session.py`,
+  `failure_diagnostics.py`),
+  so the guard probe was run again on this source (f2953ff) in both permission
+  modes on 2026-12-09 (33 cases each, all accepted, no errors) and
+  `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
+  reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
 
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
