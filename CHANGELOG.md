@@ -17,6 +17,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — Codex reviews PRs only on request (PLZG-333, OFFICE-254)
+
+- `.claude/pr-workflow.md` and `CONTRIBUTING.md` say not to wait for an automatic Codex review: comment `@codex review` to ask for one. The observed automatic review attempts since 2026-07 hit the account's usage limit.
+
 ### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
 
 - `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
