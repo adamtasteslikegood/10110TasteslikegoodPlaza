@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — two tests for the restored-snapshot warning (PLZG-340, OFFICE-261)
+
+- `cloud-runner/test/workspace.test.ts` covers a first `sync: false` start
+  on an instance restored from a stale snapshot (warned, with
+  `uncommittedLost: true`) and a second consecutive `sync: false` run on a
+  restored instance (not warned). Test-only; carried over from the review of
+  the superseded PR #471.
+
 ### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
 
 - `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
