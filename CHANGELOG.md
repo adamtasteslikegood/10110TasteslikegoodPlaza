@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a stuck `settled_terminal` wait now names the tasks it is waiting on (PLZG-332, OFFICE-253)
+
+- `settled_terminal` still waits until the test task is the only task on the
+  event loop, but a timeout no longer surfaces as a bare `TimeoutError`. It
+  fails with whether `_inflight` cleared, how many `domain_result` packets
+  arrived, and the `repr` of every other task still on the loop. A fixture or
+  bridge task that outlives the run now reads as that task, not as a bridge
+  regression. A new test pins the message. Test-only; no bridge behaviour
+  changes.
+
 ### Changed — Codex reviews PRs only on request (PLZG-333, OFFICE-254)
 
 - `.claude/pr-workflow.md` and `CONTRIBUTING.md` say not to wait for an automatic Codex review: comment `@codex review` to ask for one. The observed automatic review attempts since 2026-07 hit the account's usage limit.
