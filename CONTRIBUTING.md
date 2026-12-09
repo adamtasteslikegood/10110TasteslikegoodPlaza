@@ -49,7 +49,7 @@ Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `buil
    - **Summary** — 1–3 bullets, the *why*.
    - **Test plan** — checklist of what you verified.
    - Link to the Jira ticket if applicable.
-4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, and the Godot export stub) and any reviewer feedback.
+4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, `Export Godot 4 Prototype`, and the rest of `ci.yml`) and any reviewer feedback. Don't wait for an automatic Codex review; comment `@codex review` on the PR if you want one.
 5. **Merge commit** — squash and rebase merging are disabled on this repo, deliberately (`D-023`). Your commit series survives the merge, so structure it. See [`specs/branching-strategy.md`](specs/branching-strategy.md) §4.
 
 ## CI expectations
@@ -61,7 +61,7 @@ Before you push, run locally what CI runs in [`.github/workflows/ci.yml`](.githu
 - `flake8 . --select=E9,F63,F7,F82` — **must pass.** Syntax errors and undefined names are hard fails.
 - `flake8 . --exit-zero --max-complexity=10 --max-line-length=127` — advisory; aim to keep new code clean.
 
-The `Export Godot 4 Prototype` job is a stub until `project.godot` exists. Don't wire it up to a real export until M1 ships.
+Despite its name, the `Export Godot 4 Prototype` job does not export: it installs Godot, imports the project, and runs the headless smoke test, the M11 scene tests and the Godot/Python integration test. Run `npm test` locally to cover the same gates.
 
 ## Documentation
 
@@ -105,4 +105,4 @@ If you change a color or floor assignment, update both.
 
 This project is an MIT-licensed adaptation of [alirezarezvani/claude-code-tresor](https://github.com/alirezarezvani/claude-code-tresor) via the [adamtasteslikegood/claude-code-tresor](https://github.com/adamtasteslikegood/claude-code-tresor) fork. Preserve the attribution block at the bottom of `README.md` and `docs/agent-directory.md` when editing those files.
 
-*Last updated: July 2026*
+*Last updated: December 2026*
