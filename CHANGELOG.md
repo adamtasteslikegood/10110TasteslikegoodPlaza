@@ -17,6 +17,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
+
+- `DomainSession._finish_run` clears `_inflight` before it delivers the
+  terminal `domain_result`. That cannot put a fresh, successfully admitted
+  Run's `domain_accepted` ahead of the terminal: nothing awaits between the
+  clear and the delivery task being created, so a Run admitted in that gap
+  starts its job after it. Replies admission delivers inline (rejections,
+  retained-request replays) and a `domain_state` read can still precede it;
+  the owner accepted that ordering on OFFICE-249.
+- New `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  arms a second caller that admits a Run as soon as the clear happens, checks
+  it got in before the terminal reached the sink, and checks the order on the
+  sink. Its docstring records why the order holds. Test-only: a comment in
+  `domain_session.py` would invalidate the committed M12 guard evidence.
+
 ### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
 
 - `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
