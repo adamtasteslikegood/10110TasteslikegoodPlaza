@@ -66,7 +66,7 @@ type Record_ = {
 	pushError?: string
 	snapshot?: string // id of the snapshot taken after the last run
 	restored?: "snapshot" | "branch"
-	restoredUnrun?: boolean // the instance was restored from a snapshot and no run has started on it (OFFICE-251)
+	restoredUnrun?: boolean // the instance was restored from a snapshot and no task has run on it; absent in a record from before the field (OFFICE-251)
 	uncommittedLost?: boolean
 	eventsOffset: number // bytes of stdout.log already in the event log
 }
@@ -206,8 +206,10 @@ export class Workspace extends DurableObject<Env> {
 
 			// A refusal can mark the instance for replacing, and the snapshot it is
 			// restored from lacks what changed in the clone after it was taken: an
-			// unsynced run on it is warned (OFFICE-251).
-			const warning = !sync && record.restoredUnrun === true ? { warning: RESTORED_SNAPSHOT_WARNING } : {}
+			// unsynced run on it is warned (OFFICE-251). A record from before the
+			// field cannot tell, and is warned when its instance came from a snapshot.
+			const restoredUnrun = record.restoredUnrun ?? record.restored === "snapshot"
+			const warning = !sync && restoredUnrun ? { warning: RESTORED_SNAPSHOT_WARNING } : {}
 			const { sessionId, resume } = conversation(isFresh(fresh, conversationKey, record.conversation), record.hasConversation, record.sessionId, crypto.randomUUID())
 			await this.host.resetTask()
 
@@ -234,7 +236,7 @@ export class Workspace extends DurableObject<Env> {
 				resumed: resume,
 				hasConversation: conversationAfter("started", resume, false),
 				eventsOffset: 0,
-				restoredUnrun: undefined,
+				restoredUnrun: false,
 				result: undefined,
 				error: undefined,
 				resultLine: undefined,
@@ -259,6 +261,7 @@ export class Workspace extends DurableObject<Env> {
 						state: "failed",
 						error: `The run did not start: ${messageOf(error)}`,
 						hasConversation: conversationAfter("lost", resume, false),
+						restoredUnrun,
 					})
 					this.save(record)
 					this.note(record, { notice: "run ended", run: record.run, state: record.state })
@@ -1010,7 +1013,7 @@ export class Workspace extends DurableObject<Env> {
 			snapshotError,
 			snapshotStale: record.snapshotStale,
 		})
-		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined, restoredUnrun: path === "snapshot" ? true : undefined })
+		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined, restoredUnrun: path === "snapshot" })
 		this.save(record)
 		if (notice) this.note(record, notice)
 	}

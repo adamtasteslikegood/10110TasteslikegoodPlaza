@@ -1019,6 +1019,57 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2 })
 	})
 
+	it("still warns an unsynced run after a synced start on the restored instance launched no task", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		fake.syncResult = "current"
+		fake.startMode = "throw"
+		await expect(direct(stub, (w) => w.startRun("next", false, 5))).rejects.toThrow(/exec failed/)
+		expect(await stub.status()).toMatchObject({ state: "failed", run: 2 })
+
+		fake.startMode = "spawn"
+		await unsyncedStart(stub, 3)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("does not warn an unsynced run after a synced start whose launcher failed once its task ran", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		fake.syncResult = "current"
+		fake.startMode = "spawn-then-throw"
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded" })
+
+		fake.startMode = "spawn"
+		await unsyncedStart(stub, 3)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
+	})
+
+	// A record the Worker stored before restoredUnrun existed cannot tell an
+	// instance restored and unused from one that has run: it is warned.
+	it("warns an unsynced run on a snapshot-restored instance whose record predates the field", async () => {
+		const { stub, fake } = await afterOneRun()
+		fake.running = false
+		expect(await stub.diff()).toMatchObject({ ok: true })
+		await edit(stub, (record) => {
+			delete (record as { restoredUnrun?: boolean }).restoredUnrun
+		})
+
+		await unsyncedStart(stub, 2)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("does not warn an unsynced run on a cloned instance whose record predates the field", async () => {
+		const { stub } = await afterOneRun()
+		await edit(stub, (record) => {
+			delete (record as { restoredUnrun?: boolean }).restoredUnrun
+		})
+
+		await unsyncedStart(stub, 2)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false })
+	})
+
 	it("does not warn an unsynced run once a run has started on the restored instance", async () => {
 		const { stub, fake } = await afterOneRun()
 		await refusedAndMarked(stub, fake)
