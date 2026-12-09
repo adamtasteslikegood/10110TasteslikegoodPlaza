@@ -15,6 +15,10 @@ export const OUTPUT_ERROR = "run output exceeded 64 MiB"
 // task file with something the runner did not write, so nothing the task wrote
 // is trusted (F1). Only this many checks in a row end the run that way (R1).
 export const TASK_FILES_ERROR = "the run's task files could not be read"
+
+// The warning in the run started event of an unsynced run on an instance
+// restored from a snapshot that has had no run since (OFFICE-256).
+export const RESTORED_SNAPSHOT_WARNING = "The instance was restored from a snapshot: changes made to the clone after the snapshot was taken may be missing"
 export const TASK_FILE_FAILURE_LIMIT = 3
 // How often the alarm checks a running run. A failure counts toward a limit at
 // most once per interval, so quick status polls are not many checks (G3).

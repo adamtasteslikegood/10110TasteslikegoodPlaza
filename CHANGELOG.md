@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — a warning when an unsynced run starts on a restored snapshot (PLZG-335, OFFICE-256)
+
+- The cloud runner's `run started` event of a `sync: false` run carries a
+  `warning` when its instance was restored from a snapshot and has had no run
+  since: a diff driver or textconv running as the agent can change the clone
+  after the snapshot, and the restore drops that change while reporting
+  `uncommittedLost: false`. A synced run, a run on an instance that already
+  ran since its restore, and a run on a fresh clone of the branch carry none.
+  Owner decision on OFFICE-251 / PLZG-330. Not tried on the deploy.
+
 ### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
 
 - `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's

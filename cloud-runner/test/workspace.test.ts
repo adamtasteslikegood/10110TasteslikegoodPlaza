@@ -10,6 +10,7 @@ import {
 	OUTPUT_ERROR,
 	OVERDUE_ATTEMPT_LIMIT,
 	PID_GRACE_MS,
+	RESTORED_SNAPSHOT_WARNING,
 	RUN_CHECK_INTERVAL_MS,
 	TASK_FILE_FAILURE_LIMIT,
 	TASK_FILES_ERROR,
@@ -969,7 +970,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		const events = await payloads(stub)
 		expect(events.slice(-2)).toEqual([
 			{ notice: "instance started", generation: 2, from: "snapshot" },
-			{ notice: "run started", run: 2, sync: false },
+			{ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING },
 		])
 	})
 
@@ -1060,6 +1061,82 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 			{ notice: "instance started", generation: 2, from: "branch" },
 			{ notice: "run started", run: 3, sync: false },
 		])
+	})
+})
+
+describe("Workspace warns when an unsynced run starts on a restored snapshot (OFFICE-256)", () => {
+	async function runStarted(stub: Stub): Promise<Record<string, unknown>[]> {
+		const read = await direct(stub, (w) => w.events(0))
+		if (read === "missing") throw new Error("the workspace is missing")
+		return read.events.map((e) => e.payload as Record<string, unknown>).filter((p) => p.notice === "run started")
+	}
+
+	// A workspace whose first run was snapshotted (snap-1), on an instance that
+	// was then replaced and restored from that snapshot by a diff.
+	async function restored() {
+		const opened = await afterOneRun()
+		await opened.stub.replaceInstance()
+		await opened.stub.diff()
+		expect(opened.fake.calls).toContain("startFromSnapshot snap-1")
+		expect(await opened.stub.status()).toMatchObject({ restored: "snapshot", uncommittedLost: false })
+		return opened
+	}
+
+	it("warns in the run started event of an unsynced run on an instance restored from a snapshot with no run since", async () => {
+		const { stub } = await restored()
+		expect(await stub.startRun("rebase", false, 5, undefined, false)).toEqual({ run: 2 })
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("warns when the start itself restores the snapshot", async () => {
+		const { stub } = await afterOneRun()
+		await stub.replaceInstance()
+		expect(await stub.startRun("rebase", false, 5, undefined, false)).toEqual({ run: 2 })
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("warns after an eviction of the object, since the mark is stored", async () => {
+		const { stub, fake } = await restored()
+		await evictDurableObject(stub)
+		await attach(stub, fake)
+		expect(await stub.startRun("rebase", false, 5, undefined, false)).toEqual({ run: 2 })
+		expect((await runStarted(stub)).at(-1)).toMatchObject({ warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("does not warn for a synced run on a restored instance", async () => {
+		const { stub } = await restored()
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 2 })
+	})
+
+	it("does not warn for an unsynced run on an instance that already ran since its restore", async () => {
+		const { stub, fake } = await restored()
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded", generation: 2 })
+
+		expect(await stub.startRun("rebase", false, 5, undefined, false)).toEqual({ run: 3 })
+		expect(fake.count("destroy")).toBe(1)
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
+	})
+
+	it("does not warn for an unsynced run on a fresh clone of the branch, which says uncommittedLost instead", async () => {
+		const fake = new FakeHost()
+		fake.snapshotError = "snapshots are not available"
+		const { stub } = await started(fake)
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded" })
+		await stub.replaceInstance()
+
+		expect(await stub.startRun("rebase", false, 5, undefined, false)).toEqual({ run: 2 })
+		expect(await stub.status()).toMatchObject({ restored: "branch", uncommittedLost: true })
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false })
+	})
+
+	it("does not warn for the first unsynced run of a new workspace", async () => {
+		const { stub } = await created()
+		expect(await stub.startRun("first", false, 5, undefined, false)).toEqual({ run: 1 })
+		expect((await runStarted(stub)).at(-1)).toEqual({ notice: "run started", run: 1, sync: false })
 	})
 })
 

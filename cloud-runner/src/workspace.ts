@@ -21,6 +21,7 @@ import {
 	OUTPUT_ERROR,
 	OVERDUE_ATTEMPT_LIMIT,
 	persistAction,
+	RESTORED_SNAPSHOT_WARNING,
 	restorePath,
 	RUN_CHECK_INTERVAL_MS,
 	stopOutcome,
@@ -66,6 +67,7 @@ type Record_ = {
 	snapshot?: string // id of the snapshot taken after the last run
 	restored?: "snapshot" | "branch"
 	uncommittedLost?: boolean
+	unrunRestore?: boolean // the instance was restored from a snapshot and has had no run since (OFFICE-256)
 	eventsOffset: number // bytes of stdout.log already in the event log
 }
 
@@ -213,6 +215,12 @@ export class Workspace extends DurableObject<Env> {
 				this.settle(record, abandonSnapshot(record.run, "A new run started before the snapshot was saved"))
 			}
 
+			// GET /diff runs git as the agent, so a diff driver can change the clone
+			// after the snapshot an instance was restored from. An unsynced run is
+			// the way out of a 412 that change may have caused, so the first run on
+			// such an instance says the change may be missing (OFFICE-256).
+			const warning = !sync && record.unrunRestore === true ? { warning: RESTORED_SNAPSHOT_WARNING } : {}
+
 			// The run is stored and watched before the task starts, so a start that
 			// fails halfway still leaves a record of it.
 			record.run += 1
@@ -235,9 +243,10 @@ export class Workspace extends DurableObject<Env> {
 				lastTaskFileFailureAt: undefined,
 				overdueAttempts: undefined,
 				lastOverdueAttemptAt: undefined,
+				unrunRestore: undefined,
 			})
 			this.save(record)
-			this.note(record, { notice: "run started", run: record.run, ...(sync ? {} : { sync: false }) })
+			this.note(record, { notice: "run started", run: record.run, ...(sync ? {} : { sync: false }), ...warning })
 			await this.ctx.storage.setAlarm(Date.now() + runCheckInterval)
 
 			try {
@@ -1003,7 +1012,7 @@ export class Workspace extends DurableObject<Env> {
 			snapshotError,
 			snapshotStale: record.snapshotStale,
 		})
-		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined })
+		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined, unrunRestore: path === "snapshot" || undefined })
 		this.save(record)
 		if (notice) this.note(record, notice)
 	}
