@@ -49,7 +49,7 @@ Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `buil
    - **Summary** — 1–3 bullets, the *why*.
    - **Test plan** — checklist of what you verified.
    - Link to the Jira ticket if applicable.
-4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, and the Godot export stub) and any reviewer feedback.
+4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, and the Godot export stub) and any reviewer feedback. Codex does not review automatically; comment `@codex review` on the PR if you want one.
 5. **Merge commit** — squash and rebase merging are disabled on this repo, deliberately (`D-023`). Your commit series survives the merge, so structure it. See [`specs/branching-strategy.md`](specs/branching-strategy.md) §4.
 
 ## CI expectations
@@ -105,4 +105,4 @@ If you change a color or floor assignment, update both.
 
 This project is an MIT-licensed adaptation of [alirezarezvani/claude-code-tresor](https://github.com/alirezarezvani/claude-code-tresor) via the [adamtasteslikegood/claude-code-tresor](https://github.com/adamtasteslikegood/claude-code-tresor) fork. Preserve the attribution block at the bottom of `README.md` and `docs/agent-directory.md` when editing those files.
 
-*Last updated: July 2026*
+*Last updated: December 2026*

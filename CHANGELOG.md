@@ -17,6 +17,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — Codex reviews PRs only on request (PLZG-333, OFFICE-254)
+
+- `.claude/pr-workflow.md` and `CONTRIBUTING.md` say Codex is not an automatic reviewer: comment `@codex review` to ask for one. Automatic Codex reviews had hit the account's usage limit on every PR since 2026-07.
+
 ### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
 
 - `DomainSession._finish_run` clears `_inflight` before it delivers the
