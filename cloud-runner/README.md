@@ -361,7 +361,7 @@ All need `Authorization: Bearer <RUNNER_CALLER_SECRET>`.
 |---|---|
 | `PUT /workspaces/:name` `{repo, branch, allow?}` | create (clone) or confirm the workspace; 422 `No GitHub token is configured for this repository` when `GITHUB_TOKENS` lists none for it |
 | `GET /workspaces/:name` | status |
-| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?, sync?}` | start a run, 202 `{run}`; 409 while one is active. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes. The way out is `sync: false` (default `true`): the run starts without the fetch and the fast-forward, the clone left as it is, so the prompt can tell the agent to fetch and rebase, clear an uncommitted file or remove a stale lock; its `run started` event carries `sync: false`. Nothing else about the run changes: it ends with the same push, which git refuses (`pushError`) if the agent left the clone diverged. `DELETE` still works and still loses what the clone holds. `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
+| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?, sync?}` | start a run, 202 `{run}`; 409 while one is active. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes. The way out is `sync: false` (default `true`): the run starts without the fetch and the fast-forward, the clone left as it is, so the prompt can tell the agent to fetch and rebase, clear an uncommitted file or remove a stale lock; its `run started` event carries `sync: false`, and a `warning` when the run starts on an instance restored from a snapshot that no run has started on since (changes made to the clone after that snapshot may be missing). Nothing else about the run changes: it ends with the same push, which git refuses (`pushError`) if the agent left the clone diverged. `DELETE` still works and still loses what the clone holds. `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
 | `GET /workspaces/:name/events?after=N` | events after `seq` N, and `next` |
 | `POST /workspaces/:name/stop` | stop the run |
 | `GET /workspaces/:name/diff` | `git diff` of the clone, new files included |
@@ -541,18 +541,21 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   `GET .../diff`, and the test-only exec route runs as well. The clone the last run left is in the snapshot; a lock
   left by the refused git is not, and is not needed. A change made after the snapshot is not in it either: a diff
   driver or textconv the agent configured runs on each diff and can write files. The restore then drops that change
-  while still reporting `uncommittedLost: false`, so the cases below are not a full guarantee. The clone the last
-  run left is lost only where any start would lose it, and the run still starts, on a fresh clone of the branch,
-  with `202 {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are
-  lost too when the last push failed), and the events say which case it was: no stored snapshot gives `instance
-  started` with `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot
-  dropped by the start comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`).
-  A caller that waits for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced
-  start on an instance a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path
-  with the fake host; a replacement that restores a snapshot was not tried in a container. `GET .../diff` shows the
-  uncommitted changes but not the unpushed commits; the `run refused` event carries git's reason. Not tried on the
-  deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_fast_forward_refused` and a 409 as
-  `cloud_run_active`; a Run with `recover_sync` sends `sync: false` (PLZG-329).
+  while still reporting `uncommittedLost: false`. Since PLZG-335 the `run started` event of an unsynced run on an
+  instance restored from a snapshot, with no run started on it since, carries a `warning` that such changes may be
+  missing; a synced run is not warned (the owner's choice on OFFICE-251, for the recovery run only), so the drop
+  stays silent there. The clone the last run left is lost only where any start would lose it, and the run still
+  starts, on a fresh clone of the branch, with `202 {run}`. The status then reads `restored: "branch"` and
+  `uncommittedLost: true` (unpushed commits are lost too when the last push failed), and the events say which case
+  it was: no stored snapshot gives `instance started` with `from: "branch"`; a snapshot that does not start adds its
+  `snapshotError`; a pending snapshot dropped by the start comes first as `snapshot failed` (`The instance was
+  replaced before the snapshot was saved`). A caller that waits for `snapshot saved` before an unsynced start avoids
+  the last case. The tests under "unsynced start on an instance a refused sync marked for replacing" in
+  `test/workspace.test.ts` (OFFICE-251) cover each path with the fake host; a replacement that restores a snapshot
+  was not tried in a container. `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run
+  refused` event carries git's reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`)
+  shows a 412 as `cloud_fast_forward_refused` and a 409 as `cloud_run_active`; a Run with `recover_sync` sends
+  `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in
   log 14: `restored: "branch"`, `uncommittedLost: true`). That is how it is built: a snapshot is taken when a run
   ends. Listed because a caller that writes files through the test exec route, or a later route, would lose them.

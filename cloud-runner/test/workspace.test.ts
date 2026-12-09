@@ -10,6 +10,7 @@ import {
 	OUTPUT_ERROR,
 	OVERDUE_ATTEMPT_LIMIT,
 	PID_GRACE_MS,
+	RESTORED_SNAPSHOT_WARNING,
 	RUN_CHECK_INTERVAL_MS,
 	TASK_FILE_FAILURE_LIMIT,
 	TASK_FILES_ERROR,
@@ -969,7 +970,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		const events = await payloads(stub)
 		expect(events.slice(-2)).toEqual([
 			{ notice: "instance started", generation: 2, from: "snapshot" },
-			{ notice: "run started", run: 2, sync: false },
+			{ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING },
 		])
 	})
 
@@ -993,6 +994,43 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect(fake.count("sync work")).toBe(0)
 		expect(fake.count("startTask")).toBe(1)
 		expect(await stub.status()).toMatchObject({ restored: "snapshot", uncommittedLost: false })
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	// A diff driver the agent configured can write to the clone after the
+	// snapshot, and the restore drops that change: the unsynced run is warned.
+	it("warns an unsynced run on an instance restored after an idle stop, whatever request started it", async () => {
+		const { stub, fake } = await afterOneRun()
+		fake.running = false
+		expect(await stub.diff()).toMatchObject({ ok: true })
+		expect(fake.calls).toContain("startFromSnapshot snap-1")
+
+		await unsyncedStart(stub, 2)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
+	it("does not warn a synced run on a restored instance", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		fake.syncResult = "current"
+
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(fake.calls).toContain("startFromSnapshot snap-1")
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2 })
+	})
+
+	it("does not warn an unsynced run once a run has started on the restored instance", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		fake.syncResult = "current"
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded" })
+
+		fake.calls.length = 0
+		await unsyncedStart(stub, 3)
+		expect(fake.count("destroy")).toBe(0)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
 	})
 
 	// The three ways the replacement cannot restore the clone. Each is the loss

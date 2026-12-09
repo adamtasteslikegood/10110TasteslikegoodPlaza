@@ -22,6 +22,10 @@ export const RUN_CHECK_INTERVAL_MS = 60 * 1000
 // Checks of an overdue run that may fail with a plain error before the run ends
 // anyway, by a failing end that still pushes its branch (G1).
 export const OVERDUE_ATTEMPT_LIMIT = 3
+// Carried by the run started event of an unsynced run on an instance restored
+// from a snapshot that no run has started on since: a change made to the clone
+// after the snapshot, such as by a diff driver, is not in it (OFFICE-251).
+export const RESTORED_SNAPSHOT_WARNING = "The instance was restored from a snapshot: changes made to the clone after it was taken may be missing"
 
 // Whether a failure now counts toward a limit: the first always does, a later
 // one only once a check interval has passed since the last one counted (G3).
