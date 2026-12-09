@@ -189,6 +189,20 @@ def test_start_run_returns_the_run_number():
         client((202, '{"run": "4"}')).start_run("w", "p", conversation="c", max_turns=1)
 
 
+def test_start_run_sends_sync_false_only_when_asked():
+    runner = client((202, '{"run": 5}'))
+    assert runner.start_run("w", "p", conversation="c", max_turns=1, sync=False) == 5
+    assert runner.start_run("w", "p", conversation="c", max_turns=1, sync=True) == 5
+    unsynced, synced = (json.loads(r.data) for r in runner.opener.requests)
+    assert unsynced == {
+        "prompt": "p",
+        "conversation": "c",
+        "maxTurns": 1,
+        "sync": False,
+    }
+    assert "sync" not in synced
+
+
 def test_events_returns_the_list_and_next():
     event = {
         "seq": 12,
