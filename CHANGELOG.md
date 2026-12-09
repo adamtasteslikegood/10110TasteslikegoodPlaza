@@ -27,6 +27,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
   regression. A new test pins the message. Test-only; no bridge behaviour
   changes.
 
+### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
+
+- `DomainSession._finish_run` clears `_inflight` before it delivers the
+  terminal `domain_result`. That cannot put a fresh, successfully admitted
+  Run's `domain_accepted` ahead of the terminal: nothing awaits between the
+  clear and the delivery task being created, so a Run admitted in that gap
+  starts its job after it. Replies admission delivers inline (rejections,
+  retained-request replays) and a `domain_state` read can still precede it;
+  the owner accepted that ordering on OFFICE-249.
+- New `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  arms a second caller that admits a Run as soon as the clear happens, checks
+  it got in before the terminal reached the sink, and checks the order on the
+  sink. Its docstring records why the order holds. Test-only: a comment in
+  `domain_session.py` would invalidate the committed M12 guard evidence.
+
 ### Added — a container test of the way out of a 412 (PLZG-331, OFFICE-252)
 
 - `cloud-runner/test-container/unsynced-run.ctest.ts` drives the Worker's
@@ -90,6 +105,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   modes on 2026-12-09 (33 cases each, all accepted, no errors) and
   `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
   reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
+
+### Added — tests for an unsynced start on an instance marked for replacing (PLZG-330, OFFICE-251)
+
+- `cloud-runner/test/workspace.test.ts` covers a `sync: false` start after a
+  412 whose sweep left an agent process: the instance is replaced, the stored
+  snapshot (or the one the alarm saves) is restored, the sync is skipped and one
+  task starts. Each loss case (no snapshot, a snapshot that does not start, a
+  pending one dropped) is tested for what the caller sees: `restored:
+  "branch"`, `uncommittedLost: true` and the events that name it. The README's
+  412 note now states this instead of an unchecked claim.
 
 ### Fixed — the stop-budget test no longer races the runner launch (PLZG-325, OFFICE-246)
 
