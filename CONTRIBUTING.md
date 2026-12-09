@@ -49,7 +49,7 @@ Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `buil
    - **Summary** — 1–3 bullets, the *why*.
    - **Test plan** — checklist of what you verified.
    - Link to the Jira ticket if applicable.
-4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, and the Godot export stub) and any reviewer feedback. Codex does not review automatically; comment `@codex review` on the PR if you want one.
+4. Wait for CI (`Validate Specs`, `Lint Python Bridge`, `Export Godot 4 Prototype`, and the rest of `ci.yml`) and any reviewer feedback. Don't wait for an automatic Codex review; comment `@codex review` on the PR if you want one.
 5. **Merge commit** — squash and rebase merging are disabled on this repo, deliberately (`D-023`). Your commit series survives the merge, so structure it. See [`specs/branching-strategy.md`](specs/branching-strategy.md) §4.
 
 ## CI expectations

@@ -22,6 +22,7 @@ import {
 	OVERDUE_ATTEMPT_LIMIT,
 	persistAction,
 	restorePath,
+	RESTORED_SNAPSHOT_WARNING,
 	RUN_CHECK_INTERVAL_MS,
 	stopOutcome,
 	TASK_FILE_FAILURE_LIMIT,
@@ -65,6 +66,7 @@ type Record_ = {
 	pushError?: string
 	snapshot?: string // id of the snapshot taken after the last run
 	restored?: "snapshot" | "branch"
+	restoredUnrun?: boolean // the instance was restored from a snapshot and no task has run on it; absent in a record from before the field (OFFICE-251)
 	uncommittedLost?: boolean
 	eventsOffset: number // bytes of stdout.log already in the event log
 }
@@ -202,6 +204,12 @@ export class Workspace extends DurableObject<Env> {
 				throw new Error("A process of the agent's was left after the branch sync; the next start replaces the instance")
 			}
 
+			// A refusal can mark the instance for replacing, and the snapshot it is
+			// restored from lacks what changed in the clone after it was taken: an
+			// unsynced run on it is warned (OFFICE-251). A record from before the
+			// field cannot tell, and is warned when its instance came from a snapshot.
+			const restoredUnrun = record.restoredUnrun ?? record.restored === "snapshot"
+			const warning = !sync && restoredUnrun ? { warning: RESTORED_SNAPSHOT_WARNING } : {}
 			const { sessionId, resume } = conversation(isFresh(fresh, conversationKey, record.conversation), record.hasConversation, record.sessionId, crypto.randomUUID())
 			await this.host.resetTask()
 
@@ -228,6 +236,7 @@ export class Workspace extends DurableObject<Env> {
 				resumed: resume,
 				hasConversation: conversationAfter("started", resume, false),
 				eventsOffset: 0,
+				restoredUnrun: false,
 				result: undefined,
 				error: undefined,
 				resultLine: undefined,
@@ -237,7 +246,7 @@ export class Workspace extends DurableObject<Env> {
 				lastOverdueAttemptAt: undefined,
 			})
 			this.save(record)
-			this.note(record, { notice: "run started", run: record.run, ...(sync ? {} : { sync: false }) })
+			this.note(record, { notice: "run started", run: record.run, ...(sync ? {} : { sync: false }), ...warning })
 			await this.ctx.storage.setAlarm(Date.now() + runCheckInterval)
 
 			try {
@@ -252,6 +261,7 @@ export class Workspace extends DurableObject<Env> {
 						state: "failed",
 						error: `The run did not start: ${messageOf(error)}`,
 						hasConversation: conversationAfter("lost", resume, false),
+						restoredUnrun,
 					})
 					this.save(record)
 					this.note(record, { notice: "run ended", run: record.run, state: record.state })
@@ -1003,7 +1013,7 @@ export class Workspace extends DurableObject<Env> {
 			snapshotError,
 			snapshotStale: record.snapshotStale,
 		})
-		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined })
+		Object.assign(record, fields, { snapshot: keepSnapshot ? record.snapshot : undefined, snapshotStale: undefined, restoredUnrun: path === "snapshot" })
 		this.save(record)
 		if (notice) this.note(record, notice)
 	}
