@@ -149,6 +149,7 @@ async def test_settled_terminal_timeout_names_lingering_tasks():
             await settled_terminal(session, [dict(type="domain_result")], 0.05)
     finally:
         lingering.cancel()
+        await asyncio.gather(lingering, return_exceptions=True)
     message = str(failure.value)
     assert "inflight_cleared=True" in message and "domain_results=1" in message
     assert "lingering-heartbeat" in message and "heartbeat()" in message
