@@ -43,8 +43,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `cloud_fast_forward_refused` and Status reports no later result.
 - This touches three guarded sources (`domain_protocol.py`, `domain_session.py`,
   `failure_diagnostics.py`),
-  so the guard probe was run again on this source in both permission modes on
-  2026-12-09 (33 cases each, all accepted, no errors) and
+  so the guard probe was run again on this source (f2953ff) in both permission
+  modes on 2026-12-09 (33 cases each, all accepted, no errors) and
   `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
   reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
 
