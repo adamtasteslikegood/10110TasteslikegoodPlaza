@@ -43,7 +43,7 @@ PREAMBLE = (
 
 MAX_TURNS = 100
 ENDED = frozenset({"succeeded", "failed", "stopped", "lost"})
-START_RUN_REFUSALS = {409: "cloud_run_active", 412: "cloud_sync_failed"}
+START_RUN_REFUSALS = {409: "cloud_run_active", 412: "cloud_fast_forward_refused"}
 
 
 class CloudStartRefused(Exception):
@@ -309,6 +309,7 @@ class CloudOwner:
         task: str,
         prior_project_notes: str,
         context_packet=None,
+        recover_sync: bool = False,
     ) -> SDKOutcome:
         if not self._healthy or self._stopping:
             raise RuntimeError(
@@ -328,14 +329,14 @@ class CloudOwner:
         self._abort = asyncio.Event()
         self._run = None
         try:
-            return await self._execute(prompt)
+            return await self._execute(prompt, recover_sync)
         finally:
             self._launched.set()
             self._finished.set()
             self._finished = self._launched = self._abort = None
             self._run = None
 
-    async def _execute(self, prompt: str) -> SDKOutcome:
+    async def _execute(self, prompt: str, recover_sync: bool) -> SDKOutcome:
         before = self._unsynced
         if not await self._mark(True):
             return SDKOutcome("", "error", "cloud_sync_failed", None, None)
@@ -343,6 +344,10 @@ class CloudOwner:
             await self._mark(before)
             return SDKOutcome("", "cancelled", "stopped", None, None)
         was_live, self._live = self._live, True
+        if recover_sync:
+            # The caller asked for it after a 412: the runner skips its
+            # fast-forward and the prompt is the caller's to steer the rebase.
+            self._warn("run start", "without the branch sync (recover_sync)")
         try:
             run = await self._call(
                 "start_run",
@@ -350,6 +355,7 @@ class CloudOwner:
                 prompt,
                 conversation=self._conversation,
                 max_turns=min(self._config.domain_max_turns, MAX_TURNS),
+                sync=not recover_sync,
             )
         except RunnerRefused as error:
             self._refused("run start", error)

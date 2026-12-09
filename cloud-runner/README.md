@@ -526,29 +526,33 @@ best-effort group KILL, the instance with an old layout and the untested shell s
 - **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
-  stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes
-  (only `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with
-  `pushError`. An instance marked for replacing (a sweep left an agent process, PLZG-311, including the sweep after
-  a refused sync) is replaced before an unsynced run as before any other. The next request's refresh destroys it,
-  or, while its snapshot is pending, the alarm once that snapshot settles. The new instance restores the stored
-  snapshot, taken after the last run's push and sweep. Between that snapshot and the refusal, git runs as the
-  agent for the refused fetch and fast-forward and for each `GET .../diff`, and the test-only exec route runs as
-  well. The clone the last run left is in the snapshot; a lock left by the refused git is not, and is not needed.
-  A change made after the snapshot is not in it either: a diff driver or textconv the agent configured runs on
-  each diff and can write files. The restore then drops that change while still reporting
-  `uncommittedLost: false`, so the cases below are not a full guarantee. The clone the last run left is lost
-  only where any start would lose it, and the run still starts, on a fresh clone of the branch, with
-  `202 {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are
-  lost too when the last push failed), and the events say which case it was: no stored snapshot gives
-  `instance started` with
-  `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot dropped by the
-  start comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`). A caller
-  that waits for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced start
-  on an instance a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path
-  with the fake host; that the snapshot holds the diverged clone was not tried against a real container.
-  `GET .../diff` shows the uncommitted changes but not the unpushed commits; the `run refused` event carries git's
-  reason. Not tried on the deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as
-  `cloud_sync_failed` and a 409 as `cloud_run_active`, and cannot yet send `sync: false` (OFFICE-250).
+  stage 1, so a prompt can tell the agent to rebase; the runner itself never rebases, resets or force-pushes (only
+  `plaza/workspace-*`, never a force-push). If the agent leaves the clone diverged, the run ends with `pushError`.
+  Both are shown in a local container (`test-container/unsynced-run.ctest.ts`, PLZG-331), through the Worker's
+  routes and a real Workspace whose host is the container: on a clone with a commit on each side a start answers 412
+  and launches nothing, the same start with `sync: false` answers 202, and an agent that fetches and rebases ends
+  with both commits pushed and `pushed` in the status; one that leaves the clone diverged ends with `pushError`. The
+  agent there is a shell script, not Claude Code following a prompt, and the Workspace runs in Node with in-memory
+  storage (`test-container/workers-stub.ts`), not in the Workers runtime. An instance marked for replacing (a sweep
+  left an agent process, PLZG-311, including the sweep after a refused sync) is replaced before an unsynced run as
+  before any other. The next request's refresh destroys it, or, while its snapshot is pending, the alarm once that
+  snapshot settles. The new instance restores the stored snapshot, taken after the last run's push and sweep.
+  Between that snapshot and the refusal, git runs as the agent for the refused fetch and fast-forward and for each
+  `GET .../diff`, and the test-only exec route runs as well. The clone the last run left is in the snapshot; a lock
+  left by the refused git is not, and is not needed. A change made after the snapshot is not in it either: a diff
+  driver or textconv the agent configured runs on each diff and can write files. The restore then drops that change
+  while still reporting `uncommittedLost: false`, so the cases below are not a full guarantee. The clone the last
+  run left is lost only where any start would lose it, and the run still starts, on a fresh clone of the branch,
+  with `202 {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are
+  lost too when the last push failed), and the events say which case it was: no stored snapshot gives `instance
+  started` with `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot
+  dropped by the start comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`).
+  A caller that waits for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced
+  start on an instance a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path
+  with the fake host; a replacement that restores a snapshot was not tried in a container. `GET .../diff` shows the
+  uncommitted changes but not the unpushed commits; the `run refused` event carries git's reason. Not tried on the
+  deploy. At run start the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_fast_forward_refused` and a 409 as
+  `cloud_run_active`; a Run with `recover_sync` sends `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in
   log 14: `restored: "branch"`, `uncommittedLost: true`). That is how it is built: a snapshot is taken when a run
   ends. Listed because a caller that writes files through the test exec route, or a later route, would lose them.

@@ -173,6 +173,7 @@ func _ready() -> void:
 	persistence_v2_regressions()
 	work_claim_regression()
 	runs_on_regression()
+	recover_sync_regression()
 	duplicate_execution_regression()
 	stop_status_order_regression()
 	historical_envelope_regression()
@@ -460,6 +461,58 @@ func work_claim_regression() -> void:
 	s.apply_packet(bad)
 	check(s.snapshot("core").work_claim == "held", "unknown relay claim value is rejected, prior fact kept")
 
+func recover_sync_regression() -> void:
+	var panel: Script = load("res://scenes/hud/domain_panel.gd")
+	var local = fresh()
+	var asked := command("domain_query", "local-rebase")
+	asked.recover_sync = true
+	check(not local.admit_command(asked), "recover_sync is refused for a local department")
+	var declined := command("domain_query", "local-false")
+	declined.recover_sync = false
+	check(not local.admit_command(declined), "recover_sync: false is refused for a local department too")
+	var s = fresh()
+	check(s.admit_command(command("domain_status", "cloud")), "cloud status admitted")
+	var cloud := state("cloud")
+	cloud.runs_on = "cloud"
+	s.apply_packet(cloud)
+	var typed := command("domain_query", "typed")
+	typed.recover_sync = "yes"
+	check(not s.admit_command(typed), "a non-boolean recover_sync is refused")
+	check(s.admit_command(command("domain_query", "first")), "a synced cloud Run admitted")
+	check(not panel.sync_refused(s.snapshot("core")), "no Run and rebase before a sync failure")
+	var refused := result("1", "A", "first")
+	refused.merge({"status": "error", "reason": "cloud_fast_forward_refused"}, true)
+	check(not s.apply_packet(refused).is_empty(), "the 412 Run's result settles it")
+	check(panel.sync_refused(s.snapshot("core")), "Run and rebase is offered after cloud_fast_forward_refused")
+	var rebase := command("domain_query", "rebase")
+	rebase.recover_sync = true
+	check(s.admit_command(rebase), "a cloud Run with recover_sync admitted")
+	check(s.snapshot("core").pending_query.get("recover_sync") == true, "the pending Run keeps recover_sync")
+	check(s.apply_packet(result("2", "A", "rebase")).get("reason") == "domain_result", "the recovery Run's result settles it")
+	check(not panel.sync_refused(s.snapshot("core")), "Run and rebase is withdrawn after a Run succeeds")
+	var other = fresh()
+	check(other.admit_command(command("domain_status", "cloud")), "second client's cloud status admitted")
+	other.apply_packet(cloud)
+	check(other.admit_command(command("domain_query", "other-first")), "second client's Run admitted")
+	var other_refused := result("1", "A", "other-first")
+	other_refused.merge({"status": "error", "reason": "cloud_fast_forward_refused"}, true)
+	other.apply_packet(other_refused)
+	check(panel.sync_refused(other.snapshot("core")), "the second client offers Run and rebase after its 412")
+	var local_fault = fresh()
+	check(local_fault.admit_command(command("domain_status", "cloud")), "third client's cloud status admitted")
+	local_fault.apply_packet(cloud)
+	check(local_fault.admit_command(command("domain_query", "fault")), "a Run whose pushed commit cannot be taken here admitted")
+	var fault := result("1", "A", "fault")
+	fault.merge({"status": "error", "reason": "cloud_sync_failed"}, true)
+	local_fault.apply_packet(fault)
+	check(not panel.sync_refused(local_fault.snapshot("core")), "cloud_sync_failed from a local fault does not offer Run and rebase")
+	check(other.admit_command(command("domain_status", "ahead")), "status after another client recovered admitted")
+	var ahead := state("ahead")
+	ahead.runs_on = "cloud"
+	ahead.saved_sessions[0].high_water_mark = "2"
+	other.apply_packet(ahead)
+	check(not panel.sync_refused(other.snapshot("core")), "Run and rebase is withdrawn when Status reports a later result than the 412")
+
 func runs_on_regression() -> void:
 	var s = fresh()
 	check(s.snapshot("core").runs_on == "", "no placement fact before any domain_state")
@@ -497,7 +550,7 @@ func runs_on_regression() -> void:
 	var stored: Array = run.snapshot("core").results
 	check(not stored.is_empty() and stored[-1].get("reason") == "cloud_run_lost", "a domain_result keeps the cloud reason")
 	var display: Script = load("res://scenes/hud/failure_display.gd")
-	for reason in ["cloud_run_active", "cloud_sync_failed", "cloud_push_failed", "cloud_run_lost"]:
+	for reason in ["cloud_run_active", "cloud_sync_failed", "cloud_fast_forward_refused", "cloud_push_failed", "cloud_run_lost"]:
 		check(reason in Store.TERMINAL_REASONS, "the store knows the cloud reason " + reason)
 		var sentence: String = display.cause({"status": "error", "reason": reason})
 		check(sentence.contains("cloud") and not sentence.begins_with("The task could not complete"), "a fixed sentence for " + reason)
