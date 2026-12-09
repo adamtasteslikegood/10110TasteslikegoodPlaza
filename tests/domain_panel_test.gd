@@ -430,9 +430,9 @@ func run_and_rebase_checks() -> void:
 	await frames()
 	var refused := latest("domain_query")
 	check(count("domain_query") == runs + 1 and not refused.has("recover_sync"), "a plain Run sends no recover_sync")
-	var terminal := {"type": "domain_result", "protocol_version": 2, "execution_id": "E-" + generation, "request_id": refused.request_id, "project_id": "P", "workspace_id": "W", "domain_id": "core", "domain_session_id": generation, "output_id": "100000000000000000000", "agent_id": "systems-architect", "task": refused.task, "output": "", "status": "error", "reason": "cloud_sync_failed", "truncated": false, "memory": {"saved": true, "revision": 10, "error_type": null}}
+	var terminal := {"type": "domain_result", "protocol_version": 2, "execution_id": "E-" + generation, "request_id": refused.request_id, "project_id": "P", "workspace_id": "W", "domain_id": "core", "domain_session_id": generation, "output_id": "100000000000000000000", "agent_id": "systems-architect", "task": refused.task, "output": "", "status": "error", "reason": "cloud_fast_forward_refused", "truncated": false, "memory": {"saved": true, "revision": 10, "error_type": null}}
 	await deliver(terminal)
-	check(button("RunRebase").visible and not button("RunRebase").disabled, "Run and rebase is offered after cloud_sync_failed")
+	check(button("RunRebase").visible and not button("RunRebase").disabled, "Run and rebase is offered after cloud_fast_forward_refused")
 	input.text = "fetch, rebase onto the branch on GitHub and commit"
 	input.text_changed.emit(input.text)
 	button("RunRebase").pressed.emit()

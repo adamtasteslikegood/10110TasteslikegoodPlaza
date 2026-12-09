@@ -15,7 +15,7 @@ const STATES := ["inactive", "activating", "active", "background", "stopping", "
 const EXECUTION := ["idle", "running", "stopping", "cleanup_failed"]
 const WORK_CLAIMS := ["held", "lost", "unclaimed"]
 const COMMANDS := ["describe_workspace", "domain_status", "activate_domain", "domain_query", "background_domain", "refocus_domain", "deactivate_domain", "end_domain_session", "resume"]
-const TERMINAL_REASONS := ["sdk_error", "assistant_error", "permission_denied", "readiness_failed", "max_turns", "max_budget_usd", "max_tokens", "output_limit", "missing_terminal", "transport_error", "deferred_tool_use", "completed", "stopped", "not_executed", "cloud_run_active", "cloud_sync_failed", "cloud_push_failed", "cloud_run_lost"]
+const TERMINAL_REASONS := ["sdk_error", "assistant_error", "permission_denied", "readiness_failed", "max_turns", "max_budget_usd", "max_tokens", "output_limit", "missing_terminal", "transport_error", "deferred_tool_use", "completed", "stopped", "not_executed", "cloud_run_active", "cloud_sync_failed", "cloud_fast_forward_refused", "cloud_push_failed", "cloud_run_lost"]
 const READINESS_CATEGORIES := ["cwd_mismatch", "branch_changed", "workspace_invalid", "lease_invalid", "memory_unavailable", "tool_correlation_invalid", "readiness_timeout", "readiness_error", "readiness_cancelled", "workspace_not_ready", "workspace_busy", "cleanup_failed", "context_unavailable"]
 
 var _project_id := ""

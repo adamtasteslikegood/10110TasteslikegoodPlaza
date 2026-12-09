@@ -155,7 +155,7 @@ func _submit_rebase() -> void:
 	if task.strip_edges().is_empty(): return
 	BridgeClient.send_domain_query(selected_domain_id, _agents.get(selected_domain_id, ""), task, true)
 
-## A cloud department whose latest Run in this session ended cloud_sync_failed,
+## A cloud department whose latest Run in this session ended cloud_fast_forward_refused (a 412),
 ## and no later result is known to exist (another client may have recovered).
 static func sync_refused(snapshot: Dictionary) -> bool:
 	if snapshot.get("runs_on", "") != "cloud": return false
@@ -168,7 +168,7 @@ static func sync_refused(snapshot: Dictionary) -> bool:
 		var result: Dictionary = results[i]
 		if result.get("domain_session_id") != session: continue
 		if reported != "" and DomainStore.compare(reported, DomainStore.decimal(result.get("output_id"))) > 0: return false
-		return result.get("status") == "error" and result.get("reason") == "cloud_sync_failed"
+		return result.get("status") == "error" and result.get("reason") == "cloud_fast_forward_refused"
 	return false
 
 func _draft(text: String) -> void:

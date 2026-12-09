@@ -43,7 +43,7 @@ PREAMBLE = (
 
 MAX_TURNS = 100
 ENDED = frozenset({"succeeded", "failed", "stopped", "lost"})
-START_RUN_REFUSALS = {409: "cloud_run_active", 412: "cloud_sync_failed"}
+START_RUN_REFUSALS = {409: "cloud_run_active", 412: "cloud_fast_forward_refused"}
 
 
 class CloudStartRefused(Exception):

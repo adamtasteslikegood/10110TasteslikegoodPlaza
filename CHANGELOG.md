@@ -27,16 +27,22 @@ spec-set versions, and no application release existed before `v0.1.22`.
   never rebases, resets or force-pushes. The bridge sends it for a Run with
   `recover_sync` (PLZG-329, below).
 
-### Added — Run and rebase: the bridge's way out of `cloud_sync_failed` (PLZG-329, OFFICE-250)
+### Added — Run and rebase: the bridge's way out of a runner 412 (PLZG-329, OFFICE-250)
 
 - A `domain_query` may carry `recover_sync: true`, valid only for a cloud
   department (a local one answers `invalid_request`). The bridge starts that one
   run with the runner's `sync: false`; the task text, which the player writes,
   asks the agent to rebase. The bridge adds no prompt of its own, and the next
-  Run syncs again. The domain panel shows **Run and rebase** only when the
-  current session's latest cloud Run ended `cloud_sync_failed`. Owner decision
-  2026-12-08: an explicit action, not an automatic retry.
-- This touches two guarded sources (`domain_protocol.py`, `domain_session.py`),
+  Run syncs again. Owner decision 2026-12-08: an explicit action, not an
+  automatic retry.
+- **Changed:** a 412 at run start now ends the Run with its own terminal reason,
+  `cloud_fast_forward_refused`, instead of `cloud_sync_failed`, which keeps the
+  two faults on this machine (a pushed commit that cannot be taken here, a
+  cloud note that cannot be written). The domain panel shows **Run and rebase**
+  only when the current session's latest cloud Run ended
+  `cloud_fast_forward_refused` and Status reports no later result.
+- This touches three guarded sources (`domain_protocol.py`, `domain_session.py`,
+  `failure_diagnostics.py`),
   so the guard probe was run again on this source in both permission modes on
   2026-12-09 (33 cases each, all accepted, no errors) and
   `bridge/tool_guard_acceptance.json` is replaced from the two unchanged

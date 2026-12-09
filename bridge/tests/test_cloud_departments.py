@@ -660,7 +660,7 @@ async def test_a_recovery_run_after_a_412_starts_without_the_sync(bridge):
     refused = await send(bridge, "domain_query", "first")
     results = [p for p in refused if p["type"] == "domain_result"]
     assert [(r["status"], r["reason"]) for r in results] == [
-        ("error", "cloud_sync_failed")
+        ("error", "cloud_fast_forward_refused")
     ]
     recovered = await send(bridge, "domain_query", "rebase", recover_sync=True)
     results = [p for p in recovered if p["type"] == "domain_result"]

@@ -57,7 +57,8 @@ static func cause(result: Dictionary) -> String:
 		"missing_terminal": "Execution ended without a confirmed result. Stop before starting a fresh session.",
 		"deferred_tool_use": "A required tool could not complete in this run. Review the partial answer and task.",
 		"cloud_run_active": "A cloud run from an earlier session is still going. Wait for it to end, then Run again.",
-		"cloud_sync_failed": "The department's branch on this machine and the cloud could not be kept in step, so its work may not be here. See the bridge log before another Run. If the runner could not bring its clone up to GitHub's branch, write a task asking the agent to rebase and use Run and rebase.",
+		"cloud_sync_failed": "The department's branch on this machine and the cloud could not be kept in step, so its work may not be here. See the bridge log before another Run.",
+		"cloud_fast_forward_refused": "The cloud runner could not bring its clone up to the branch on GitHub, so the Run did not start. Write a task asking the agent to rebase onto the branch on GitHub and use Run and rebase.",
 		"cloud_push_failed": "The cloud run could not push its commit to GitHub. Its changes are not on this machine; see the bridge log before another Run.",
 		"cloud_run_lost": "The cloud runner lost this run. Its outcome is unknown; review the branch before another explicit Run.",
 	}.get(result.get("reason", ""), "The task could not complete. Review the partial answer; Stop before starting a fresh session.")

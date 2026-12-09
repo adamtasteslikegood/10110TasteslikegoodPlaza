@@ -1327,7 +1327,7 @@ async def test_a_failed_fast_forward_after_a_run_is_cloud_sync_failed_with_the_a
     "answer, reason",
     [
         (RunnerRefused(409, "busy"), "cloud_run_active"),
-        (RunnerRefused(412, "diverged"), "cloud_sync_failed"),
+        (RunnerRefused(412, "diverged"), "cloud_fast_forward_refused"),
         (RunnerRefused(413, "too large"), "sdk_error"),
     ],
 )
