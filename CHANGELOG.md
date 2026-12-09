@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
+
+- New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
+  through a real `ConnectionState`, using its own `send` as the session sink,
+  and checks `accepted, result, accepted, result` on what the socket receives.
+  The PLZG-328 test checks the same order on an in-memory list.
+- Mutants on `ConnectionState.send`: `await asyncio.sleep(0)`, a uniform
+  50 ms sleep and a `to_thread` hop before `put_nowait` all keep the order,
+  so the new test passes on them correctly. Holding only the terminal for 1 s
+  before `put_nowait` puts the next Run's acceptance ahead of it, and the new
+  test fails while the PLZG-328 test still passes. Test-only change.
+
 ### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
 
 - `DomainSession._finish_run` clears `_inflight` before it delivers the

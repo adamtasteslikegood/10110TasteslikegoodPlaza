@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 from dataclasses import replace
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
@@ -110,6 +111,57 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup
         ("domain_accepted", "next"),
         ("domain_result", "next"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_back_to_back_runs_reach_the_socket_in_order(setup):
+    """The PLZG-328 order holds on the wire, not only on an in-memory sink.
+
+    Both Runs enter through ConnectionState.submit with the connection's own
+    send as their sink, and the order is read from what the socket was handed.
+    An await before the enqueue that holds every packet alike keeps this order,
+    because each packet's await starts in the order the packets were created.
+    One that holds the terminal for longer than the next Run's preparation
+    reorders the wire and fails this; the in-memory test above stays green.
+    """
+    from bridge.connection import ConnectionState
+
+    session, _, _ = setup
+    await session.start()
+    wire = []
+    socket = AsyncMock()
+    socket.send.side_effect = lambda text: wire.append(json.loads(text))
+
+    async def dispatch(raw, histories, *, connection_id, emit):
+        command = json.loads(raw)
+        await session.admit_query(
+            command, context=context(command["request_id"]), emit=emit
+        )
+
+    state = ConnectionState(socket, dispatch)
+
+    def submit(command):
+        return state.submit(json.dumps(command), command)
+
+    async def submit_on_clear():
+        while session._inflight is not None:
+            await asyncio.sleep(0)
+        pending = not any(p["type"] == "domain_result" for p in wire)
+        await submit(query("next"))
+        return pending
+
+    try:
+        await submit(query())
+        assert await asyncio.wait_for(asyncio.ensure_future(submit_on_clear()), 3)
+        await collect_until(session, wire, 2)
+        assert [(p["type"], p["request_id"]) for p in wire] == [
+            ("domain_accepted", "run"),
+            ("domain_result", "run"),
+            ("domain_accepted", "next"),
+            ("domain_result", "next"),
+        ]
+    finally:
+        await state.close()
 
 
 @pytest.mark.asyncio
