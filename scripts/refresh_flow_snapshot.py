@@ -56,6 +56,7 @@ from _atlassian_guard import (  # noqa: E402
 SNAPSHOT_PATH = SCRIPTS.parent / "data" / "plzg-flow-snapshot.json"
 AGE_BASIS = "created, not time in current status"
 CATEGORIES = ("new", "indeterminate", "done")
+SPRINT_FIELDS = ("id", "name", "start", "end")
 # Between sprints a refresh is due at half the gate's expiry, leaving the other
 # half to merge it. Inside a sprint the window carries the snapshot until that
 # sprint ends, so a refresh is due only when the board's sprint changes.
@@ -149,10 +150,18 @@ def read_sprint(project: str) -> "tuple[int, dict | None]":
 def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":
     """Why the committed snapshot needs a refresh now, or None."""
     committed = previous.get("sprint")
-    committed_name = committed.get("name") if isinstance(committed, dict) else None
-    live_name = sprint["name"] if sprint else None
-    if committed_name != live_name:
-        return f"board sprint is {live_name}, snapshot declares {committed_name}"
+    committed = committed if isinstance(committed, dict) else None
+
+    # The whole window, not the name: names need not be unique, and an active
+    # sprint's end can be moved. Either leaves clause (b) dating the snapshot
+    # against a window the board no longer has.
+    def window(found: "dict | None") -> tuple:
+        return tuple((found or {}).get(field) for field in SPRINT_FIELDS)
+
+    if window(committed) != window(sprint):
+        live = sprint["name"] if sprint else None
+        declared = committed.get("name") if committed else None
+        return f"board sprint is {live}, snapshot declares {declared} (or its window moved)"
     if sprint:
         return None
     as_of, _ = gate.parse_instant(previous.get("as_of", ""))

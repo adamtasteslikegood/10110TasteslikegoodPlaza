@@ -203,8 +203,16 @@ class Due(unittest.TestCase):
         self.assertIsNotNone(refresh.due(self.committed(0, live), None, self.NOW))
 
     def test_unchanged_sprint_is_not_due(self):
-        live = {"name": "PLZG Sprint 9"}
+        live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))
+
+    def test_same_name_new_window_is_due(self):
+        committed = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
+        for change in ({"id": 8}, {"end": "c"}, {"start": "z"}):
+            live = {**committed, **change}
+            self.assertIsNotNone(
+                refresh.due(self.committed(0, committed), live, self.NOW)
+            )
 
     def test_if_due_writes_nothing_when_not_due(self):
         with tempfile.TemporaryDirectory() as tmp:
