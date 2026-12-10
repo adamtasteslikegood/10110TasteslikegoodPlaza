@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the flow snapshot refreshes itself (PLZG-322)
+
+- `scripts/refresh_flow_snapshot.py` re-reads every `PLZG` issue from Jira,
+  paginated to the last page, counts by status category, ages each in-progress
+  item and reads the active sprint on the project's one Scrum board, then
+  rewrites `data/plzg-flow-snapshot.json` under the committed file's own prose
+  (`$comment`, `regenerate`, `wip_limit`, `forecast_blackout`). `--dry-run`
+  prints and writes nothing. The project comes from the snapshot and the site
+  from `scripts/pm/_atlassian_guard.py`; no new coordinate (`D-026`).
+- `.github/workflows/flow-snapshot-refresh.yml` runs it every Monday, checks
+  the result with `validate_delivery_coordinates.py`, and opens or updates one
+  refresh PR into `dev`. A pull request touching the refresher runs it as a dry
+  run against live Jira. `ci.yml` gains `workflow_dispatch` so the refresh PR,
+  pushed with `GITHUB_TOKEN`, still gets its required checks. Top-level
+  permissions stay `contents: read`. The 14-day expiry itself is unchanged:
+  retiring it is open conflict §4.11 and the owner's call.
+
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
 - `bridge/cloud_owner.py` reads the runner's `run started` event for the
