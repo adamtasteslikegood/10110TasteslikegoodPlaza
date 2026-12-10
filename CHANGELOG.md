@@ -24,11 +24,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
   item and reads the active sprint on the project's one Scrum board, then
   rewrites `data/plzg-flow-snapshot.json` under the committed file's own prose
   (`$comment`, `regenerate`, `wip_limit`, `forecast_blackout`). `--dry-run`
-  prints and writes nothing. The project comes from the snapshot and the site
+  prints and writes nothing. A Jira answer missing its sprint list, a status
+  category or a created time stops the refresh and leaves the file alone. The project comes from the snapshot and the site
   from `scripts/pm/_atlassian_guard.py`; no new coordinate (`D-026`).
-- `.github/workflows/flow-snapshot-refresh.yml` runs it every Monday, checks
-  the result with `validate_delivery_coordinates.py`, and opens or updates one
-  refresh PR into `dev`, reading Jira with the `confluence-publish`
+- `.github/workflows/flow-snapshot-refresh.yml` runs it daily with
+  `--if-due` (between sprints once the committed snapshot is 7 of its 14 days
+  old; at once when the board's sprint changes), checks the result with
+  `validate_delivery_coordinates.py`, and opens or updates one refresh PR into
+  `dev`, reading Jira with the `confluence-publish`
   environment's credential. `ci.yml` gains `workflow_dispatch` so the refresh PR,
   pushed with `GITHUB_TOKEN`, still gets its required checks. Top-level
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:

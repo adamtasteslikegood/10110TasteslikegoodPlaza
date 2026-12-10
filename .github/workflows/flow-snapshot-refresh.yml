@@ -4,19 +4,28 @@ name: Flow Snapshot Refresh
 # scripts/validate_delivery_coordinates.py): between sprints it is stale after
 # 14 days, and a stale snapshot turns Validate Delivery Coordinates red on
 # every branch. It was refreshed by hand four times (PLZG-297, -290, -299,
-# -320). This re-reads Jira weekly and opens -- or updates -- one refresh PR
-# into dev (PLZG-322). It keeps the clause satisfiable; whether the clause
-# should exist is open conflict §4.11 and the owner's call.
+# -320). This reads Jira daily and, when a refresh is owed, opens -- or
+# updates -- one refresh PR into dev (PLZG-322). It keeps the clause
+# satisfiable; whether the clause should exist is open conflict §4.11 and the
+# owner's call.
 #
-# Weekly leaves seven days to merge each PR before the committed snapshot it
-# replaces expires.
+# Owed (refresh_flow_snapshot.py --if-due): between sprints, once the committed
+# snapshot is 7 of its 14 days old, leaving 7 to merge; or as soon as the
+# board's sprint differs from the one the snapshot declares. Inside an
+# unchanged sprint nothing is owed and nothing can help: the snapshot is valid
+# to the sprint's end, and after it only closing that sprint in Jira lets a
+# refresh pass -- which the next daily run then picks up.
 on:
   schedule:
-    - cron: "17 16 * * 1"
+    - cron: "17 16 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Read Jira and validate, but push nothing and open no PR"
+        description: "Read Jira and validate the result in the runner, but push nothing and open no PR"
+        type: boolean
+        default: false
+      force:
+        description: "Refresh even when no refresh is owed"
         type: boolean
         default: false
 
@@ -44,6 +53,7 @@ jobs:
       actions: write
     env:
       DRY_RUN: ${{ inputs.dry_run == true }}
+      FORCE: ${{ inputs.force == true }}
       BRANCH: chore/PLZG-322-flow-snapshot-auto
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +75,16 @@ jobs:
           ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}
         run: |
           export ATLASSIAN_URL="$(python3 -c 'import sys; sys.path.insert(0, "scripts/pm"); import _atlassian_guard as g; print(g.ALLOWED_ATLASSIAN_SITE)')"
-          python3 scripts/refresh_flow_snapshot.py
+          if [ "$FORCE" = "true" ]; then
+            python3 scripts/refresh_flow_snapshot.py
+          else
+            python3 scripts/refresh_flow_snapshot.py --if-due
+          fi
+          if git diff --quiet -- data/plzg-flow-snapshot.json; then
+            echo "CHANGED=false" >> "$GITHUB_ENV"
+          else
+            echo "CHANGED=true" >> "$GITHUB_ENV"
+          fi
 
       # The snapshot's own check. A refresh it rejects -- an active sprint
       # already past its end date, say -- fails here instead of in a PR.
@@ -76,7 +95,7 @@ jobs:
         run: git --no-pager diff --stat -- data/plzg-flow-snapshot.json
 
       - name: Push the refresh branch and open the PR
-        if: env.DRY_RUN != 'true'
+        if: env.DRY_RUN != 'true' && env.CHANGED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -87,14 +106,15 @@ jobs:
           git add data/plzg-flow-snapshot.json
           git commit -m "chore(PLZG-322): refresh flow snapshot from live Jira" \
             -m "Read by scripts/refresh_flow_snapshot.py as of $AS_OF (run $GITHUB_RUN_ID)."
-          # The branch belongs to this workflow: each run replaces it with one
-          # commit on current dev, so an unmerged refresh is superseded, not stacked.
+          # The branch belongs to this workflow: each run that refreshes replaces
+          # it with one commit on current dev, so an unmerged refresh is
+          # superseded, not stacked.
           git push --force origin "HEAD:refs/heads/$BRANCH"
           OPEN="$(gh pr list --head "$BRANCH" --base dev --state open --json number --jq '.[0].number')"
           if [ -z "$OPEN" ]; then
             gh pr create --base dev --head "$BRANCH" \
               --title "chore(PLZG-322): refresh the PLZG flow snapshot from live Jira" \
-              --body "Opened by \`.github/workflows/flow-snapshot-refresh.yml\` (run $GITHUB_RUN_ID). \`data/plzg-flow-snapshot.json\` re-read from Jira by \`scripts/refresh_flow_snapshot.py\` as of $AS_OF, and accepted by \`scripts/validate_delivery_coordinates.py\`. Each weekly run replaces this branch; merge the latest before the committed snapshot expires."
+              --body "Opened by \`.github/workflows/flow-snapshot-refresh.yml\` (run $GITHUB_RUN_ID). \`data/plzg-flow-snapshot.json\` re-read from Jira by \`scripts/refresh_flow_snapshot.py\` as of $AS_OF, and accepted by \`scripts/validate_delivery_coordinates.py\`. Each later run that refreshes replaces this branch; merge it before the committed snapshot expires."
           else
             echo "Refresh PR #$OPEN updated."
           fi

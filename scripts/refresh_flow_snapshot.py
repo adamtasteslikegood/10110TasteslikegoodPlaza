@@ -26,7 +26,11 @@ This does not decide whether the expiry clause should exist; that is open
 conflict §4.11 and the owner's call. It only keeps the clause satisfiable.
 
 Standard library only. ``--dry-run`` prints the new snapshot and writes
-nothing. Exit 0 on success, 2 when Jira could not be read or the allowlist
+nothing. ``--if-due`` writes only when a refresh is owed: the board's sprint
+differs from the one the snapshot declares, or, between sprints, the committed
+snapshot has used half its expiry. Inside an unchanged sprint nothing is owed --
+the window carries the snapshot to the sprint's end, and only closing or
+starting a sprint can move it. Exit 0 on success, 2 when Jira could not be read or the allowlist
 refused the target.
 """
 
@@ -35,13 +39,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "pm")]
 
 import sprint_5_gate as jira  # noqa: E402
+import validate_delivery_coordinates as gate  # noqa: E402
 from _atlassian_guard import (  # noqa: E402
     AtlassianGuardError,
     validate_atlassian_site,
@@ -50,6 +55,11 @@ from _atlassian_guard import (  # noqa: E402
 
 SNAPSHOT_PATH = SCRIPTS.parent / "data" / "plzg-flow-snapshot.json"
 AGE_BASIS = "created, not time in current status"
+CATEGORIES = ("new", "indeterminate", "done")
+# Between sprints a refresh is due at half the gate's expiry, leaving the other
+# half to merge it. Inside a sprint the window carries the snapshot until that
+# sprint ends, so a refresh is due only when the board's sprint changes.
+REFRESH_AT_AGE = timedelta(days=gate.BETWEEN_SPRINTS_MAX_AGE_DAYS / 2)
 
 
 def parse_jira_time(value: str) -> datetime:
@@ -75,12 +85,21 @@ def read_issues(project: str) -> "tuple[list, list]":
             raise jira.GateError("Jira search response carried no issues list")
         pages.append(len(batch))
         for issue in batch:
+            key = issue.get("key")
             fields = issue.get("fields") or {}
             status = fields.get("status") or {}
-            issues[issue["key"]] = (
-                (status.get("statusCategory") or {}).get("key"),
-                fields.get("created"),
-            )
+            category = (status.get("statusCategory") or {}).get("key")
+            created = fields.get("created")
+            # An issue Jira returned without a status category or a creation
+            # time cannot be counted or aged. Guessing would still pass clause
+            # (b), so the refresh stops and the committed file stands.
+            if not key or category not in CATEGORIES:
+                raise jira.GateError(f"{key or 'an issue'} has no status category")
+            try:
+                parse_jira_time(created)
+            except (TypeError, ValueError) as exc:
+                raise jira.GateError(f"{key} has no readable created time") from exc
+            issues[key] = (category, created)
         token = page.get("nextPageToken")
         if not token:
             break
@@ -88,20 +107,32 @@ def read_issues(project: str) -> "tuple[list, list]":
     return [(key, cat, created) for key, (cat, created) in ordered], pages
 
 
+def values(response: dict, what: str) -> list:
+    """An Agile API list, which must be present: absent is not empty."""
+    found = response.get("values")
+    if not isinstance(found, list):
+        raise jira.GateError(f"Jira returned no list of {what}")
+    return found
+
+
 def read_sprint(project: str) -> "tuple[int, dict | None]":
     """The project's one Scrum board and its active sprint, if any."""
-    boards = jira.jira_get(
-        "/rest/agile/1.0/board", {"projectKeyOrId": project, "type": "scrum"}
-    ).get("values", [])
+    boards = values(
+        jira.jira_get(
+            "/rest/agile/1.0/board", {"projectKeyOrId": project, "type": "scrum"}
+        ),
+        "boards",
+    )
     if len(boards) != 1:
         raise jira.GateError(
             f"expected exactly one Scrum board for {project}, Jira returned "
             f"{len(boards)}"
         )
     board = boards[0]["id"]
-    active = jira.jira_get(
-        f"/rest/agile/1.0/board/{board}/sprint", {"state": "active"}
-    ).get("values", [])
+    active = values(
+        jira.jira_get(f"/rest/agile/1.0/board/{board}/sprint", {"state": "active"}),
+        "active sprints",
+    )
     if len(active) > 1:
         raise jira.GateError(f"board {board} has {len(active)} active sprints")
     if not active:
@@ -113,6 +144,23 @@ def read_sprint(project: str) -> "tuple[int, dict | None]":
         "start": sprint.get("startDate"),
         "end": sprint.get("endDate"),
     }
+
+
+def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":
+    """Why the committed snapshot needs a refresh now, or None."""
+    committed = previous.get("sprint")
+    committed_name = committed.get("name") if isinstance(committed, dict) else None
+    live_name = sprint["name"] if sprint else None
+    if committed_name != live_name:
+        return f"board sprint is {live_name}, snapshot declares {committed_name}"
+    if sprint:
+        return None
+    as_of, _ = gate.parse_instant(previous.get("as_of", ""))
+    if as_of is None:
+        return "committed as_of is unreadable"
+    if now - as_of >= REFRESH_AT_AGE:
+        return f"committed snapshot is {(now - as_of).days} days old"
+    return None
 
 
 def build(
@@ -176,6 +224,12 @@ def main(argv: list) -> int:
     )
     parser.add_argument("--dry-run", action="store_true", help="print, do not write")
     parser.add_argument("--path", type=Path, default=SNAPSHOT_PATH)
+    parser.add_argument(
+        "--if-due",
+        action="store_true",
+        help="write only when the sprint changed or, between sprints, the "
+        "committed snapshot is half way to expiry",
+    )
     args = parser.parse_args(argv)
 
     previous = json.loads(args.path.read_text(encoding="utf-8"))
@@ -189,7 +243,18 @@ def main(argv: list) -> int:
         print(f"refresh_flow_snapshot: {exc}", file=sys.stderr)
         return 2
 
-    snapshot = build(previous, issues, pages, board, sprint, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    if args.if_due:
+        reason = due(previous, sprint, now)
+        if reason is None:
+            print(
+                f"refresh_flow_snapshot: not due (as_of {previous.get('as_of')}, "
+                f"sprint {sprint['name'] if sprint else None}); nothing written",
+                file=sys.stderr,
+            )
+            return 0
+        print(f"refresh_flow_snapshot: due -- {reason}", file=sys.stderr)
+    snapshot = build(previous, issues, pages, board, sprint, now)
     text = json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n"
     if args.dry_run:
         sys.stdout.write(text)

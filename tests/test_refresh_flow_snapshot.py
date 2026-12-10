@@ -48,8 +48,9 @@ def issue(n: int, category: str, created: str = "2026-12-01T00:00:00.000+0000"):
 class FakeJira:
     """Two search pages, one Scrum board, and a configurable active sprint."""
 
-    def __init__(self, active=(), boards=1):
+    def __init__(self, active=(), boards=1, sprint_response=None):
         self.active = list(active)
+        self.sprint_response = sprint_response
         self.boards = boards
         self.pages = [
             [issue(2, "done"), issue(1, "indeterminate"), issue(3, "new")],
@@ -67,11 +68,13 @@ class FakeJira:
             assert params == {"projectKeyOrId": "PLZG", "type": "scrum"}
             return {"values": [{"id": 169 + i} for i in range(self.boards)]}
         if endpoint == "/rest/agile/1.0/board/169/sprint":
+            if self.sprint_response is not None:
+                return self.sprint_response
             return {"values": self.active}
         raise AssertionError(f"unexpected endpoint {endpoint}")
 
 
-class Refresh(unittest.TestCase):
+class RefreshCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.path = Path(self.dir.name) / "plzg-flow-snapshot.json"
@@ -95,6 +98,8 @@ class Refresh(unittest.TestCase):
         ):
             return gate.check_clause_b()
 
+
+class Refresh(RefreshCase):
     def test_between_sprints_refresh_passes_clause_b(self):
         self.assertEqual(self.run_refresh(FakeJira()), 0)
         snapshot = json.loads(self.path.read_text(encoding="utf-8"))
@@ -146,6 +151,76 @@ class Refresh(unittest.TestCase):
 
         with mock.patch("sys.stderr"):
             self.assertEqual(self.run_refresh(no_request), 2)
+
+
+class IncompleteJira(RefreshCase):
+    """A partial answer from Jira must stop the refresh, not shape it."""
+
+    def assert_refused(self, fake):
+        before = self.path.read_text(encoding="utf-8")
+        with mock.patch("sys.stderr"):
+            self.assertEqual(self.run_refresh(fake), 2)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+
+    def test_missing_sprint_list_is_not_an_empty_one(self):
+        self.assert_refused(FakeJira(sprint_response={}))
+
+    def test_issue_without_status_category_is_refused(self):
+        fake = FakeJira()
+        del fake.pages[1][0]["fields"]["status"]
+        self.assert_refused(fake)
+
+    def test_issue_without_created_is_refused(self):
+        fake = FakeJira()
+        del fake.pages[0][1]["fields"]["created"]
+        self.assert_refused(fake)
+
+
+class Ages(unittest.TestCase):
+    def test_age_is_created_to_as_of_in_days(self):
+        now = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+        issues = [("PLZG-1", "indeterminate", "2026-12-01T00:00:00.000+0000")]
+        snapshot = refresh.build(PROSE, issues, [1], 169, None, now)
+        self.assertEqual(snapshot["work_item_age"][0]["age_days"], 10.5)
+        self.assertEqual(snapshot["as_of"], "2026-12-11T12:00:00+00:00")
+
+
+class Due(unittest.TestCase):
+    NOW = datetime(2026, 12, 20, tzinfo=timezone.utc)
+
+    def committed(self, days_old, sprint=None):
+        as_of = (self.NOW - timedelta(days=days_old)).isoformat()
+        return {**PROSE, "as_of": as_of, "sprint": sprint}
+
+    def test_between_sprints_due_at_half_the_expiry(self):
+        half = gate.BETWEEN_SPRINTS_MAX_AGE_DAYS / 2
+        self.assertIsNone(refresh.due(self.committed(half - 1), None, self.NOW))
+        self.assertIsNotNone(refresh.due(self.committed(half), None, self.NOW))
+
+    def test_sprint_started_or_closed_is_due_at_once(self):
+        live = {"name": "PLZG Sprint 9"}
+        self.assertIsNotNone(refresh.due(self.committed(0), live, self.NOW))
+        self.assertIsNotNone(refresh.due(self.committed(0, live), None, self.NOW))
+
+    def test_unchanged_sprint_is_not_due(self):
+        live = {"name": "PLZG Sprint 9"}
+        self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))
+
+    def test_if_due_writes_nothing_when_not_due(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "snapshot.json"
+            fresh = {**PROSE, "as_of": datetime.now(timezone.utc).isoformat()}
+            path.write_text(json.dumps(fresh), encoding="utf-8")
+            before = path.read_text(encoding="utf-8")
+            with mock.patch.object(
+                refresh.jira,
+                "resolve_credential",
+                return_value=("tasteslikegood.atlassian.net", "x"),
+            ), mock.patch.object(refresh.jira, "jira_get", FakeJira()), mock.patch(
+                "sys.stderr"
+            ):
+                self.assertEqual(refresh.main(["--path", str(path), "--if-due"]), 0)
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
 
 
 if __name__ == "__main__":
