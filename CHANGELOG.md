@@ -17,6 +17,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
+
+- `CONTRIBUTING.md` sends contributors to Jira project `PLZG`, not the
+  deprecated `TO`.
+- `docs/devops-setup.md` says `advisorModel` is also set at project scope in
+  `.claude/settings.json`, which takes precedence over the user-level value.
+
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
 - `bridge/cloud_owner.py` reads the runner's `run started` event for the
