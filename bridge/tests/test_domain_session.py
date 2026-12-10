@@ -119,10 +119,10 @@ async def test_back_to_back_runs_reach_the_socket_in_order(setup):
 
     Both Runs enter through ConnectionState.submit with the connection's own
     send as their sink, and the order is read from what the socket was handed.
-    An await before the enqueue that holds every packet alike keeps this order,
-    because each packet's await starts in the order the packets were created.
-    One that holds the terminal for longer than the next Run's preparation
-    reorders the wire and fails this; the in-memory test above stays green.
+    The order rests on send enqueueing before its first suspension. An await
+    before the enqueue gives that up: one that holds the terminal for longer
+    than the next Run's preparation reorders the wire and fails this, while
+    the in-memory test above stays green.
     """
     from bridge.connection import ConnectionState
 

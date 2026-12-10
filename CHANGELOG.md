@@ -23,11 +23,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
   through a real `ConnectionState`, using its own `send` as the session sink,
   and checks `accepted, result, accepted, result` on what the socket receives.
   The PLZG-328 test checks the same order on an in-memory list.
-- Mutants on `ConnectionState.send`: `await asyncio.sleep(0)`, a uniform
-  50 ms sleep and a `to_thread` hop before `put_nowait` all keep the order,
-  so the new test passes on them correctly. Holding only the terminal for 1 s
-  before `put_nowait` puts the next Run's acceptance ahead of it, and the new
-  test fails while the PLZG-328 test still passes. Test-only change.
+- The order rests on `ConnectionState.send` enqueueing before its first
+  suspension. Mutants inserted before `put_nowait`: `await asyncio.sleep(0)`,
+  a uniform 50 ms sleep and a `to_thread` hop kept the order in the measured
+  runs, which nothing guarantees (a stalled executor thread can reorder the
+  hop). Holding only the terminal for 1 s puts the next Run's acceptance
+  ahead of it, and the new test fails while the PLZG-328 test still passes.
+  Test-only change.
 
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
