@@ -499,7 +499,11 @@ Wire changes, all absent for a local department:
   one line per event from the `bridge.cloud` logger, `<time> bridge.cloud
   <department>: <step>: <what happened>`. These lines can carry git's and the
   runner's own words (scrubbed of the secret and of URL userinfo, cut to 300
-  characters), so they never go to the `LOG_DIR` archive.
+  characters), so they never go to the `LOG_DIR` archive. A Run whose
+  runner `run started` event carries a `warning` (a `recover_sync` Run on
+  an instance restored from a snapshot on which no task has started since)
+  logs it at `run start` as
+  `runner warned: <warning>`; the `domain_result` does not carry it.
 
 Where each command goes:
 

@@ -26,6 +26,31 @@ spec-set versions, and no application release existed before `v0.1.22`.
   matching comment at the clear in `bridge/domain_session.py` is deferred to
   the next PR that already refreshes the M12 guard evidence for that file.
 
+### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
+
+- `bridge/cloud_owner.py` reads the runner's `run started` event for the
+  Run in flight and, when it carries a `warning` (PLZG-335: a `sync: false`
+  run on an instance restored from a snapshot), writes it to the bridge log as
+  `<department>: run start: runner warned: <warning>`, scrubbed like every
+  other runner text. Until now a Run and rebase that hit this case reported
+  success with no notice anywhere on this machine. The `domain_result` and
+  the panel are unchanged; whether the warning should also reach the player
+  is an open owner question on OFFICE-260.
+
+### Fixed — a stuck `settled_terminal` wait now names the tasks it is waiting on (PLZG-332, OFFICE-253)
+
+- `settled_terminal` still waits until the test task is the only task on the
+  event loop, but a timeout no longer surfaces as a bare `TimeoutError`. It
+  fails with whether `_inflight` cleared, how many `domain_result` packets
+  arrived, and the `repr` of every other task still on the loop. A fixture or
+  bridge task that outlives the run now reads as that task, not as a bridge
+  regression. A new test pins the message. Test-only; no bridge behaviour
+  changes.
+
+### Changed — Codex reviews PRs only on request (PLZG-333, OFFICE-254)
+
+- `.claude/pr-workflow.md` and `CONTRIBUTING.md` say not to wait for an automatic Codex review: comment `@codex review` to ask for one. The observed automatic review attempts since 2026-07 hit the account's usage limit.
+
 ### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
 
 - `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
