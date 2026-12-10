@@ -29,6 +29,41 @@ spec-set versions, and no application release existed before `v0.1.22`.
   before `put_nowait` puts the next Run's acceptance ahead of it, and the new
   test fails while the PLZG-328 test still passes. Test-only change.
 
+### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
+
+- `bridge/cloud_owner.py` reads the runner's `run started` event for the
+  Run in flight and, when it carries a `warning` (PLZG-335: a `sync: false`
+  run on an instance restored from a snapshot), writes it to the bridge log as
+  `<department>: run start: runner warned: <warning>`, scrubbed like every
+  other runner text. Until now a Run and rebase that hit this case reported
+  success with no notice anywhere on this machine. The `domain_result` and
+  the panel are unchanged; whether the warning should also reach the player
+  is an open owner question on OFFICE-260.
+
+### Fixed — a stuck `settled_terminal` wait now names the tasks it is waiting on (PLZG-332, OFFICE-253)
+
+- `settled_terminal` still waits until the test task is the only task on the
+  event loop, but a timeout no longer surfaces as a bare `TimeoutError`. It
+  fails with whether `_inflight` cleared, how many `domain_result` packets
+  arrived, and the `repr` of every other task still on the loop. A fixture or
+  bridge task that outlives the run now reads as that task, not as a bridge
+  regression. A new test pins the message. Test-only; no bridge behaviour
+  changes.
+
+### Changed — Codex reviews PRs only on request (PLZG-333, OFFICE-254)
+
+- `.claude/pr-workflow.md` and `CONTRIBUTING.md` say not to wait for an automatic Codex review: comment `@codex review` to ask for one. The observed automatic review attempts since 2026-07 hit the account's usage limit.
+
+### Fixed — the clean-run log test no longer waits out the 300 s outage limit (PLZG-334, OFFICE-255)
+
+- `test_a_clean_run_logs_nothing_and_never_the_result_or_the_prompt` took
+  300 s locally and in CI (11:35:40 → 11:40:41 in the `Bridge Unit Tests` job
+  of #456). Its second run is run 2, but the scripted status still named run 1,
+  so `_poll` never saw its run and gave up after `OUTAGE_SECONDS` with
+  `cloud_run_lost`. That ending logs nothing, so the test passed without the
+  clean run it names ever happening. The status now names run 2 and the test
+  asserts the run succeeded; it takes about 0.4 s. The bridge is unchanged.
+
 ### Fixed — the in-flight clear's packet ordering is pinned and documented (PLZG-328, OFFICE-249)
 
 - `DomainSession._finish_run` clears `_inflight` before it delivers the
@@ -107,6 +142,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   modes on 2026-12-09 (33 cases each, all accepted, no errors) and
   `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
   reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
+
+### Added — a warning when a recovery run starts on a restored snapshot (PLZG-335, OFFICE-251)
+
+- In `cloud-runner/`, the `run started` event of a `sync: false` run on an
+  instance restored from a snapshot, with no run started on it since, carries
+  a `warning`. Changes made to the clone after that snapshot, such as by a
+  diff driver during `GET /diff`, may be missing, and until now the status
+  reported `uncommittedLost: false` with nothing else to tell. Owner decision
+  on OFFICE-251.
 
 ### Added — tests for an unsynced start on an instance marked for replacing (PLZG-330, OFFICE-251)
 
