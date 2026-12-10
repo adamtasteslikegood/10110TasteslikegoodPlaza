@@ -19,27 +19,23 @@ on:
         description: "Read Jira and validate, but push nothing and open no PR"
         type: boolean
         default: false
-  # A change to the refresher is proved against live Jira before it merges.
-  # Dry run only: a pull request never pushes or opens a PR.
-  pull_request:
-    branches: [dev]
-    paths:
-      - "scripts/refresh_flow_snapshot.py"
-      - ".github/workflows/flow-snapshot-refresh.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: flow-snapshot-refresh-${{ github.event_name == 'pull_request' && github.ref || 'dev' }}
+  group: flow-snapshot-refresh
   cancel-in-progress: false
 
 jobs:
   refresh:
     name: Refresh Flow Snapshot
     runs-on: ubuntu-latest
-    # A fork's pull request has no secrets; nothing here could run.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # The working Atlassian credential is an environment secret of
+    # confluence-publish, whose branch policy admits dev and main only. That is
+    # why there is no pull_request trigger: a PR ref gets no credential.
+    # tests/test_refresh_flow_snapshot.py covers the script without one.
+    environment: confluence-publish
     permissions:
       contents: write
       pull-requests: write
@@ -47,12 +43,12 @@ jobs:
       # workflow, so the refresh PR's required checks are dispatched instead.
       actions: write
     env:
-      DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
       BRANCH: chore/PLZG-322-flow-snapshot-auto
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'dev' }}
+          ref: dev
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -62,7 +58,8 @@ jobs:
       # The site is the one the allowlist names, not a third copy of it (D-026).
       # Only ATLASSIAN_API_TOKEN_BASE64 is passed: it is the Atlassian secret
       # the Confluence publisher proves on every dev push. The refresher would
-      # prefer ATLASSIAN_EMAIL + ATLASSIAN_API_TOKEN if both were present.
+      # prefer ATLASSIAN_EMAIL + ATLASSIAN_API_TOKEN if both were present, and
+      # the repository-level pair gets HTTP 404 in jira-auto-transition.yml.
       - name: Read Jira into the snapshot
         env:
           ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}

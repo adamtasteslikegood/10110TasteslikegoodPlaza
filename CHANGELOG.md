@@ -28,8 +28,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   from `scripts/pm/_atlassian_guard.py`; no new coordinate (`D-026`).
 - `.github/workflows/flow-snapshot-refresh.yml` runs it every Monday, checks
   the result with `validate_delivery_coordinates.py`, and opens or updates one
-  refresh PR into `dev`. A pull request touching the refresher runs it as a dry
-  run against live Jira. `ci.yml` gains `workflow_dispatch` so the refresh PR,
+  refresh PR into `dev`, reading Jira with the `confluence-publish`
+  environment's credential. `ci.yml` gains `workflow_dispatch` so the refresh PR,
   pushed with `GITHUB_TOKEN`, still gets its required checks. Top-level
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:
   retiring it is open conflict §4.11 and the owner's call.
