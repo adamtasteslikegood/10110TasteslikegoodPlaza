@@ -5,13 +5,13 @@ tier: 2
 authority: implementation
 status: ACTIVE
 doc_set_version: 0.2.19
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, AGENT-DIRECTORY, DESIGN-25D, PLATFORM-DECISIONS, M12-DOMAIN-EXECUTION-DESIGN]
 supersedes: []
 enforcement: intended
 gates: [Validate Specs:live]
-weakest_claim: The amendment is implemented with offline and Linux API-key cloud guard/live evidence; owner laptop/native OAuth/desktop acceptance remains open, and amendment merge is not claimed.
+weakest_claim: The amendment merged in PR #362 with corrections through PR #371, and the owner accepted it with M12 at dev 971ac2f; live UI was proved in dontAsk only.
 ---
 
 # M12 amendment — Working characters, shared context and permission control
@@ -59,7 +59,10 @@ Chief Architect bootstrap, dedicated worktrees and memory checks remain.
 at `eadb0b4` with “ok, build it”. This ratifies the detailed design and authorizes
 implementation; it does not establish runtime completion or acceptance.
 
-The amendment is implemented with offline and Linux API-key cloud guard/live evidence; owner laptop/native OAuth/desktop acceptance remains open, and amendment merge is not claimed.
+The amendment merged in PR #362 with corrections through PR #371, and the owner accepted it with M12 at dev 971ac2f; live UI was proved in dontAsk only.
+Owner acceptance covered the laptop desktop checklist, 29/29 guard cases in both
+permission modes against the laptop runtime, latest OAuth and clean shutdown
+([PLZG-289](https://tasteslikegood.atlassian.net/browse/PLZG-289), [closeout](../../../QUICKSTART.md#m12-owner-closeout)).
 Recorded cloud evidence shows fresh ten-source guards passing 29/29 in both modes at `ba5599b` and the
 selected `dontAsk` Linux API-key Godot/plain-client flow passing at clean
 `a582f11`; see the [guard and live records](../../../QUICKSTART.md#m12-live-evidence-and-desktop-checks).
@@ -515,4 +518,4 @@ concurrent capacity, runtime implementation or acceptance is delivered by ratifi
 execution and verification breakdown; implementation and owner desktop/OAuth
 acceptance remain separate from prior cloud API-key evidence.
 
-*Last updated: October 2026*
+*Last updated: December 2026*

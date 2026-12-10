@@ -97,7 +97,7 @@
       "tier": 2,
       "authority": "implementation",
       "status": "ACTIVE",
-      "note": "Owner-approved bridge-first design (2026-10-18); M9 complete. M10/M11 implemented with deterministic coverage and accepted on the owner laptop on 2026-10-21 using Claude subscription and API-token authentication. D-033\u2013D-037 preserve scoped NPC/domain execution, central settings, bounded archives and default SDK runtime. Owner moved minimum worktree separation, configured project bootstrap and native three-file project memory into M12; detailed M12 written design approved 2026-10-21; implementation plan approved for subagent-driven execution, and broader persistence/isolation/hosted providers remain future work. Prior cloud SDK recall does not prove M12 execution or graceful shutdown. Current scope amended by owner-approved M12-CHARACTER-DOMAIN-AMENDMENT at eadb0b4, ratified in 0.2.18; correction implementation and acceptance remain pending."
+      "note": "Owner-approved bridge-first design (2026-10-18); M9 complete. M10/M11 implemented with deterministic coverage and accepted on the owner laptop on 2026-10-21 using Claude subscription and API-token authentication. D-033\u2013D-037 preserve scoped NPC/domain execution, central settings, bounded archives and default SDK runtime. Owner moved minimum worktree separation, configured project bootstrap and native three-file project memory into M12; detailed M12 written design approved 2026-10-21; implementation plan approved for subagent-driven execution, and broader persistence/isolation/hosted providers remain future work. Prior cloud SDK recall does not prove M12 execution or graceful shutdown. Current scope amended by owner-approved M12-CHARACTER-DOMAIN-AMENDMENT at eadb0b4, ratified in 0.2.18; M12 has since closed with owner acceptance at dev 971ac2f (PLZG-289). As of 2026-12-06: M13 persistence is merged (PR #381) and M14 stage 2 is merged (PRs #431, #435); each closes on its gates under D-043."
     },
     {
       "doc_id": "M12-DOMAIN-EXECUTION-DESIGN",
@@ -105,7 +105,7 @@
       "tier": 2,
       "authority": "implementation",
       "status": "ACTIVE",
-      "note": "M12 written specification at 57b631f approved by owner 2026-10-21; implementation plan approved for subagent-driven execution. D-038/D-039 ratify project bootstrap, readiness and native memory in doc set 0.2.17. Owner requires explicit Start/Run, walking-away backgrounding, WORKSPACE_ROOT_DIR with env override, automatic dedicated worktree and native three-file repository-scoped memory. Other NPCs refer the player to the Chief Architect; its confirmation authorizes empty/non-Git project initialization on main without a second human prompt. All agent tools require Git/worktree/memory readiness. Specifies workspace reservation, SDK ownership, replay and Godot/plain-client acceptance; baseline implementation has deterministic/Linux evidence; desktop acceptance remains open. Current scope amended by owner-approved M12-CHARACTER-DOMAIN-AMENDMENT at eadb0b4, ratified in 0.2.18; correction implementation and acceptance remain pending."
+      "note": "M12 written specification at 57b631f approved by owner 2026-10-21; implementation plan approved for subagent-driven execution. D-038/D-039 ratify project bootstrap, readiness and native memory in doc set 0.2.17. Owner requires explicit Start/Run, walking-away backgrounding, WORKSPACE_ROOT_DIR with env override, automatic dedicated worktree and native three-file repository-scoped memory. Other NPCs refer the player to the Chief Architect; its confirmation authorizes empty/non-Git project initialization on main without a second human prompt. All agent tools require Git/worktree/memory readiness. Specifies workspace reservation, SDK ownership, replay and Godot/plain-client acceptance; baseline implementation merged in PR #357 with deterministic/Linux evidence. Current scope amended by owner-approved M12-CHARACTER-DOMAIN-AMENDMENT at eadb0b4, ratified in 0.2.18; implemented through PR #371 and accepted by the owner at dev 971ac2f (PLZG-289 Done; live UI proved in dontAsk only)."
     },
     {
       "doc_id": "M12-CHARACTER-DOMAIN-AMENDMENT",
@@ -113,7 +113,7 @@
       "tier": 2,
       "authority": "implementation",
       "status": "ACTIVE",
-      "note": "Owner approved revised specification at eadb0b4 on 2026-10-22 with \u201cok, build it\u201d; ratified in doc set 0.2.18. Catalog agents front canonical department domains; extras use conversation. One worktree per project/department preserves legacy Core, with shared project notes, fresh bounded game/work guidance and guarded permission control. Implementation authorized; completion and acceptance remain pending."
+      "note": "Owner approved revised specification at eadb0b4 on 2026-10-22 with \u201cok, build it\u201d; ratified in doc set 0.2.18. Catalog agents front canonical department domains; extras use conversation. One worktree per project/department preserves legacy Core, with shared project notes, fresh bounded game/work guidance and guarded permission control. Implemented in PR #362 with corrections through PR #371; accepted by the owner with M12 at dev 971ac2f (PLZG-289 Done; live UI proved in dontAsk only)."
     },
     {
       "doc_id": "ROADMAP",

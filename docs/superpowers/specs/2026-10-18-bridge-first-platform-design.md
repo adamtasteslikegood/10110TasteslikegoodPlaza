@@ -5,7 +5,7 @@ tier: 2
 authority: implementation
 status: ACTIVE
 doc_set_version: 0.2.19
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [PLATFORM-DECISIONS, DESIGN-25D]
 supersedes: []
@@ -26,7 +26,9 @@ coverage and owner laptop acceptance recorded 2026-10-21. This ACTIVE design als
 future durable-state functionality, so `enforcement: intended` remains.
 M12 has its owner-approved detailed design and implementation with deterministic
 and [Linux live evidence](../../../QUICKSTART.md#m12-live-evidence-and-desktop-checks);
-laptop binary and desktop acceptance remain open. M13–M15 require detailed designs before execution.
+the owner accepted it at dev `971ac2f` (PLZG-289 Done, [closeout](../../../QUICKSTART.md#m12-owner-closeout)).
+M13 and M14 have approved detailed designs, and M13 (PR #381) and M14 stage 2
+(PRs #431, #435) are merged; M15 still requires a detailed design before execution.
 
 The owner explicitly confirmed synchronous NPC calls with timeout (`D-033`,
 superseding `D-006`) and asynchronous domains with buffered results and existing turn/budget caps
@@ -129,7 +131,7 @@ dependencies, not a date forecast. None of M10–M15 is completed by this docume
 | M9 | Align platform direction and prototype wording | This written spec, roadmap and protocol distinguish implemented, planned and deferred behavior; documentation validation passes and the owner reviews the written spec. |
 | M10 | Central config and bounded local observability | Configuration precedence/validation, run manifests, per-agent transcripts, debug events, rotation, quota/age pruning and failure cases pass focused tests. |
 | M11 | Usable NPC conversations | Mouse resizing, viewport reflow, wheel/scrollbar/paging keys, focus behavior, A→B→A scrollback and late-response correlation meet §7 tests. |
-| M12 | Configured project, worktree bootstrap, three-file memory and domain execution | Create/reuse a dedicated worktree, initialize non-Git projects only after Chief Architect confirmation, and persist isolated project notes. Godot backgrounds/refocuses real SDK work and consumes results; a plain client exercises the same protocol. Written specification approved 2026-10-21; implementation has deterministic and Linux live evidence. Laptop binary and desktop acceptance remain open. |
+| M12 | Configured project, worktree bootstrap, three-file memory and domain execution | Create/reuse a dedicated worktree, initialize non-Git projects only after Chief Architect confirmation, and persist isolated project notes. Godot backgrounds/refocuses real SDK work and consumes results; a plain client exercises the same protocol. Written specification approved 2026-10-21; implementation merged in PR #357, with corrections through PR #371, and has deterministic and Linux live evidence. Owner laptop desktop checklist, both guard modes and clean shutdown accepted at dev `971ac2f` (PLZG-289 Done); live UI proved in `dontAsk` only. |
 | M13 | Local durable workspace state | User/project/domain-scoped conversations and execution metadata survive restart/reconnect; application-history restoration and SDK-task recovery are tested and reported separately. |
 | M14 | Independent execution workspaces beyond M12's minimum | Domain work executes in assigned worktrees inside its project; concurrent changes stay isolated and can be reviewed for integration. |
 | M15 | Authenticated durable service | Authenticated ownership, isolation and recovery work across processes/devices; select the managed durability provider in that milestone's design. |
@@ -456,4 +458,4 @@ the frontend-independent bridge in `D-005`/`D-020`, and frontend-only typewriter
 rendering in `D-007`. This documentation change does not advance a Jira board,
 publish configuration, select a cloud provider, or implement any planned feature.
 
-*Last updated: October 2026*
+*Last updated: December 2026*
