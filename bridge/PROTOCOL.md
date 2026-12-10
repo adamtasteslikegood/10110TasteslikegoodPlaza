@@ -338,7 +338,12 @@ Each connection admits one NPC operation, one ordinary domain control, one Stop
 and one discovery (`describe_workspace` / `domain_status`) independently. An
 occupied slot returns correlated `conversation_busy` or `domain_busy`. Ordinary
 Run admission releases its slot at acceptance/rejection, before terminal output;
-Start holds it until active/error. Stop and discovery remain responsive while NPC
+Start holds it until active/error. A Run's `execution_state` returns to `idle`
+before its terminal `domain_result` is delivered (PLZG-328), so `idle` does not
+mean the result has arrived: a `domain_state` read reporting `idle`, an inline
+admission rejection (such as `sdk_error`) and a retained-request replay can all
+precede that terminal. A fresh Run admitted in the gap is accepted after it.
+Settle a Run only on its own `domain_result`. Stop and discovery remain responsive while NPC
 or activation work is pending. Sends are serialized, with a two-second deadline
 and at most 32 queued packets. Slow/closed sinks detach delivery; domain ownership
 continues. A terminal's originating connection is immutable; reconnecting clients
