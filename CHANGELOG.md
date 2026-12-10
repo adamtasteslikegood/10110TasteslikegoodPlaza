@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
+
+- `bridge/cloud_owner.py` reads the runner's `run started` event for the
+  Run in flight and, when it carries a `warning` (PLZG-335: a `sync: false`
+  run on an instance restored from a snapshot), writes it to the bridge log as
+  `<department>: run start: runner warned: <warning>`, scrubbed like every
+  other runner text. Until now a Run and rebase that hit this case reported
+  success with no notice anywhere on this machine. The `domain_result` and
+  the panel are unchanged; whether the warning should also reach the player
+  is an open owner question on OFFICE-260.
+
 ### Fixed — a stuck `settled_terminal` wait now names the tasks it is waiting on (PLZG-332, OFFICE-253)
 
 - `settled_terminal` still waits until the test task is the only task on the
