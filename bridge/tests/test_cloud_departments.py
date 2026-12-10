@@ -407,6 +407,7 @@ class GitRunner(FakeRunner):
         self.run = 0
         self.pushed = None
         self.diverged = False  # the clone cannot fast-forward: a synced start is 412
+        self.warning = None  # what an unsynced run's `run started` event carries
 
     def create(self, name, repo, branch):
         self.branch = branch
@@ -428,6 +429,18 @@ class GitRunner(FakeRunner):
         git(clone, "push", "-q", "origin", self.branch)
         self.run = run
         return run
+
+    def events(self, name, after):
+        self.calls.append(("events", name, after))
+        if not self.run or after >= self.run:
+            return [], after
+        payload = {"notice": "run started", "run": self.run}
+        if not self.syncs[-1]:
+            payload["sync"] = False
+            if self.warning:
+                payload["warning"] = self.warning
+        row = dict(seq=self.run, run=self.run, generation=1, at="", type="runner")
+        return [dict(row, payload=payload)], self.run
 
     def status(self, name):
         self.calls.append(("status", name))
@@ -672,6 +685,26 @@ async def test_a_recovery_run_after_a_412_starts_without_the_sync(bridge):
     bridge.runner.diverged = False
     await send(bridge, "domain_query", "after")
     assert bridge.runner.syncs == [True, False, True]
+
+
+@pytest.mark.asyncio
+async def test_a_recovery_run_on_a_restored_snapshot_logs_the_runners_warning(
+    bridge, capsys
+):
+    await send(bridge, "activate_domain", "start")
+    bridge.runner.diverged = True
+    await send(bridge, "domain_query", "first")
+    bridge.runner.warning = (
+        "changes made to the clone after it was taken may be missing"
+    )
+    recovered = await send(bridge, "domain_query", "rebase", recover_sync=True)
+    results = [p for p in recovered if p["type"] == "domain_result"]
+    assert [(r["status"], r["reason"]) for r in results] == [("success", "completed")]
+    lines = [line for line in capsys.readouterr().err.splitlines() if "warned" in line]
+    assert len(lines) == 1
+    assert (
+        "bridge.cloud engineering: run start: runner warned: changes made" in lines[0]
+    )
 
 
 @pytest.mark.parametrize("recover_sync", [True, False])

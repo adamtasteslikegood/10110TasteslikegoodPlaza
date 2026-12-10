@@ -420,6 +420,10 @@ class CloudOwner:
                     seen["truncated"] = True
             elif kind == "runner" and payload.get("notice") == "result truncated":
                 seen["truncated"] = True
+            elif kind == "runner" and payload.get("notice") == "run started":
+                warning = payload.get("warning")
+                if isinstance(warning, str) and warning:
+                    self._warn("run start", "runner warned: %s", self._remote(warning))
 
     async def _answer(self, method: str, *args, since: list, retry: bool = True):
         """One runner call; RunnerDown is retried with the same arguments until
