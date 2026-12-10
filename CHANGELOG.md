@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Documentation — clients learn what can precede a terminal (PLZG-337, OFFICE-258)
+
+- `bridge/PROTOCOL.md` § Replay and connection admission now states that a
+  Run's `execution_state` is `idle` before its terminal `domain_result` is
+  delivered, and that a `domain_state` read, an inline admission rejection and
+  a retained-request replay can arrive ahead of that terminal (PLZG-328). The
+  matching comment at the clear in `bridge/domain_session.py` is deferred to
+  the next PR that already refreshes the M12 guard evidence for that file.
+
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
 - `bridge/cloud_owner.py` reads the runner's `run started` event for the
