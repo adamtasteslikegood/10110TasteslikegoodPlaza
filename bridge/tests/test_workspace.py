@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from bridge import workspace as ws
+from bridge.tests.git_gate import require_git
 from bridge import project_files as files
 from bridge.workspace import (
     WorkspaceError,
@@ -32,6 +33,7 @@ def git(root, *args):
 
 
 def repository(tmp_path, name="source"):
+    require_git()
     root = tmp_path / name
     root.mkdir()
     git(root, "init", "-b", "main")
@@ -352,6 +354,7 @@ def test_source_binding_identity_survives_same_common_directory_replacement(tmp_
     "kind", ["empty", "non_git", "unborn", "nested", "bare", "missing", "file"]
 )
 def test_inspection_classifies_without_mutating_source(tmp_path, kind):
+    require_git()
     root = tmp_path / "project"
     if kind != "missing":
         root.mkdir()
