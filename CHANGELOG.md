@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the development runner is redeployed with stage 2; its acceptance passes eleven of twelve checks (PLZG-311)
+
+- The development cloud runner was redeployed from `dev` at aae68c8 on
+  2026-12-10 and its caller secret rotated. Any saved caller secret, including
+  `~/.config/plaza/cloud-runner-secret`, must be rotated again. The runner
+  acceptance suite passed six of twelve checks. Every check that needs a model
+  answer failed because the AI Gateway's Anthropic account has no credit, and
+  no model cost was charged. The 412 refusal and the `sync: false` start (PLZG-331)
+  were shown on the deploy; the agent's rebase was not. The bridge checks of Task 11
+  were not run. Evidence:
+  `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
+- Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
+  checks pass (H as before), the redeploy check passes, and Claude Code's
+  rebase out of a 412, started with `sync: false` and a
+  prompt to fetch and rebase, pushes both commits. Model cost was
+  $0.14. The bridge checks of Task 11 are still not run.
+
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
