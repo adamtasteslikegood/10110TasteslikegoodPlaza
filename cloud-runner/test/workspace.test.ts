@@ -1084,6 +1084,39 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
 	})
 
+	// OFFICE-261: an unsynced start, not only a synced one, clears the mark.
+	it("does not warn a second consecutive unsynced run on the restored instance", async () => {
+		const { stub, fake } = await afterOneRun()
+		await refusedAndMarked(stub, fake)
+		await unsyncedStart(stub, 2)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+		fake.finishTask(0, [resultLine])
+		expect(await stub.status()).toMatchObject({ state: "succeeded" })
+
+		fake.calls.length = 0
+		await unsyncedStart(stub, 3)
+		expect(fake.count("destroy")).toBe(0)
+		expect(fake.count("startTask")).toBe(1)
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
+	})
+
+	// OFFICE-261: a stale snapshot is restored as any other, and its first
+	// unsynced run is warned as well as told the uncommitted work was lost.
+	it("warns the first unsynced run on an instance restored from a stale snapshot", async () => {
+		const { stub, fake } = await afterOneRun()
+		expect(await stub.startRun("second", false, 5)).toEqual({ run: 2 })
+		fake.running = false
+		expect((await stub.status()).state).toBe("lost")
+		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotStale: true })
+
+		fake.calls.length = 0
+		await unsyncedStart(stub, 3)
+		expect(fake.calls).toContain("startFromSnapshot snap-1")
+		expect(fake.count("sync work")).toBe(0)
+		expect(await stub.status()).toMatchObject({ state: "running", run: 3, restored: "snapshot", uncommittedLost: true })
+		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
+	})
+
 	// The three ways the replacement cannot restore the clone. Each is the loss
 	// any start would take; the run still starts, on a fresh clone of the
 	// branch, and the status and the events say the clone's work is gone.

@@ -28,6 +28,14 @@ the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Un
 now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
 
+
+### Added — two tests for the restored-snapshot warning (PLZG-340, OFFICE-261)
+
+- `cloud-runner/test/workspace.test.ts` covers a first `sync: false` start
+  on an instance restored from a stale snapshot (warned, with
+  `uncommittedLost: true`) and a second consecutive `sync: false` run on a
+  restored instance (not warned). Test-only; carried over from the review of
+  the superseded PR #471.
 ### Documentation — clients learn what can precede a terminal (PLZG-337, OFFICE-258)
 
 - `bridge/PROTOCOL.md` § Replay and connection admission now states that the
