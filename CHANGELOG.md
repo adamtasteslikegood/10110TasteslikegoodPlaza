@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
+
+- `scripts/validate_delivery_coordinates.py` clause (a) now also scans
+  `CONTRIBUTING.md` and `QUICKSTART.md`, so pointing a newcomer back at the
+  deprecated Jira project fails CI instead of relying on a reader to notice.
+- `CONTRIBUTING.md` step 4 cites `docs/delivery-coordinates.md` for the
+  deprecated key rather than naming it, which the widened check would flag.
+- `tests/spec_enforcement_matrix.sh` gains three clause (a) cases: both files
+  clean pass; either file naming the deprecated project fails.
+
 ### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
 
 - `CONTRIBUTING.md` sends contributors to Jira project `PLZG`, not the

@@ -5,8 +5,9 @@ can actually report flow.
 ``specs/sprint-2-charter.md`` section 1 defines done as two clauses, and this
 script is the proving artifact for both. It exits 0 only when both hold.
 
-**(a)** No executable script and no ``ACTIVE`` governed document references
-project ``TO``. ``CHANGELOG.md`` and any ``status: SUPERSEDED`` document are
+**(a)** No executable script, no ``ACTIVE`` governed document and no root
+onboarding document (``CONTRIBUTING.md``, ``QUICKSTART.md``) references project
+``TO``. ``CHANGELOG.md`` and any ``status: SUPERSEDED`` document are
 exempt -- they are history, and history is allowed to mention a deprecated
 board.
 
@@ -65,6 +66,12 @@ BETWEEN_SPRINTS_MAX_AGE_DAYS = 14
 # Trees whose .md files are governed documents (mirrors validate_specs.py).
 GOVERNED_TREES = ("docs", "specs", "Docs")
 GOVERNED_ROOT_FILES = ("README.md",)
+
+# Root docs outside validate_specs.py's governance that still tell a newcomer
+# where to file work. Unchecked, CONTRIBUTING.md could point back at TO and the
+# check would stay green (PLZG-352). They carry no frontmatter, so none of them
+# can be exempted by status.
+ONBOARDING_ROOT_FILES = ("CONTRIBUTING.md", "QUICKSTART.md")
 
 # Executable scripts that could route a request at runtime. A doc naming TO is
 # a stale claim; a *script* naming TO is an outage.
@@ -145,13 +152,13 @@ def matches_to(line: str) -> str | None:
 
 
 def candidate_files() -> list[Path]:
-    """Every governed document and executable script worth checking, deduped."""
+    """Every governed or onboarding document and executable script, deduped."""
     candidates: list[Path] = []
     for tree in GOVERNED_TREES:
         tree_path = REPO_ROOT / tree
         if tree_path.is_dir():
             candidates.extend(sorted(tree_path.rglob("*.md")))
-    for name in GOVERNED_ROOT_FILES:
+    for name in GOVERNED_ROOT_FILES + ONBOARDING_ROOT_FILES:
         candidates.append(REPO_ROOT / name)
     for glob in SCRIPT_GLOBS:
         candidates.extend(sorted(REPO_ROOT.glob(glob)))
@@ -168,7 +175,7 @@ def candidate_files() -> list[Path]:
 
 
 def check_clause_a() -> list[Failure]:
-    """No live script and no ACTIVE governed doc references project TO."""
+    """No live script, ACTIVE governed doc or onboarding doc references TO."""
     failures: list[Failure] = []
 
     for path in candidate_files():
@@ -366,7 +373,8 @@ def main() -> int:
         for failure in failures:
             print(failure, file=sys.stderr)
         print(
-            "\nClause (a): no live script or ACTIVE governed doc may reference Jira TO."
+            "\nClause (a): no live script, ACTIVE governed doc or onboarding doc"
+            "\n            (CONTRIBUTING.md, QUICKSTART.md) may reference Jira TO."
             "\nClause (b): the committed PLZG snapshot must be fresh -- as_of inside"
             "\n            the sprint window it declares, and that sprint not yet ended;"
             f"\n            or, with sprint null, no older than {BETWEEN_SPRINTS_MAX_AGE_DAYS} days --"

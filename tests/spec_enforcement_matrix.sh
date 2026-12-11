@@ -500,5 +500,20 @@ snapshot_py "$d" "s['sprint']['start'] = '$tstart'; s['sprint']['end'] = '$tend'
 coord_expect "timestamp end is the boundary, not end+1d" 1 "describes a finished sprint" "$d"
 
 echo
+echo "clause (a) — root onboarding docs are read (PLZG-352)"
+# Each pass case puts the file in place first: a missing file is skipped, so a
+# pass with no file present would prove nothing about whether it is read.
+d=$(new_coord_case)
+printf '4. Match it to a Jira ticket in project `PLZG` if one exists.\n' > "$d/CONTRIBUTING.md"
+printf 'File work in project `PLZG`.\n' > "$d/QUICKSTART.md"
+coord_expect "onboarding docs naming PLZG pass" 0 "" "$d"
+d=$(new_coord_case)
+printf '4. Match it to a Jira ticket in project `TO` if one exists.\n' > "$d/CONTRIBUTING.md"
+coord_expect "CONTRIBUTING.md pointing at project TO" 1 "CONTRIBUTING.md:1" "$d"
+d=$(new_coord_case)
+printf 'See TO-12 for the board.\n' > "$d/QUICKSTART.md"
+coord_expect "QUICKSTART.md citing a TO key" 1 "QUICKSTART.md:1" "$d"
+
+echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
