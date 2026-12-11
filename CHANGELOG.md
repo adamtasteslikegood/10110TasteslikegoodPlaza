@@ -30,6 +30,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Both back-to-back order tests now wait on the public
   `snapshot()["execution_state"]` instead of the private `_inflight`.
   Test-only change.
+
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 
 - New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
