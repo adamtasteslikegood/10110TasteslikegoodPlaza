@@ -7,9 +7,7 @@ entrypoint, observation, lifecycle and runner choreography execute unchanged.
 import asyncio
 import json
 import os
-from pathlib import Path
 import shlex
-import shutil
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -17,6 +15,7 @@ import pytest
 from claude_agent_sdk import ClaudeSDKClient, AssistantMessage, TextBlock, SystemMessage
 from claude_agent_sdk.types import ToolUseBlock, ToolResultBlock, UserMessage
 
+from bridge.tests.godot_gate import godot_for
 from bridge.tests.test_domain_sdk import terminal
 from scripts import m12_live as live
 
@@ -26,10 +25,7 @@ from scripts import m12_live as live
 async def test_live_choreography_typed_setup_start_extra_restart_isolation(
     tmp_path, monkeypatch, permission_mode
 ):
-    if not shutil.which(os.environ.get("GODOT_BIN", "godot")):
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required")
-        pytest.skip("Godot unavailable")
+    godot_for("M12 live orchestration")
 
     def init(client, *, options, transport=None):
         client.options = options
