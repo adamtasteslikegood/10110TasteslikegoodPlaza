@@ -129,7 +129,9 @@ def read_sprint(project: str) -> "tuple[int, dict | None]":
             f"expected exactly one Scrum board for {project}, Jira returned "
             f"{len(boards)}"
         )
-    board = boards[0]["id"]
+    board = boards[0].get("id") if isinstance(boards[0], dict) else None
+    if not isinstance(board, int):
+        raise jira.GateError(f"Jira returned the {project} Scrum board without an id")
     active = values(
         jira.jira_get(f"/rest/agile/1.0/board/{board}/sprint", {"state": "active"}),
         "active sprints",
@@ -138,13 +140,19 @@ def read_sprint(project: str) -> "tuple[int, dict | None]":
         raise jira.GateError(f"board {board} has {len(active)} active sprints")
     if not active:
         return board, None
-    sprint = active[0]
-    return board, {
+    sprint = active[0] if isinstance(active[0], dict) else {}
+    declared = {
         "id": sprint.get("id"),
         "name": sprint.get("name"),
         "start": sprint.get("startDate"),
         "end": sprint.get("endDate"),
     }
+    missing = [field for field, value in declared.items() if value in (None, "")]
+    if missing:
+        raise jira.GateError(
+            f"board {board}'s active sprint is missing {', '.join(missing)}"
+        )
+    return board, declared
 
 
 def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":

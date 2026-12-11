@@ -165,6 +165,21 @@ class IncompleteJira(RefreshCase):
     def test_missing_sprint_list_is_not_an_empty_one(self):
         self.assert_refused(FakeJira(sprint_response={}))
 
+    def test_board_without_id_is_refused(self):
+        fake = FakeJira()
+        original = fake.__call__
+
+        def board_without_id(endpoint, params=None):
+            if endpoint == "/rest/agile/1.0/board":
+                return {"values": [{"name": "PLZG Scrum Board"}]}
+            return original(endpoint, params)
+
+        self.assert_refused(board_without_id)
+
+    def test_active_sprint_without_end_is_refused(self):
+        sprint = {"id": 7, "name": "PLZG Sprint 9", "startDate": "2026-12-01"}
+        self.assert_refused(FakeJira(active=[sprint]))
+
     def test_issue_without_status_category_is_refused(self):
         fake = FakeJira()
         del fake.pages[1][0]["fields"]["status"]
