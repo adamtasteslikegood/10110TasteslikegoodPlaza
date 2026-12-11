@@ -10,7 +10,7 @@ owner: adamtasteslikegood
 derives_from: [PROJECT-OVERVIEW, DESIGN-25D, SPEC-DRIVERS-025, BRIDGE-PLATFORM-DESIGN]
 enforcement: asserted
 gates: [Validate Specs:live, Export Godot 4 Prototype:live]
-weakest_claim: M9–M12 are complete with owner acceptance; M13 closes on its machine-checkable gates (evidence 2026-12-10), its owner desktop/OAuth check a follow-up; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
+weakest_claim: M9–M12 are complete with owner acceptance; M13's machine-checkable gates are recorded as passed on 2026-12-10, with the owner desktop/OAuth check a follow-up; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
 ---
 
 # 10110 TastesLike Plaza — Bridge-First Platform Roadmap
