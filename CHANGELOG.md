@@ -34,6 +34,44 @@ spec-set versions, and no application release existed before `v0.1.22`.
   prompt to fetch and rebase, pushes both commits. Model cost was
   $0.14. The bridge checks of Task 11 are still not run.
 
+### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
+
+`specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
+and each one passed; the full suite passed 2866/2866 on the PR code tree `782bfcd`. Those gates are the crash, coordinator,
+image and recovery suites, Godot history reopen, the pinned scenes, lint and spec
+gates, a fresh performance receipt (`m13-state-performance-linux-2026-12-10.json`)
+and both guard runtime checks. Six failures in the M14 `cloud_git` test came from
+the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
+now reads complete on its gates. The owner desktop and OAuth check is follow-up
+`PLZG-346`. No paid guard probe was run and no guarded source changed.
+
+
+### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
+
+- `CONTRIBUTING.md` sends contributors to Jira project `PLZG`, not the
+  deprecated `TO`.
+- `docs/devops-setup.md` says `advisorModel` is also set at project scope in
+  `.claude/settings.json`, which takes precedence over the user-level value.
+### Added — the flow snapshot refreshes itself (PLZG-322)
+
+- `scripts/refresh_flow_snapshot.py` re-reads every `PLZG` issue from Jira,
+  paginated to the last page, counts by status category, ages each in-progress
+  item and reads the active sprint on the project's one Scrum board, then
+  rewrites `data/plzg-flow-snapshot.json` under the committed file's own prose
+  (`$comment`, `regenerate`, `wip_limit`, `forecast_blackout`). `--dry-run`
+  prints and writes nothing. A Jira answer missing its sprint list, a status
+  category or a created time stops the refresh and leaves the file alone. The project comes from the snapshot and the site
+  from `scripts/pm/_atlassian_guard.py`; no new coordinate (`D-026`).
+- `.github/workflows/flow-snapshot-refresh.yml` runs it daily with
+  `--if-due` (between sprints once the committed snapshot is 7 of its 14 days
+  old; at once when the board's sprint changes), checks the result with
+  `validate_delivery_coordinates.py`, and opens or updates one refresh PR into
+  `dev`, reading Jira with the `confluence-publish`
+  environment's credential. `ci.yml` gains `workflow_dispatch` so the refresh PR,
+  pushed with `GITHUB_TOKEN`, still gets its required checks. Top-level
+  permissions stay `contents: read`. The 14-day expiry itself is unchanged:
+  retiring it is open conflict §4.11 and the owner's call.
+
 ### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
 
 - New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
