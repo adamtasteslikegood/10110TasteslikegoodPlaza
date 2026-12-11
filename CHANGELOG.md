@@ -37,6 +37,25 @@ spec-set versions, and no application release existed before `v0.1.22`.
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:
   retiring it is open conflict §4.11 and the owner's call.
 
+### Documentation — clients learn what can precede a terminal (PLZG-337, OFFICE-258)
+
+- `bridge/PROTOCOL.md` § Replay and connection admission now states that the
+  bridge clears a Run's in-flight slot before it attempts terminal delivery, so
+  a `domain_state` read can report `execution_state` `idle` before the
+  terminal `domain_result` arrives, and that a `domain_state` read, an inline
+  admission rejection and a retained-request replay can arrive ahead of that
+  terminal (PLZG-328). The matching comment at the clear in
+  `bridge/domain_session.py` is deferred to the next PR that already
+  refreshes the M12 guard evidence for that file.
+- Corrected after merge (PLZG-344, OFFICE-274), answering a review finding on
+  #473 that was unanswered at merge: `idle` can precede the terminal but need
+  not, because a session that is `stopping` or `cleanup_failed` reports that
+  state instead (`DomainSession.snapshot()`); a fresh Run's acceptance is
+  ordered after the terminal on the same connection only, since each
+  connection has its own send queue; and an accepted Run settles on its
+  `domain_result` while a submission rejected before acceptance settles on its
+  correlated `domain_error`.
+
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
 - `bridge/cloud_owner.py` reads the runner's `run started` event for the
