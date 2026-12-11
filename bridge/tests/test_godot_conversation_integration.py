@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import shutil
 from unittest.mock import AsyncMock, MagicMock
 
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
@@ -12,6 +11,7 @@ import pytest
 import websockets
 
 from bridge.server import BridgeServer
+from bridge.tests.godot_gate import godot_for
 
 ROOT = Path(__file__).resolve().parents[2]
 MARKER = "godot_bridge_integration: OK — 39 checks passed."
@@ -21,11 +21,7 @@ MARKER = "godot_bridge_integration: OK — 39 checks passed."
 async def test_live_scene_waits_for_rendered_reply_after_early_progress_sample(
     tmp_path, runtime_config, offline_clients
 ):
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required for this integration gate")
-        pytest.skip("Godot unavailable; the Godot CI job requires this integration")
+    godot = godot_for("this integration gate")
     replies = [
         "A naturally revealed reply remembers kestrel-4417. Unicode ✓ 雪.",
         "I forgot the token entirely. This second reply has no recalled nonce.",
@@ -109,11 +105,7 @@ async def test_live_scene_waits_for_rendered_reply_after_early_progress_sample(
 async def test_delayed_replies_failure_and_fresh_reconnect(
     tmp_path, runtime_config, offline_clients, monkeypatch
 ):
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required for this integration gate")
-        pytest.skip("Godot unavailable; the Godot CI job requires this integration")
+    godot = godot_for("this integration gate")
     scene = ROOT / "tests/godot_bridge_integration.tscn"
     assert scene.is_file(), "real client/bridge integration scene must exist"
     progress = tmp_path / "progress"

@@ -562,12 +562,11 @@ async def assert_legacy_status_controls(tmp_path, packet, can_start):
     import json
     import os
     from pathlib import Path
-    import shutil
 
-    binary = shutil.which(os.environ.get("GODOT_BIN", "godot"))
+    from bridge.tests.godot_gate import godot_for
+
+    binary = godot_for("the status-to-controls regression", skip=False)
     if not binary:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required for the status-to-controls regression")
         return
     fixture = tmp_path / "legacy-status.json"
     fixture.write_text(json.dumps(dict(packet=packet, can_start=can_start)))
