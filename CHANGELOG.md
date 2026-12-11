@@ -21,17 +21,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `test_terminal_delivery_enqueues_before_its_first_suspension` now records
   each insert through an `asyncio.Queue` subclass that delegates to the real
-  `put_nowait`, patched in only while `ConnectionState` is built, and requires
-  the terminal in the queue as soon as the first step returns, before the test
-  awaits anything. It then closes the probe and waits on that packet's delivery
-  future, so it no longer counts ten loop turns or requires a set number of
+  `put_nowait`, patched in only while `ConnectionState` is built. It runs
+  `deliver` as a task and queues a `call_soon` callback right behind it, which
+  copies the inserts after the task's first step and before anything that step
+  schedules. The test then lets delivery finish and requires the packet on the
+  socket, so it no longer counts ten loop turns or requires a set number of
   later suspensions. Test-only change.
 - It now fails `await asyncio.shield(emit(...))` in `deliver`, which the
   socket check passed because the shielded task enqueued during the ten turns,
-  and passes an `await asyncio.sleep(0)` after `emit`, which the old
-  `StopIteration` check failed. The PR #496 mutants still fail and its
-  non-suspending control still passes (20 of 20 runs each). The docstring says
-  "any suspension" rather than "any await".
+  and passes an `await asyncio.sleep(0)` after `emit` in `deliver` or after
+  `put_nowait` in `send`; the old `StopIteration` check failed the first. The
+  PR #496 mutants still fail and its non-suspending control still passes
+  (20 of 20 runs each). The docstring says "any suspension" rather than
+  "any await".
 
 ### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
 
