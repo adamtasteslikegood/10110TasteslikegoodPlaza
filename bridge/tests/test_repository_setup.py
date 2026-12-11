@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from bridge import repository_setup as setup
+from bridge.tests.git_gate import require_git
 from bridge.workspace import WorkspaceError
 
 
@@ -36,6 +37,7 @@ def git(root, *args, data=None):
 
 
 def project(tmp_path, *, unborn=False):
+    require_git()
     root = tmp_path / "project"
     root.mkdir()
     if unborn:

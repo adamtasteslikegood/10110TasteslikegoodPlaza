@@ -9,7 +9,14 @@ import pytest
 pytestmark = pytest.mark.usefixtures("explicit_extras")
 
 from bridge.config import default_config
+from bridge.tests.git_gate import require_git
 from bridge.tests.test_workspace import repository
+
+
+@pytest.fixture(autouse=True)
+def bridge_git():
+    """Every service here inspects its project with the bridge's Git."""
+    require_git()
 
 
 async def settled(service):

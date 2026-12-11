@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
+
+- On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
+  requirements) failed about 30 `bridge/tests` files, and `test_project_service.py`
+  hung waiting on a review its failed bootstrap never started. New
+  `bridge/tests/git_gate.py` probes `git --no-lazy-fetch version` once and skips
+  with "Git 2.44 or later required for --no-lazy-fetch (found X)". It is called
+  where a test first needs the bridge's Git: `test_workspace.repository()`,
+  `test_repository_setup.project()`, a fixture across `test_project_service.py`
+  and four tests that inspect a directory that is not yet a repository.
+- `PLAZA_REQUIRE_GIT=1` fails instead of skipping, like `PLAZA_REQUIRE_GODOT`.
+  CI's bridge and Godot integration steps and the npm integration scripts set it.
+  `scripts/m12_live.py` strips it from the bridge child's environment, which
+  rejects unknown `PLAZA_` overrides.
+- On Git 2.43 without Godot, `bridge/tests` now finishes in about 17 s:
+  1349 passed and 793 skipped, every skip with its reason.
+
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 
 - New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs

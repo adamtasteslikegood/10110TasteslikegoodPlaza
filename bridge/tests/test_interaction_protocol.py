@@ -97,6 +97,9 @@ async def test_setup_intent_reaches_exact_chief_review_without_worktree(
     from bridge.project_service import ProjectService
     from bridge.tests.test_project_service import settled
     from bridge.tests.test_workspace import git
+    from bridge.tests.git_gate import require_git
+
+    require_git()
 
     root = tmp_path / "new-project"
     root.mkdir()
@@ -304,6 +307,9 @@ async def test_setup_failure_and_missing_binding_stay_correlated(tmp_path):
     from bridge.config import default_config
     from bridge.project_service import ProjectService
     from bridge.tests.test_project_service import settled
+    from bridge.tests.git_gate import require_git
+
+    require_git()
 
     root = tmp_path / "empty"
     root.mkdir()

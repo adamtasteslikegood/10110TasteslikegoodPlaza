@@ -182,6 +182,8 @@ jobs:
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
       - name: Run bridge tests
+        env:
+          PLAZA_REQUIRE_GIT: "1"
         run: |
           python -m pip install -r scripts/pm/requirements.txt
           pytest bridge/tests/ tests/ -v
@@ -259,11 +261,13 @@ jobs:
       - name: M11 real Godot client and Python bridge integration
         env:
           PLAZA_REQUIRE_GODOT: "1"
+          PLAZA_REQUIRE_GIT: "1"
         run: python3 -m pytest bridge/tests/test_godot_conversation_integration.py -q -s
 
       - name: M12 real Godot client, project and domain integration
         env:
           PLAZA_REQUIRE_GODOT: "1"
+          PLAZA_REQUIRE_GIT: "1"
         run: python3 -m pytest bridge/tests/test_godot_domain_integration.py bridge/tests/test_godot_history_reopen.py bridge/tests/test_m12_harness_authority.py bridge/tests/test_m12_integration.py bridge/tests/test_m12_live_orchestration.py -q -s
 
   cloud-runner:
