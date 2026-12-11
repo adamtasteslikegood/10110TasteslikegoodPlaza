@@ -95,7 +95,7 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup
         packets.append(packet)
 
     async def admit_on_clear():
-        while session._inflight is not None:
+        while session.snapshot()["execution_state"] == "running":
             await asyncio.sleep(0)
         pending = not any(p["type"] == "domain_result" for p in packets)
         await session.admit_query(query("next"), context=context("next"), emit=emit)
@@ -122,7 +122,8 @@ async def test_back_to_back_runs_reach_the_socket_in_order(setup):
     The order rests on send enqueueing before its first suspension. An await
     before the enqueue gives that up: one that holds the terminal for longer
     than the next Run's preparation reorders the wire and fails this, while
-    the in-memory test above stays green.
+    the in-memory test above stays green. A short await keeps this green;
+    the next test fails on any.
     """
     from bridge.connection import ConnectionState
 
@@ -144,7 +145,7 @@ async def test_back_to_back_runs_reach_the_socket_in_order(setup):
         return state.submit(json.dumps(command), command)
 
     async def submit_on_clear():
-        while session._inflight is not None:
+        while session.snapshot()["execution_state"] == "running":
             await asyncio.sleep(0)
         pending = not any(p["type"] == "domain_result" for p in wire)
         await submit(query("next"))
@@ -161,6 +162,39 @@ async def test_back_to_back_runs_reach_the_socket_in_order(setup):
             ("domain_result", "next"),
         ]
     finally:
+        await state.close()
+
+
+@pytest.mark.asyncio
+async def test_terminal_delivery_enqueues_before_its_first_suspension():
+    """The guarantee the wire order rests on, checked without timing.
+
+    The session clears the Run, then delivers the terminal in a task that
+    runs before any later command's dispatch. The order holds only if
+    deliver and ConnectionState.send reach the queue in that task's first
+    step. The coroutine is stepped once by hand and never resumed while
+    suspended, so any await before the enqueue, however short, keeps the
+    packet off the socket and fails this.
+    """
+    from bridge.connection import ConnectionState
+    from bridge.domain_session import deliver
+
+    wire = []
+    socket = AsyncMock()
+    socket.send.side_effect = lambda text: wire.append(json.loads(text))
+    state = ConnectionState(socket, AsyncMock())
+    packet = {"type": "domain_result", "request_id": "run"}
+    step = deliver(state.send, packet)
+    try:
+        suspension = step.send(None)
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert wire == [packet]
+        await suspension
+        with pytest.raises(StopIteration):
+            step.send(None)
+    finally:
+        step.close()
         await state.close()
 
 
