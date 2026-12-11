@@ -47,7 +47,7 @@ and its limits separately from the historical direct API proof below.
 | **M10** | Validated central configuration, JSONL run/agent transcripts and standard debug logs with quotas and retention | Implemented and locally accepted by owner 2026-10-21 |
 | **M11** | Godot NPC conversation history, late responses, mouse window resizing and basic keyboard/scroll controls | Implemented and locally accepted by owner 2026-10-21 |
 | **M12** | Configured project/worktree bootstrap, native three-file memory and domain execution through clients | Complete; owner checklist, both local guard modes and clean shutdown accepted at dev `971ac2f` |
-| **M13** | Durable local user/project/domain application state in SQLite, with explicit restart semantics | Complete on its machine-checkable gates under `D-043`: SQLite persistence merged in PR #381 (2026-10-27); every machine-checkable gate passed on `dev` `aae68c8` on 2026-12-10 ([evidence](evidence/m13-gates-2026-12-10.md); six environment-caused failures in an M14 test are recorded there, not an M13 gate); owner desktop and OAuth check is follow-up `PLZG-346`, which can reopen it |
+| **M13** | Durable local user/project/domain application state in SQLite, with explicit restart semantics | Complete on its machine-checkable gates under `D-043`: SQLite persistence merged in PR #381 (2026-10-27); every machine-checkable gate passed on 2026-12-10/11, the full suite on this PR's tree (`dev` `41b92d9` merged in) ([evidence](evidence/m13-gates-2026-12-10.md); an earlier sandbox-only failure in an M14 test, resolved by #483, is recorded there); owner desktop and OAuth check is follow-up `PLZG-346`, which can reopen it |
 | **M14** | Independent execution workspaces beyond M12's minimum | In Progress; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15); stage 2 merged in PRs #431 (runner contract) and #435 (bridge side), not deployed and not live-checked; it closes on its gates under `D-043`; sequencing with M13 to be reviewed |
 | **M15** | Authenticated hosted durable state; hosted provider remains unselected | Planned after M14 |
 
@@ -631,16 +631,17 @@ identity on each explicit Start. This status does not claim acceptance. Stable a
 process or permission to run tools on reconnect. See the
 [working owner queue](../M13_DECISIONS_AND_QUESTIONS.md) before later phases.
 
-The implementation branch now includes the durable repository/coordinator,
+As of the October 2026 handoff, the implementation branch included the durable repository/coordinator,
 accepted-work recovery, exact owned note reconciliation, bounded recap, Godot
 protocol-v2 restored history/End controls and offline maintenance. The
 [operator guide](../docs/m13-session-persistence.md) records startup-only backend
 switching, quotas and backup-before-delete. Final performance, fresh source-bound
-guard/live evidence and whole-branch acceptance remain required; M13 stays In
-Progress and historical M12 proof is unchanged.
+guard/live evidence and whole-branch acceptance were then still required, and M13
+stayed In Progress; historical M12 proof is unchanged. That status is superseded by
+the December close-out below.
 
 **Gates recorded, 2026-12-10 (`PLZG-290`).** Under `D-043` every machine-checkable
-gate from the design's §10 passed on `dev` `aae68c8`: crash, coordinator, image and
+gate from the design's §10 passed (the full suite on the PR tree with `dev` `41b92d9` merged in): crash, coordinator, image and
 recovery suites, real-client Godot history reopen, the pinned Godot scenes, lint and
 spec gates, a fresh source-bound performance receipt, and both production guard
 runtime checks against the current envelope. See the [evidence](evidence/m13-gates-2026-12-10.md). The owner's

@@ -20,7 +20,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
-run on `dev` `aae68c8`, and each one passed. Those gates are the crash, coordinator,
+and each one passed; the full suite passed 2847/2847 on the PR tree. Those gates are the crash, coordinator,
 image and recovery suites, Godot history reopen, the pinned scenes, lint and spec
 gates, a fresh performance receipt (`m13-state-performance-linux-2026-12-10.json`)
 and both guard runtime checks. Six failures in the M14 `cloud_git` test came from
