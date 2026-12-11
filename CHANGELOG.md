@@ -37,6 +37,40 @@ spec-set versions, and no application release existed before `v0.1.22`.
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:
   retiring it is open conflict §4.11 and the owner's call.
 
+### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
+
+- New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
+  `deliver(ConnectionState.send, terminal)` once by hand and requires the
+  packet on the socket without resuming it. Any await before the enqueue in
+  `deliver` or `send` now fails, however short. The PR #474 wire test only
+  caught a terminal held longer than the next Run's preparation (about
+  100 ms): of five mutants before `put_nowait` it failed one, and the new
+  test fails all five plus an `await asyncio.sleep(0)` in `deliver`
+  (20 of 20 runs each). A non-suspending await still passes.
+- Both back-to-back order tests now wait on the public
+  `snapshot()["execution_state"]` instead of the private `_inflight`.
+  Test-only change.
+
+### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
+
+- New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
+  through a real `ConnectionState`, using its own `send` as the session sink,
+  and checks `accepted, result, accepted, result` on what the socket receives.
+  The PLZG-328 test checks the same order on an in-memory list.
+- The order rests on `ConnectionState.send` enqueueing before its first
+  suspension. Mutants inserted before `put_nowait`: `await asyncio.sleep(0)`,
+  a uniform 50 ms sleep and a `to_thread` hop kept the order in the measured
+  runs, which nothing guarantees (a stalled executor thread can reorder the
+  hop). Holding only the terminal for 1 s puts the next Run's acceptance
+  ahead of it, and the new test fails while the PLZG-328 test still passes.
+  Test-only change.
+### Added — two tests for the restored-snapshot warning (PLZG-340, OFFICE-261)
+
+- `cloud-runner/test/workspace.test.ts` covers a first `sync: false` start
+  on an instance restored from a stale snapshot (warned, with
+  `uncommittedLost: true`) and a second consecutive `sync: false` run on a
+  restored instance (not warned). Test-only; carried over from the review of
+  the superseded PR #471.
 ### Documentation — clients learn what can precede a terminal (PLZG-337, OFFICE-258)
 
 - `bridge/PROTOCOL.md` § Replay and connection admission now states that the

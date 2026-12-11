@@ -2,6 +2,8 @@
 
 import json
 import os
+import shlex
+import shutil
 import subprocess
 
 import pytest
@@ -21,7 +23,13 @@ from bridge.workspace import inspect_project, prepare_worktree
 
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
-    """A global Git configuration of the test's own; the machine's is not read."""
+    """A global Git configuration of the test's own; the machine's is not read.
+
+    System configuration is shut out too: a machine-level ``url.<base>.insteadOf``
+    rewrites origin's URL as Git reports it. The bridge drops every ``GIT_*``
+    variable before it runs Git, so a wrapper on ``PATH`` sets
+    ``GIT_CONFIG_NOSYSTEM`` for each call instead.
+    """
     home = tmp_path / "home"
     home.mkdir()
     (home / ".gitconfig").write_text(
@@ -29,6 +37,19 @@ def isolated_home(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    for name in tuple(os.environ):
+        if name.startswith("GIT_CONFIG"):
+            monkeypatch.delenv(name)
+    git_binary = shutil.which("git")
+    assert git_binary is not None
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    wrapper = bin_dir / "git"
+    wrapper.write_text(
+        f'#!/bin/sh\nGIT_CONFIG_NOSYSTEM=1 exec {shlex.quote(git_binary)} "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     return home
 
 
