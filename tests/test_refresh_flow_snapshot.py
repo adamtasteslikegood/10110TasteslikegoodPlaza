@@ -217,6 +217,11 @@ class Due(unittest.TestCase):
         self.assertIsNotNone(refresh.due(self.committed(0), live, self.NOW))
         self.assertIsNotNone(refresh.due(self.committed(0, live), None, self.NOW))
 
+    def test_future_as_of_is_due(self):
+        self.assertIsNotNone(refresh.due(self.committed(-1), None, self.NOW))
+        live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
+        self.assertIsNotNone(refresh.due(self.committed(-1, live), live, self.NOW))
+
     def test_unchanged_sprint_is_not_due(self):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))

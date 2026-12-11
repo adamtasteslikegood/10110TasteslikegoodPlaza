@@ -170,9 +170,11 @@ def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":
         live = sprint["name"] if sprint else None
         declared = committed.get("name") if committed else None
         return f"board sprint is {live}, snapshot declares {declared} (or its window moved)"
+    as_of, _ = gate.parse_instant(previous.get("as_of", ""))
+    if as_of is not None and as_of > now:
+        return "committed as_of is in the future"
     if sprint:
         return None
-    as_of, _ = gate.parse_instant(previous.get("as_of", ""))
     if as_of is None:
         return "committed as_of is unreadable"
     if now - as_of >= REFRESH_AT_AGE:
