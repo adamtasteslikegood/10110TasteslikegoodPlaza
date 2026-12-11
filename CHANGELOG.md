@@ -23,6 +23,44 @@ spec-set versions, and no application release existed before `v0.1.22`.
   deprecated `TO`.
 - `docs/devops-setup.md` says `advisorModel` is also set at project scope in
   `.claude/settings.json`, which takes precedence over the user-level value.
+### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
+
+- New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
+  through a real `ConnectionState`, using its own `send` as the session sink,
+  and checks `accepted, result, accepted, result` on what the socket receives.
+  The PLZG-328 test checks the same order on an in-memory list.
+- The order rests on `ConnectionState.send` enqueueing before its first
+  suspension. Mutants inserted before `put_nowait`: `await asyncio.sleep(0)`,
+  a uniform 50 ms sleep and a `to_thread` hop kept the order in the measured
+  runs, which nothing guarantees (a stalled executor thread can reorder the
+  hop). Holding only the terminal for 1 s puts the next Run's acceptance
+  ahead of it, and the new test fails while the PLZG-328 test still passes.
+  Test-only change.
+### Added — two tests for the restored-snapshot warning (PLZG-340, OFFICE-261)
+
+- `cloud-runner/test/workspace.test.ts` covers a first `sync: false` start
+  on an instance restored from a stale snapshot (warned, with
+  `uncommittedLost: true`) and a second consecutive `sync: false` run on a
+  restored instance (not warned). Test-only; carried over from the review of
+  the superseded PR #471.
+### Documentation — clients learn what can precede a terminal (PLZG-337, OFFICE-258)
+
+- `bridge/PROTOCOL.md` § Replay and connection admission now states that the
+  bridge clears a Run's in-flight slot before it attempts terminal delivery, so
+  a `domain_state` read can report `execution_state` `idle` before the
+  terminal `domain_result` arrives, and that a `domain_state` read, an inline
+  admission rejection and a retained-request replay can arrive ahead of that
+  terminal (PLZG-328). The matching comment at the clear in
+  `bridge/domain_session.py` is deferred to the next PR that already
+  refreshes the M12 guard evidence for that file.
+- Corrected after merge (PLZG-344, OFFICE-274), answering a review finding on
+  #473 that was unanswered at merge: `idle` can precede the terminal but need
+  not, because a session that is `stopping` or `cleanup_failed` reports that
+  state instead (`DomainSession.snapshot()`); a fresh Run's acceptance is
+  ordered after the terminal on the same connection only, since each
+  connection has its own send queue; and an accepted Run settles on its
+  `domain_result` while a submission rejected before acceptance settles on its
+  correlated `domain_error`.
 
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
