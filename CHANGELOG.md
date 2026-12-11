@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
+
+`specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
+run on `dev` `aae68c8`, and each one passed. Those gates are the crash, coordinator,
+image and recovery suites, Godot history reopen, the pinned scenes, lint and spec
+gates, a fresh performance receipt (`m13-state-performance-linux-2026-12-10.json`)
+and both guard runtime checks. Six failures in the M14 `cloud_git` test are
+recorded as a sandbox git-configuration finding. Under `D-043` the M13 roadmap row
+now reads complete on its gates. The owner desktop and OAuth check is follow-up
+`PLZG-346`. No paid guard probe was run and no guarded source changed.
+
 ### Added — the bridge logs the runner's restored-snapshot warning (PLZG-339, OFFICE-260)
 
 - `bridge/cloud_owner.py` reads the runner's `run started` event for the
