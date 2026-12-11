@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
+
+- New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
+  through a real `ConnectionState`, using its own `send` as the session sink,
+  and checks `accepted, result, accepted, result` on what the socket receives.
+  The PLZG-328 test checks the same order on an in-memory list.
+- The order rests on `ConnectionState.send` enqueueing before its first
+  suspension. Mutants inserted before `put_nowait`: `await asyncio.sleep(0)`,
+  a uniform 50 ms sleep and a `to_thread` hop kept the order in the measured
+  runs, which nothing guarantees (a stalled executor thread can reorder the
+  hop). Holding only the terminal for 1 s puts the next Run's acceptance
+  ahead of it, and the new test fails while the PLZG-328 test still passes.
+  Test-only change.
 ### Added — two tests for the restored-snapshot warning (PLZG-340, OFFICE-261)
 
 - `cloud-runner/test/workspace.test.ts` covers a first `sync: false` start
