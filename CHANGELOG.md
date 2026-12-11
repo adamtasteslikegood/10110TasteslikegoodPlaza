@@ -29,6 +29,45 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
 
 
+### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
+
+- `CONTRIBUTING.md` sends contributors to Jira project `PLZG`, not the
+  deprecated `TO`.
+- `docs/devops-setup.md` says `advisorModel` is also set at project scope in
+  `.claude/settings.json`, which takes precedence over the user-level value.
+### Added — the flow snapshot refreshes itself (PLZG-322)
+
+- `scripts/refresh_flow_snapshot.py` re-reads every `PLZG` issue from Jira,
+  paginated to the last page, counts by status category, ages each in-progress
+  item and reads the active sprint on the project's one Scrum board, then
+  rewrites `data/plzg-flow-snapshot.json` under the committed file's own prose
+  (`$comment`, `regenerate`, `wip_limit`, `forecast_blackout`). `--dry-run`
+  prints and writes nothing. A Jira answer missing its sprint list, a status
+  category or a created time stops the refresh and leaves the file alone. The project comes from the snapshot and the site
+  from `scripts/pm/_atlassian_guard.py`; no new coordinate (`D-026`).
+- `.github/workflows/flow-snapshot-refresh.yml` runs it daily with
+  `--if-due` (between sprints once the committed snapshot is 7 of its 14 days
+  old; at once when the board's sprint changes), checks the result with
+  `validate_delivery_coordinates.py`, and opens or updates one refresh PR into
+  `dev`, reading Jira with the `confluence-publish`
+  environment's credential. `ci.yml` gains `workflow_dispatch` so the refresh PR,
+  pushed with `GITHUB_TOKEN`, still gets its required checks. Top-level
+  permissions stay `contents: read`. The 14-day expiry itself is unchanged:
+  retiring it is open conflict §4.11 and the owner's call.
+
+### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
+
+- New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
+  `deliver(ConnectionState.send, terminal)` once by hand and requires the
+  packet on the socket without resuming it. Any await before the enqueue in
+  `deliver` or `send` now fails, however short. The PR #474 wire test only
+  caught a terminal held longer than the next Run's preparation (about
+  100 ms): of five mutants before `put_nowait` it failed one, and the new
+  test fails all five plus an `await asyncio.sleep(0)` in `deliver`
+  (20 of 20 runs each). A non-suspending await still passes.
+- Both back-to-back order tests now wait on the public
+  `snapshot()["execution_state"]` instead of the private `_inflight`.
+  Test-only change.
 
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 

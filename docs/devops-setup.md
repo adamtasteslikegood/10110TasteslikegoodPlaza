@@ -5,7 +5,7 @@ tier: 3
 authority: derived
 status: ACTIVE
 doc_set_version: 0.2.19
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: []
 enforcement: asserted
@@ -68,9 +68,10 @@ overrides.
 **Config location:** `~/.claude-code-router/config.sqlite` (managed
 via the UI, not hand-edited).
 
-**Coexistence:** The native `advisorModel` setting in
-`~/.claude/settings.json` operates at a different layer and is
-unaffected by the router.
+**Coexistence:** The native `advisorModel` setting operates at a different
+layer and is unaffected by the router. It exists at user scope
+(`~/.claude/settings.json`) and at project scope; this project sets it in
+`.claude/settings.json`, which takes precedence over the user-level value.
 
 ## 2. CI Pipeline
 
@@ -151,4 +152,4 @@ Google's `release-please` reads conventional commits on `main` and:
 When `dev` merges to `main`, release-please creates a Release PR.
 Merging that PR publishes the GitHub Release.
 
-*Last updated: October 2026*
+*Last updated: December 2026*
