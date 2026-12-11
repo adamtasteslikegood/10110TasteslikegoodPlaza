@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
+
+- New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
+  `deliver(ConnectionState.send, terminal)` once by hand and requires the
+  packet on the socket without resuming it. Any await before the enqueue in
+  `deliver` or `send` now fails, however short. The PR #474 wire test only
+  caught a terminal held longer than the next Run's preparation (about
+  100 ms): of five mutants before `put_nowait` it failed one, and the new
+  test fails all five plus an `await asyncio.sleep(0)` in `deliver`
+  (20 of 20 runs each). A non-suspending await still passes.
+- Both back-to-back order tests now wait on the public
+  `snapshot()["execution_state"]` instead of the private `_inflight`.
+  Test-only change.
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 
 - New `test_back_to_back_runs_reach_the_socket_in_order` submits two Runs
