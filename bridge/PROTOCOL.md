@@ -338,7 +338,19 @@ Each connection admits one NPC operation, one ordinary domain control, one Stop
 and one discovery (`describe_workspace` / `domain_status`) independently. An
 occupied slot returns correlated `conversation_busy` or `domain_busy`. Ordinary
 Run admission releases its slot at acceptance/rejection, before terminal output;
-Start holds it until active/error. Stop and discovery remain responsive while NPC
+Start holds it until active/error. The bridge clears a Run's in-flight slot
+before it attempts terminal delivery (PLZG-328), so a `domain_state` read can
+report `execution_state` `idle` before that Run's `domain_result` arrives; `idle`
+does not mean the result has arrived. It can, not must: while the session is
+`stopping` or `cleanup_failed` the read reports that state instead, so a stopped
+Run's `cancelled` terminal can arrive under `stopping`. An inline admission
+rejection (such as `sdk_error`) and a retained-request replay can also precede
+that terminal. A fresh Run admitted in the gap on the same connection is accepted
+after it there; each connection has its own send queue, so acceptance on one
+connection says nothing about whether another has received its terminal. An
+accepted Run settles only on its own `domain_result`. A submission rejected before
+acceptance gets a correlated `domain_error` and never a result, so settle it on
+that error. Stop and discovery remain responsive while NPC
 or activation work is pending. Sends are serialized, with a two-second deadline
 and at most 32 queued packets. Slow/closed sinks detach delivery; domain ownership
 continues. A terminal's originating connection is immutable; reconnecting clients
