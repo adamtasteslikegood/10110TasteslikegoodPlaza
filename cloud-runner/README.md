@@ -361,6 +361,14 @@ had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../
   `dynamic/<route>`, goes to Anthropic unchanged and is refused for credit. Claude Code also speaks only the
   Anthropic Messages format.
 
+**Rerun on 2026-12-11, after the owner topped up the Anthropic credit** (same evidence file). Every call was
+served by Anthropic `claude-sonnet-5.5`, and the gateway logged $0.14 over 21 calls. The acceptance suite passes eleven of
+twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run kept running across the redeploy
+(version `d19de094`, image unchanged, now serving) and wrote exit code 0. The way out of a 412 (PLZG-331) is now shown
+on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
+fetch and rebase answered 202. Claude Code rebased, and the run ended `succeeded` with both commits pushed and
+`pushed` equal to the clone's `HEAD`. The seven bridge checks of Task 11 are still not run.
+
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout
 and is refused. On this redeploy that was seen only for a stand-in: a snapshot of a current instance whose layout
