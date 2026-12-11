@@ -76,7 +76,7 @@
       "bridge/tests/test_domain_manager.py": "a6012b115c5cdc6feaa144cfd314299ac7559c7c44b35f574899efec5f3d1c40",
       "bridge/tests/test_domain_persistence.py": "525b62155ef517e920ec71456f90c3a1e412ac21ad769026c1350fd670abfdab",
       "bridge/tests/test_domain_sdk.py": "8523cc679614c9a3de603e7c4113aba332dde5692ef1df442ee8acaaefb36891",
-      "bridge/tests/test_domain_session.py": "5bef67fb830b11a534c269d1a0c837783e20958c253cf71f052199887043a776",
+      "bridge/tests/test_domain_session.py": "8348248ed3aa519e9067c56ee53dee838a9610555c31f322b527df82300101b6",
       "bridge/tests/test_domain_store.py": "79a3abb233aac2fcfa2f02d0289d5085feec0cfd5d298f896fde93fb576e8a5b",
       "bridge/tests/test_domain_store_session.py": "45e2afef2a6432d8683d9560070fdd493503c7623ab69491c6beebe10cdfc569",
       "bridge/tests/test_godot_conversation_integration.py": "e80356555ac3d0b9423253f4284e5cfec88a45d0d95ed1b677adb7dbfd0acd42",
@@ -155,6 +155,7 @@
       "scripts/pm/publish_session_log.py": "9d9578d94a255fc5c136fb4a96c2d1834ac7cdada43488c26f825412fd2376bc",
       "scripts/pm/transcript_digest.py": "2e2eafb41ba37cfff64ca56d5b32127125080a69cd6b2ff6f0fe4b6499a9edd3",
       "scripts/project_status.py": "8a6f6e8e1c4bbb144e9de77acb723dd9f8ebb173f58aa4b09e4f63db8b95c2b1",
+      "scripts/refresh_flow_snapshot.py": "41d606cbee49989844687d788fcbd83144cb26a94831dd7191a46cdf01decf25",
       "scripts/run_headless.py": "6f198e17844479d00dd73cc0d59ad7c624f1cfb995568943a6e00fa53aee0d30",
       "scripts/sprint_5_gate.py": "0ea27b5953f2cb58d005a398e6b70d9cd15b17a4748ad8fa823f39771c7e5b8d",
       "scripts/sprint_6_gate.py": "b973246d59b92ad61d7064f530e4a51493ad911264da8e39af24d4ca38d01d28",
@@ -209,6 +210,7 @@
       "tests/test_pr_merge_guard.py": "b28db1426fb1ebb60dbd4ed945d2769fce3db1218a5db9e921098af552ff6206",
       "tests/test_project_status.py": "6389521b758f86e3783c4e2ee490a27012ceeb3296f335ab4517529c431b34dc",
       "tests/test_publish_docs.py": "ec5c2ff2e9bae4412dcf0871bde8620b7921c7282a5bc1743f8dcf4349b97be0",
+      "tests/test_refresh_flow_snapshot.py": "c36e939d9b626a90ac8bde4e5a7a2c8b42b4aa06f26d6d9133177c67949c1f91",
       "tests/test_run_headless.py": "2b3951ce5154e8dd23e8013cb1a1ec492a47c36fb50e30afd0aa568738c999b3",
       "tests/test_sprint_5_gate.py": "eb68f9059122a9d657b64aafd9c9aebcd35f9217d01fc900816a0c5306b6391e",
       "tests/test_sprint_6_gate.py": "006544991a04cb100720c8b6c1f4e1ed85cde791c8dde5ba806be1f4ecbcd744",
@@ -298,14 +300,14 @@
       "free_page_bytes": 0,
       "commit_count": 5,
       "commit_ms": [
-        6.824373000199557,
-        5.8971509997718385,
-        5.745720000049914,
-        5.605687999377551,
-        6.519667999782541
+        4.7563420000074075,
+        3.985291999981655,
+        4.144424000003255,
+        6.4412899999979345,
+        3.9664029999926242
       ],
-      "baseline_rss_bytes": 64462848,
-      "peak_rss_bytes": 64462848,
+      "baseline_rss_bytes": 64053248,
+      "peak_rss_bytes": 64053248,
       "process_overhead_bytes": 0,
       "old_plus_new_image_bytes": 2293760,
       "physical_image_replacements": 6,
@@ -316,8 +318,8 @@
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 6.608829000469996,
-      "image_sha256": "220da0a814067c21f94a84d0186059227450c7c37c266a879412ceb1830c5875",
+      "heartbeat_max_gap_ms": 7.873084999999946,
+      "image_sha256": "dbda4885b9cd20b630c1ca56e113093d28c12ee50fbe09f2ade8d81b0a466b00",
       "reopened_exact": true
     },
     {
@@ -327,15 +329,15 @@
       "free_page_bytes": 0,
       "commit_count": 5,
       "commit_ms": [
-        294.0012110002499,
-        254.85338799990132,
-        236.64482799995312,
-        222.83822299959866,
-        223.25600699969073
+        155.5396780000251,
+        147.29366899999263,
+        143.07207499999208,
+        138.30044200000202,
+        137.8733089999855
       ],
-      "baseline_rss_bytes": 64462848,
-      "peak_rss_bytes": 559894528,
-      "process_overhead_bytes": 495431680,
+      "baseline_rss_bytes": 64053248,
+      "peak_rss_bytes": 559628288,
+      "process_overhead_bytes": 495575040,
       "old_plus_new_image_bytes": 132956160,
       "physical_image_replacements": 6,
       "failed_remnants_bytes": 0,
@@ -345,8 +347,8 @@
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 32.38244200019835,
-      "image_sha256": "2ffe44f8be971d858a3e855085398abe6aa1eb8a0cfa4ee928feb12f04985ff7",
+      "heartbeat_max_gap_ms": 19.77069299999812,
+      "image_sha256": "4bf3fc987ad3c7834d598316f4572931ff440c5c156d54e8ebb45ca51cada9a6",
       "reopened_exact": true
     },
     {
@@ -356,15 +358,15 @@
       "free_page_bytes": 65961984,
       "commit_count": 5,
       "commit_ms": [
-        190.64457300009963,
-        178.3657050000329,
-        186.96542999987287,
-        185.16262699995423,
-        194.66050200026075
+        104.64163699998608,
+        103.86200899998244,
+        96.45982999998637,
+        96.41006000001084,
+        96.97720500000173
       ],
-      "baseline_rss_bytes": 64462848,
-      "peak_rss_bytes": 242008064,
-      "process_overhead_bytes": 177545216,
+      "baseline_rss_bytes": 64053248,
+      "peak_rss_bytes": 241868800,
+      "process_overhead_bytes": 177815552,
       "old_plus_new_image_bytes": 134217728,
       "physical_image_replacements": 6,
       "failed_remnants_bytes": 0,
@@ -374,8 +376,8 @@
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 29.711107999901287,
-      "image_sha256": "023b5473ed80652c207d0445267d2625ad5028037593096d14bcb7bc8d401624",
+      "heartbeat_max_gap_ms": 22.001818999996203,
+      "image_sha256": "b05649b7245b9090f60371b7d86cd8c57c3530cc7530c87e6bd65bc119e09903",
       "reopened_exact": true
     }
   ]
