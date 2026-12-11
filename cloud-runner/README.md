@@ -355,6 +355,11 @@ had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../
   because the agent could not act, the run ended with `pushError` (non-fast-forward). The rebase by Claude Code
   and the push of both commits were not shown.
 - The seven bridge checks of Task 11 were not run.
+- On 2026-12-11 the gateway got a dynamic route that falls back from Anthropic to `zai-org/GLM-5.3-Flash`. The
+  runner cannot reach it. Dynamic routes resolve only on the gateway's OpenAI-compatible `/compat` endpoint, which the
+  egress policy refuses (403). On the `/anthropic/` path the runner uses, the request, even with the model
+  `dynamic/<route>`, goes to Anthropic unchanged and is refused for credit. Claude Code also speaks only the
+  Anthropic Messages format.
 
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout

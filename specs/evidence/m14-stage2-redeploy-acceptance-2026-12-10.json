@@ -75,5 +75,17 @@
     "live_instances_after": 0,
     "scoped_token": "revoked",
     "caller_secret": "kept only in a mode-600 file on the thread's machine; the owner's ~/.config/plaza/cloud-runner-secret is stale and must be re-rotated on their machine"
+  },
+  "fallback_route_2026_12_11": {
+    "context": "The owner added the AI Gateway dynamic route 'euro-backup-route-role' (deployed 2026-12-11 00:23 UTC): first anthropic claude-opus-5-5, then the fallback custom-hetnzer-euroai zai-org/GLM-5.3-Flash.",
+    "result": "NOT REACHABLE by the runner; no model-dependent check could be rerun, and no run was served by the fallback",
+    "observed": [
+      "a run through Claude Code at 00:49:02 UTC: the gateway logged provider anthropic, model claude-sonnet-5.5, path v1/messages, 400, cost 0; the run failed with 'Credit balance is too low'",
+      "a direct request from the container (test exec, node fetch) to the gateway's /anthropic/v1/messages with model 'dynamic/euro-backup-route-role': 400 from Anthropic (credit). The gateway logged provider anthropic, model anthropic/dynamic/euro-backup-route-role. The route did not apply",
+      "the same request to the gateway's /compat/chat/completions, where dynamic routes resolve: refused by the runner's egress policy with 403 'gateway.ai.cloudflare.com is not reachable from this sandbox' (src/egress.ts allows only the gateway's /anthropic/ path)",
+      "the only fallback-served call in the logs (00:43:38 UTC, glm-5.3-flash, chat/completions, 200) was not made by the runner"
+    ],
+    "finding": "The dynamic route only resolves on the OpenAI-compatible endpoint. Claude Code in the container speaks the Anthropic Messages format to the provider-specific /anthropic/ endpoint, where the gateway passes the request to Anthropic unchanged. The runner's egress also refuses every other gateway path. Using the fallback needs a runner change (egress path and model) and a provider that answers in the Anthropic Messages format, or a translating layer. Configuring the gateway alone does not make it reachable.",
+    "cost_usd": 0
   }
 }
