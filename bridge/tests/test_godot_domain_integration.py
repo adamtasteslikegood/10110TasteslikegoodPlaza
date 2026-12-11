@@ -5,10 +5,10 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 
 import pytest
 
+from bridge.tests.godot_gate import godot_for
 from bridge.tests.m12_harness import (
     Lifetime,
     Provider,
@@ -32,11 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 async def test_empty_project_physical_background_npc_and_rendered_replay(
     tmp_path, monkeypatch, offline_clients, live_mode, delay_return_refocus
 ):
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required for M12 integration")
-        pytest.skip("Godot unavailable; required in the Godot CI job")
+    godot = godot_for("M12 integration")
     root = tmp_path / "empty-project"
     root.mkdir()
     control = tmp_path / "control"
