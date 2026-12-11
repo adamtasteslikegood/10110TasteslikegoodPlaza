@@ -4,12 +4,12 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 import pytest
 
+from bridge.tests.godot_gate import godot_for
 from bridge.tests.m12_harness import Lifetime, Provider, until
 from bridge.tests.test_workspace import repository
 
@@ -19,11 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 async def game(
     url, *, expected="Readback from prior notes: isolated", status_first=False
 ):
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required")
-        pytest.skip("Godot unavailable")
+    godot = godot_for("history reopen")
     process = await asyncio.create_subprocess_exec(
         godot,
         "--headless",
@@ -200,9 +196,7 @@ async def test_kept_game_survives_backend_and_memory_process_discontinuities(
     root = repository(tmp_path, "kept-project")
     control = tmp_path / "control"
     control.mkdir()
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        pytest.skip("Godot unavailable")
+    godot = godot_for("history continuity")
     process = await asyncio.create_subprocess_exec(
         godot,
         "--headless",
@@ -394,11 +388,7 @@ async def test_kept_game_preserves_cache_owner_through_unavailable_storage(
     root = repository(tmp_path, "unavailable-project")
     control = tmp_path / "unavailable-control"
     control.mkdir()
-    godot = shutil.which(os.environ.get("GODOT_BIN", "godot"))
-    if not godot:
-        if os.environ.get("PLAZA_REQUIRE_GODOT"):
-            pytest.fail("Godot is required")
-        pytest.skip("Godot unavailable")
+    godot = godot_for("history reopen")
     process = await asyncio.create_subprocess_exec(
         godot,
         "--headless",
