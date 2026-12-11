@@ -16,7 +16,7 @@
     "deploy_version": "4704278f",
     "image": "sha256:a6bf50bf10b834975361032fa3d67b294a613e759d3c330c8450ab4423a2320a, pushed (layout mark 2)",
     "caller_rotation_version": "f432847b (RUNNER_CALLER_SECRET rotated, owner-approved; AI_GATEWAY_TOKEN and GITHUB_TOKEN untouched)",
-    "redeploy_check_version": "a016fc07 (made by scripts/redeploy.mjs; same code and image; current at the end)",
+    "redeploy_check_version": "a016fc07 (made by scripts/redeploy.mjs; same code and image; current at the end of 2026-12-10, superseded by d19de094 on 2026-12-11)",
     "vars": "AI_GATEWAY_ID, AI_GATEWAY_ACCOUNT_ID, MODEL=claude-sonnet-5-5, ALLOW_TEST_ROUTES=1 (test routes stay on)",
     "registry_login": "wrangler's docker login to registry.cloudflare.com worked with the normal Docker config; the plain-text entry it left in ~/.docker/config.json was removed afterwards",
     "auth_check": "GET /workspaces/<name> with no Authorization and with a wrong bearer: 401 both; with the new secret: 200 {state: none}"

@@ -340,7 +340,7 @@ the version is `d1e6e606`, and the image is unchanged. On it (logs 16 and 17):
 from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the image pushed (layout mark `2`).
 The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
 including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works** and must be rotated
-again where it is used. `scripts/redeploy.mjs` made version `a016fc07`, which serves now. A request with no
+again where it is used. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
 bearer or a wrong one answers 401. The deploy before this one was `39dbf4c3` (2026-11-23), which this file
 had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json).
 
