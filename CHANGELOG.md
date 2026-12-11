@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
+
+`specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
+and each one passed; the full suite passed 2866/2866 on the PR code tree `782bfcd`. Those gates are the crash, coordinator,
+image and recovery suites, Godot history reopen, the pinned scenes, lint and spec
+gates, a fresh performance receipt (`m13-state-performance-linux-2026-12-10.json`)
+and both guard runtime checks. Six failures in the M14 `cloud_git` test came from
+the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
+now reads complete on its gates. The owner desktop and OAuth check is follow-up
+`PLZG-346`. No paid guard probe was run and no guarded source changed.
+
+
 ### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
 
 - `CONTRIBUTING.md` sends contributors to Jira project `PLZG`, not the
