@@ -76,7 +76,7 @@
       "bridge/tests/test_domain_manager.py": "a6012b115c5cdc6feaa144cfd314299ac7559c7c44b35f574899efec5f3d1c40",
       "bridge/tests/test_domain_persistence.py": "525b62155ef517e920ec71456f90c3a1e412ac21ad769026c1350fd670abfdab",
       "bridge/tests/test_domain_sdk.py": "8523cc679614c9a3de603e7c4113aba332dde5692ef1df442ee8acaaefb36891",
-      "bridge/tests/test_domain_session.py": "c360dfb3262950cbcd066b87dd9f7231d6965a4b669a0f42d7cf9b7a0aa57adc",
+      "bridge/tests/test_domain_session.py": "5bef67fb830b11a534c269d1a0c837783e20958c253cf71f052199887043a776",
       "bridge/tests/test_domain_store.py": "79a3abb233aac2fcfa2f02d0289d5085feec0cfd5d298f896fde93fb576e8a5b",
       "bridge/tests/test_domain_store_session.py": "45e2afef2a6432d8683d9560070fdd493503c7623ab69491c6beebe10cdfc569",
       "bridge/tests/test_godot_conversation_integration.py": "e80356555ac3d0b9423253f4284e5cfec88a45d0d95ed1b677adb7dbfd0acd42",
@@ -298,14 +298,14 @@
       "free_page_bytes": 0,
       "commit_count": 5,
       "commit_ms": [
-        9.62217000005694,
-        14.078784000048472,
-        8.111611999993329,
-        8.881429999746615,
-        9.26612400007798
+        6.824373000199557,
+        5.8971509997718385,
+        5.745720000049914,
+        5.605687999377551,
+        6.519667999782541
       ],
-      "baseline_rss_bytes": 64524288,
-      "peak_rss_bytes": 64524288,
+      "baseline_rss_bytes": 64462848,
+      "peak_rss_bytes": 64462848,
       "process_overhead_bytes": 0,
       "old_plus_new_image_bytes": 2293760,
       "physical_image_replacements": 6,
@@ -316,8 +316,8 @@
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 8.705825999641092,
-      "image_sha256": "06609e845c3dcf9e2f06488a9fe6c90c882a7822c6b20a5c639b4ae8f2c0edcc",
+      "heartbeat_max_gap_ms": 6.608829000469996,
+      "image_sha256": "220da0a814067c21f94a84d0186059227450c7c37c266a879412ceb1830c5875",
       "reopened_exact": true
     },
     {
@@ -327,15 +327,15 @@
       "free_page_bytes": 0,
       "commit_count": 5,
       "commit_ms": [
-        353.69379599978856,
-        353.5752739999225,
-        320.3633230000378,
-        332.7731260001201,
-        353.2723700000133
+        294.0012110002499,
+        254.85338799990132,
+        236.64482799995312,
+        222.83822299959866,
+        223.25600699969073
       ],
-      "baseline_rss_bytes": 64524288,
-      "peak_rss_bytes": 559849472,
-      "process_overhead_bytes": 495325184,
+      "baseline_rss_bytes": 64462848,
+      "peak_rss_bytes": 559894528,
+      "process_overhead_bytes": 495431680,
       "old_plus_new_image_bytes": 132956160,
       "physical_image_replacements": 6,
       "failed_remnants_bytes": 0,
@@ -345,8 +345,8 @@
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 52.8673029998572,
-      "image_sha256": "c6e23e647251ddfc94c85a44ad88e9f2c741f0a01b52cf5170a33e7e79ddcc3f",
+      "heartbeat_max_gap_ms": 32.38244200019835,
+      "image_sha256": "2ffe44f8be971d858a3e855085398abe6aa1eb8a0cfa4ee928feb12f04985ff7",
       "reopened_exact": true
     },
     {
@@ -356,26 +356,26 @@
       "free_page_bytes": 65961984,
       "commit_count": 5,
       "commit_ms": [
-        258.34559500026444,
-        236.54905600005804,
-        245.36920500031556,
-        252.64627500018833,
-        280.23430699977325
+        190.64457300009963,
+        178.3657050000329,
+        186.96542999987287,
+        185.16262699995423,
+        194.66050200026075
       ],
-      "baseline_rss_bytes": 64524288,
-      "peak_rss_bytes": 242233344,
-      "process_overhead_bytes": 177709056,
+      "baseline_rss_bytes": 64462848,
+      "peak_rss_bytes": 242008064,
+      "process_overhead_bytes": 177545216,
       "old_plus_new_image_bytes": 134217728,
       "physical_image_replacements": 6,
       "failed_remnants_bytes": 0,
       "blocked_writer": {
         "writer_pending": true,
-        "heartbeat_before_release": 9,
+        "heartbeat_before_release": 10,
         "replay_before_release": 5,
         "committed_revision_unchanged": true
       },
-      "heartbeat_max_gap_ms": 36.107305999848904,
-      "image_sha256": "e53af4747f15620c199206e19b69a4afae4c4f49bb5abcad565c7d6a672918b9",
+      "heartbeat_max_gap_ms": 29.711107999901287,
+      "image_sha256": "023b5473ed80652c207d0445267d2625ad5028037593096d14bcb7bc8d401624",
       "reopened_exact": true
     }
   ]
