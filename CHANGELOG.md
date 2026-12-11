@@ -23,8 +23,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
 run on `dev` `aae68c8`, and each one passed. Those gates are the crash, coordinator,
 image and recovery suites, Godot history reopen, the pinned scenes, lint and spec
 gates, a fresh performance receipt (`m13-state-performance-linux-2026-12-10.json`)
-and both guard runtime checks. Six failures in the M14 `cloud_git` test are
-recorded as a sandbox git-configuration finding. Under `D-043` the M13 roadmap row
+and both guard runtime checks. Six failures in the M14 `cloud_git` test came from
+the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
 now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
 
