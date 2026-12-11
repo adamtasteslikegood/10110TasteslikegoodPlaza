@@ -12,11 +12,11 @@
     "secrets": "none recorded here; acceptance output was redacted by scripts/acceptance.mjs and checked to contain no caller secret"
   },
   "deploy": {
-    "previous_version": "39dbf4c3-526f-4bbc-907f-e303cdfc6292 (uploaded 2026-11-23, not recorded in the README)",
-    "deploy_version": "4704278f-35d0-41e1-ade6-92939124e556",
+    "previous_version": "39dbf4c3 (uploaded 2026-11-23, not recorded in the README)",
+    "deploy_version": "4704278f",
     "image": "sha256:a6bf50bf10b834975361032fa3d67b294a613e759d3c330c8450ab4423a2320a, pushed (layout mark 2)",
-    "secret_change_version": "f432847b-318e-4384-b8cb-a160ade7b924 (RUNNER_CALLER_SECRET rotated, owner-approved; AI_GATEWAY_TOKEN and GITHUB_TOKEN untouched)",
-    "redeploy_check_version": "a016fc07-12bd-4202-b2b5-0566a3d0d2e1 (made by scripts/redeploy.mjs; same code and image; current at the end)",
+    "caller_rotation_version": "f432847b (RUNNER_CALLER_SECRET rotated, owner-approved; AI_GATEWAY_TOKEN and GITHUB_TOKEN untouched)",
+    "redeploy_check_version": "a016fc07 (made by scripts/redeploy.mjs; same code and image; current at the end)",
     "vars": "AI_GATEWAY_ID, AI_GATEWAY_ACCOUNT_ID, MODEL=claude-sonnet-5-5, ALLOW_TEST_ROUTES=1 (test routes stay on)",
     "registry_login": "wrangler's docker login to registry.cloudflare.com worked with the normal Docker config; the plain-text entry it left in ~/.docker/config.json was removed afterwards",
     "auth_check": "GET /workspaces/<name> with no Authorization and with a wrong bearer: 401 both; with the new secret: 200 {state: none}"
