@@ -22,10 +22,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - `scripts/validate_delivery_coordinates.py` clause (a) now also scans
   `CONTRIBUTING.md` and `QUICKSTART.md`, so pointing a newcomer back at the
   deprecated Jira project fails CI instead of relying on a reader to notice.
+  Frontmatter `status: HISTORICAL` or `SUPERSEDED` does not exempt them.
 - `CONTRIBUTING.md` step 4 cites `docs/delivery-coordinates.md` for the
   deprecated key rather than naming it, which the widened check would flag.
-- `tests/spec_enforcement_matrix.sh` gains three clause (a) cases: both files
-  clean pass; either file naming the deprecated project fails.
+- `tests/spec_enforcement_matrix.sh` gains four clause (a) cases: both files
+  clean pass; either file naming the deprecated project fails, even when it
+  declares a history status.
 
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 

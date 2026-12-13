@@ -513,6 +513,9 @@ coord_expect "CONTRIBUTING.md pointing at project TO" 1 "CONTRIBUTING.md:1" "$d"
 d=$(new_coord_case)
 printf 'See TO-12 for the board.\n' > "$d/QUICKSTART.md"
 coord_expect "QUICKSTART.md citing a TO key" 1 "QUICKSTART.md:1" "$d"
+d=$(new_coord_case)
+printf -- '---\nstatus: HISTORICAL\n---\nFile work in project `TO`.\n' > "$d/CONTRIBUTING.md"
+coord_expect "onboarding doc cannot exempt itself by status" 1 "CONTRIBUTING.md:4" "$d"
 
 echo
 echo "$PASS passed, $FAIL failed"

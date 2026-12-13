@@ -69,8 +69,8 @@ GOVERNED_ROOT_FILES = ("README.md",)
 
 # Root docs outside validate_specs.py's governance that still tell a newcomer
 # where to file work. Unchecked, CONTRIBUTING.md could point back at TO and the
-# check would stay green (PLZG-352). They carry no frontmatter, so none of them
-# can be exempted by status.
+# check would stay green (PLZG-352). They are live guidance, not history, so the
+# status exemption never applies to them, even if one gains frontmatter.
 ONBOARDING_ROOT_FILES = ("CONTRIBUTING.md", "QUICKSTART.md")
 
 # Executable scripts that could route a request at runtime. A doc naming TO is
@@ -186,7 +186,11 @@ def check_clause_a() -> list[Failure]:
             failures.append(Failure("a", str(rel), f"unreadable: {exc}"))
             continue
 
-        if path.suffix == ".md" and frontmatter_status(text) in EXEMPT_STATUSES:
+        if (
+            path.suffix == ".md"
+            and rel.as_posix() not in ONBOARDING_ROOT_FILES
+            and frontmatter_status(text) in EXEMPT_STATUSES
+        ):
             continue
 
         for number, line in enumerate(text.splitlines(), start=1):
