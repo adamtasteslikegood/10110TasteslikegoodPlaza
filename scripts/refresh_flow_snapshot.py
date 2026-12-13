@@ -262,8 +262,9 @@ def main(argv: list) -> int:
         "--if-due",
         action="store_true",
         help="write only when the sprint changed, the committed as_of is "
-        "unreadable or before a running sprint's start, or, between sprints, the "
-        "committed snapshot is half way to expiry",
+        "unreadable, in the future or before the sprint's start while that sprint "
+        "is still running, or, between sprints, the committed snapshot is half "
+        "way to expiry",
     )
     args = parser.parse_args(argv)
 
