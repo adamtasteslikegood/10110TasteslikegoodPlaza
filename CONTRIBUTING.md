@@ -12,7 +12,7 @@ Thanks for working on **10110 TastesLikegood Plaza**. This file is the day-to-da
    ```
 2. **Read [`CLAUDE.md`](CLAUDE.md).** It's the orientation doc — what exists, what doesn't, the 4-layer architecture, the M1 → M4 → M8 critical path, the gotchas. Future-you and any agent picking up the work will start here.
 3. **Skim [`QUICKSTART.md`](QUICKSTART.md)** if you need to run the existing Atlassian scripts or stand up a `.env`.
-4. **Pick a milestone in [`specs/roadmap.md`](specs/roadmap.md).** Match it to a Jira ticket in project `TO` if one exists.
+4. **Pick a milestone in [`specs/roadmap.md`](specs/roadmap.md).** Match it to a Jira ticket in project `PLZG` if one exists (`TO` is deprecated; see [`docs/delivery-coordinates.md`](docs/delivery-coordinates.md)).
 
 ## Branching
 

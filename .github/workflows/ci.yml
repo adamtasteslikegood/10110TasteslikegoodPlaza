@@ -5,6 +5,10 @@ on:
     branches: [ main, dev ]
   pull_request:
     branches: [ main, dev ]
+  # A branch pushed with GITHUB_TOKEN starts no workflow, so
+  # flow-snapshot-refresh.yml dispatches this one on its refresh branch to give
+  # that PR its required checks (PLZG-322).
+  workflow_dispatch:
 
 # Least privilege for the whole workflow. Every job here only reads the
 # repository: checkout, set up Python, run a validator or a linter. Nothing
@@ -109,6 +113,11 @@ jobs:
       # pure parts are pinned: check summaries, roadmap rows, .env precedence.
       - name: Run the project status regression tests
         run: python3 -m unittest tests/test_project_status.py
+
+      # scripts/refresh_flow_snapshot.py (PLZG-322) writes the snapshot clause
+      # (b) reads. Fake Jira; the refresh it builds must pass that clause.
+      - name: Run the flow snapshot refresher regression tests
+        run: python3 -m unittest tests/test_refresh_flow_snapshot.py
 
   validate-agent-data:
     name: Validate Agent Data

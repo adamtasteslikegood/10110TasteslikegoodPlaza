@@ -480,6 +480,10 @@
     {
       "path": "docs/m13-live-acceptance.md",
       "reason": "Operational acceptance runbook for the approved M13 design; separates source-bound offline probes, reviewed live guard evidence and pending owner desktop/OAuth observations; no new authority."
+    },
+    {
+      "path": "specs/evidence/m13-gates-2026-12-10.md",
+      "reason": "Dated M13 gate evidence receipt (PLZG-290, roadmap item 0.3). Records observed command results, carries no authority and decides nothing; the roadmap row cites it."
     }
   ]
 }
