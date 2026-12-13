@@ -222,6 +222,24 @@ class Due(unittest.TestCase):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNotNone(refresh.due(self.committed(-1, live), live, self.NOW))
 
+    def test_unreadable_as_of_in_unchanged_sprint_is_due(self):
+        live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
+        for as_of in ("garbage", None):
+            committed = {**PROSE, "as_of": as_of, "sprint": live}
+            if as_of is None:
+                del committed["as_of"]
+            self.assertIsNotNone(refresh.due(committed, live, self.NOW))
+
+    def test_as_of_before_unchanged_sprint_start_is_due(self):
+        live = {
+            "id": 7,
+            "name": "PLZG Sprint 9",
+            "start": "2026-12-15T00:00:00+00:00",
+            "end": "2026-12-28",
+        }
+        self.assertIsNotNone(refresh.due(self.committed(6, live), live, self.NOW))
+        self.assertIsNone(refresh.due(self.committed(4, live), live, self.NOW))
+
     def test_unchanged_sprint_is_not_due(self):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))

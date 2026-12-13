@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `--if-due` refreshes a bad `as_of` inside an unchanged sprint (PLZG-351)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now reports a refresh as owed
+  when the committed `as_of` is missing or not a timestamp, or falls outside the
+  active sprint's window, even when that window matches the board. Clause (b)
+  rejects both, so the daily run used to skip the refresh and leave `dev` red
+  until someone ran the workflow with `force`.
+
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
