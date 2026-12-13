@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
+
+- `scripts/validate_delivery_coordinates.py` clause (a) now also scans
+  `CONTRIBUTING.md` and `QUICKSTART.md`, so pointing a newcomer back at the
+  deprecated Jira project fails CI instead of relying on a reader to notice.
+  Frontmatter `status: HISTORICAL` or `SUPERSEDED` does not exempt them.
+- `CONTRIBUTING.md` step 4 cites `docs/delivery-coordinates.md` for the
+  deprecated key rather than naming it, which the widened check would flag.
+- `tests/spec_enforcement_matrix.sh` gains four clause (a) cases: both files
+  clean pass; either file naming the deprecated project fails, even when it
+  declares a history status.
+
 ### Fixed — `--if-due` refreshes a bad `as_of` inside an unchanged sprint (PLZG-351)
 
 - `due()` in `scripts/refresh_flow_snapshot.py` now reports a refresh as owed
@@ -37,7 +49,6 @@ and both guard runtime checks. Six failures in the M14 `cloud_git` test came fro
 the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
 now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
-
 
 ### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
 
