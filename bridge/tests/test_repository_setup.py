@@ -739,7 +739,8 @@ def test_plumbing_missing_blob_never_executes_promisor_fetch(tmp_path, monkeypat
 
 
 def test_inspection_rejects_git_without_required_option_support(tmp_path, monkeypatch):
-    root = project(tmp_path)
+    root = tmp_path / "project"
+    root.mkdir()
     binary = tmp_path / "bin"
     binary.mkdir()
     git_script = binary / "git"

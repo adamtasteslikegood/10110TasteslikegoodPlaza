@@ -25,14 +25,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `bridge/tests/git_gate.py` probes `git --no-lazy-fetch version` once and skips
   with "Git 2.44 or later required for --no-lazy-fetch (found X)". It is called
   where a test first needs the bridge's Git: `test_workspace.repository()`,
-  `test_repository_setup.project()`, a fixture across `test_project_service.py`
-  and four tests that inspect a directory that is not yet a repository.
+  `test_repository_setup.project()`, `test_project_service.settled()` and the
+  tests that inspect a directory that is not yet a repository. Tests that need
+  no Git, or bring their own fake Git, still run on 2.43. `test_git_gate.py`
+  covers the skip, the strict failure and a missing Git.
 - `PLAZA_REQUIRE_GIT=1` fails instead of skipping, like `PLAZA_REQUIRE_GODOT`.
   CI's bridge and Godot integration steps and the npm integration scripts set it.
   `scripts/m12_live.py` strips it from the bridge child's environment, which
   rejects unknown `PLAZA_` overrides.
 - On Git 2.43 without Godot, `bridge/tests` now finishes in about 17 s:
-  1349 passed and 793 skipped, every skip with its reason.
+  1359 passed and 788 skipped, every skip with its reason.
 
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 

@@ -354,7 +354,8 @@ def test_source_binding_identity_survives_same_common_directory_replacement(tmp_
     "kind", ["empty", "non_git", "unborn", "nested", "bare", "missing", "file"]
 )
 def test_inspection_classifies_without_mutating_source(tmp_path, kind):
-    require_git()
+    if kind not in ("missing", "file"):
+        require_git()
     root = tmp_path / "project"
     if kind != "missing":
         root.mkdir()
