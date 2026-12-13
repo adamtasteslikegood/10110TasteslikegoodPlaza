@@ -31,10 +31,11 @@ differs from the one the snapshot declares, or, between sprints, the committed
 snapshot has used half its expiry. Inside an unchanged sprint a readable
 ``as_of`` within the window is owed nothing -- the window carries the snapshot
 to the sprint's end, and only closing or starting a sprint can move it. An
-unreadable ``as_of``, or one before the sprint's start while the sprint is
-still running, is owed a repair (PLZG-351). A sprint left open past its end is
-not: no refresh can satisfy clause (b) until it is closed in Jira (PLZG-249). Exit 0 on success, 2 when Jira could not be read or the allowlist
-refused the target.
+unreadable or future ``as_of``, or one before the sprint's start, is owed a
+repair while the sprint is still running (PLZG-351). A sprint left open past
+its end is owed nothing, whatever ``as_of`` holds: no refresh can satisfy
+clause (b) until the sprint is closed in Jira (PLZG-249). Exit 0 on success, 2
+when Jira could not be read or the allowlist refused the target.
 """
 
 from __future__ import annotations
@@ -173,18 +174,20 @@ def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":
         live = sprint["name"] if sprint else None
         declared = committed.get("name") if committed else None
         return f"board sprint is {live}, snapshot declares {declared} (or its window moved)"
+    if sprint:
+        start, _ = gate.parse_instant(sprint.get("start", ""))
+        end, end_is_bare_date = gate.parse_instant(sprint.get("end", ""))
+        if end is not None:
+            window_end = end + timedelta(days=1) if end_is_bare_date else end
+            if now >= window_end:
+                return None
     as_of, _ = gate.parse_instant(previous.get("as_of", ""))
     if as_of is None:
         return "committed as_of is unreadable"
     if as_of > now:
         return "committed as_of is in the future"
     if sprint:
-        start, _ = gate.parse_instant(sprint.get("start", ""))
-        end, end_is_bare_date = gate.parse_instant(sprint.get("end", ""))
         if start is None or end is None:
-            return None
-        window_end = end + timedelta(days=1) if end_is_bare_date else end
-        if now >= window_end:
             return None
         if as_of < start:
             return "committed as_of is before the sprint's start"
