@@ -222,6 +222,43 @@ class Due(unittest.TestCase):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNotNone(refresh.due(self.committed(-1, live), live, self.NOW))
 
+    def test_unreadable_as_of_in_unchanged_sprint_is_due(self):
+        live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
+        for as_of in ("garbage", None):
+            committed = {**PROSE, "as_of": as_of, "sprint": live}
+            if as_of is None:
+                del committed["as_of"]
+            self.assertIsNotNone(refresh.due(committed, live, self.NOW))
+
+    def test_as_of_before_unchanged_sprint_start_is_due(self):
+        live = {
+            "id": 7,
+            "name": "PLZG Sprint 9",
+            "start": "2026-12-15T00:00:00+00:00",
+            "end": "2026-12-28",
+        }
+        self.assertIsNotNone(refresh.due(self.committed(6, live), live, self.NOW))
+        self.assertIsNone(refresh.due(self.committed(4, live), live, self.NOW))
+
+    def test_before_start_is_due_only_until_the_sprint_ends(self):
+        as_of = "2026-12-01T00:00:00+00:00"
+        start = "2026-12-15T00:00:00+00:00"
+        ends = {
+            "2026-12-28": (
+                datetime(2026, 12, 28, 23, 59, 59, tzinfo=timezone.utc),
+                datetime(2026, 12, 29, tzinfo=timezone.utc),
+            ),
+            "2026-12-28T17:00:00+00:00": (
+                datetime(2026, 12, 28, 16, 59, 59, tzinfo=timezone.utc),
+                datetime(2026, 12, 28, 17, 0, tzinfo=timezone.utc),
+            ),
+        }
+        for end, (before, at) in ends.items():
+            live = {"id": 7, "name": "PLZG Sprint 9", "start": start, "end": end}
+            committed = {**PROSE, "as_of": as_of, "sprint": live}
+            self.assertIsNotNone(refresh.due(committed, live, before), end)
+            self.assertIsNone(refresh.due(committed, live, at), end)
+
     def test_unchanged_sprint_is_not_due(self):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))
