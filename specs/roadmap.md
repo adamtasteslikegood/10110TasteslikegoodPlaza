@@ -10,7 +10,7 @@ owner: adamtasteslikegood
 derives_from: [PROJECT-OVERVIEW, DESIGN-25D, SPEC-DRIVERS-025, BRIDGE-PLATFORM-DESIGN]
 enforcement: asserted
 gates: [Validate Specs:live, Export Godot 4 Prototype:live]
-weakest_claim: M9–M12 are complete with owner acceptance; M13's machine-checkable gates are recorded as passed on 2026-12-10, with the owner desktop/OAuth check a follow-up; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
+weakest_claim: M9–M12 are complete with owner acceptance; M13's machine-checkable gates are recorded as passed on 2026-12-10, with the owner desktop/OAuth check a follow-up; M14 stage 2 is merged and deployed (2026-12-10), with the runner checked live and the bridge not; M15 remains planned.
 ---
 
 # 10110 TastesLike Plaza — Bridge-First Platform Roadmap
@@ -31,7 +31,7 @@ remain deferred frontend milestones. M11 improves NPC conversation; it does not
 complete or replace M5 or M6.
 
 The owner approved the written bridge-first design and M10 plan on 2026-10-18.
-M9–M12 are complete with owner acceptance; M13's machine-checkable gates are recorded as passed on 2026-12-10, with the owner desktop/OAuth check a follow-up; M14 stage 2 is merged, not deployed and not live-checked; M15 remains planned.
+M9–M12 are complete with owner acceptance; M13's machine-checkable gates are recorded as passed on 2026-12-10, with the owner desktop/OAuth check a follow-up; M14 stage 2 is merged and deployed (2026-12-10), with the runner checked live and the bridge not; M15 remains planned.
 M10 acceptance covers offline configuration, archive/lifecycle and loopback service
 tests; it does not establish later UI features or durable application recovery.
 `D-033` supersedes broad `D-006` with scoped synchronous NPC calls; `D-034`
@@ -48,7 +48,7 @@ and its limits separately from the historical direct API proof below.
 | **M11** | Godot NPC conversation history, late responses, mouse window resizing and basic keyboard/scroll controls | Implemented and locally accepted by owner 2026-10-21 |
 | **M12** | Configured project/worktree bootstrap, native three-file memory and domain execution through clients | Complete; owner checklist, both local guard modes and clean shutdown accepted at dev `971ac2f` |
 | **M13** | Durable local user/project/domain application state in SQLite, with explicit restart semantics | Complete on its machine-checkable gates under `D-043`: SQLite persistence merged in PR #381 (2026-10-27); every machine-checkable gate passed on 2026-12-10/11, the full suite on this PR's tree (`dev` `87d14ec` merged in) ([evidence](evidence/m13-gates-2026-12-10.md); an earlier sandbox-only failure in an M14 test, resolved by #483, is recorded there); owner desktop and OAuth check is follow-up `PLZG-346`, which can reopen it |
-| **M14** | Independent execution workspaces beyond M12's minimum | In Progress; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15); stage 2 merged in PRs #431 (runner contract) and #435 (bridge side), not deployed and not live-checked; it closes on its gates under `D-043`; sequencing with M13 to be reviewed |
+| **M14** | Independent execution workspaces beyond M12's minimum | In Progress; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15); stage 2 merged in PRs #431 (runner contract) and #435 (bridge side); the runner was redeployed from `dev` on 2026-12-10, and on 2026-12-11 its own acceptance passed eleven of twelve checks (H as before), plus the redeploy check and the 412 recovery ([evidence](evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)); the seven bridge checks of Task 11 are not run; it closes on its gates under `D-043`; sequencing with M13 to be reviewed |
 | **M15** | Authenticated hosted durable state; hosted provider remains unselected | Planned after M14 |
 
 > **State check, 2026-12-06 (`PLZG-320`).** The M13 and M14 rows above were

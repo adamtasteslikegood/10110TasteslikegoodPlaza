@@ -336,6 +336,39 @@ the version is `d1e6e606`, and the image is unchanged. On it (logs 16 and 17):
 - The idle stop comes about 15 minutes after the last request: 15.1 to 15.6 minutes for a workspace that had
   only been cloned, and 15.9 to 16.3 for one whose run had ended. Each case was measured once.
 
+**The deploy runs stage 2 (PRs #431 and #435 and what followed) since 2026-12-10** (PLZG-311, Task 11): redeployed
+from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the image pushed (layout mark `2`).
+The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
+including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works** and must be rotated
+again where it is used. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
+bearer or a wrong one answers 401. The deploy before this one was `39dbf4c3` (2026-11-23), which this file
+had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json).
+
+- **No check that needs a model answer passed.** Every model call through the AI Gateway was refused by the
+  Anthropic account behind it (`billing_error`, "Credit balance is too low"). Each run ended `failed` within
+  about 5 s with `total_cost_usd` 0. The redeploy check failed for that reason: no run was going during the
+  redeploy.
+- The acceptance suite passed six of twelve checks: `U`, `2`, `3`, `R`, `S` and `4`. H fails as
+  before; `1`, `T`, `5`, `6` and `7` could not be judged.
+- The way out of a 412 (PLZG-331) was shown on the deploy only as far as it goes without a model. With a commit on
+  each side, a start answered 412 and launched nothing. The same start with `sync: false` answered 202, and
+  because the agent could not act, the run ended with `pushError` (non-fast-forward). The rebase by Claude Code
+  and the push of both commits were not shown.
+- The seven bridge checks of Task 11 were not run.
+- On 2026-12-11 the gateway got a dynamic route that falls back from Anthropic to `zai-org/GLM-5.3-Flash`. The
+  runner cannot reach it. Dynamic routes resolve only on the gateway's OpenAI-compatible `/compat` endpoint, which the
+  egress policy refuses (403). On the `/anthropic/` path the runner uses, the request, even with the model
+  `dynamic/<route>`, goes to Anthropic unchanged and is refused for credit. Claude Code also speaks only the
+  Anthropic Messages format.
+
+**Rerun on 2026-12-11, after the owner topped up the Anthropic credit** (same evidence file). Every call was
+served by Anthropic `claude-sonnet-5.5`, and the gateway logged $0.14 over 21 calls. The acceptance suite passes eleven of
+twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run kept running across the redeploy
+(version `d19de094`, image unchanged, now serving) and wrote exit code 0. The way out of a 412 (PLZG-331) is now shown
+on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
+fetch and rebase answered 202. Claude Code rebased, and the run ended `succeeded` with both commits pushed and
+`pushed` equal to the clone's `HEAD`. The seven bridge checks of Task 11 are still not run.
+
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout
 and is refused. On this redeploy that was seen only for a stand-in: a snapshot of a current instance whose layout
@@ -393,6 +426,12 @@ printf %s "$RUNNER_CALLER_SECRET" | npx wrangler secret put RUNNER_CALLER_SECRET
 npx wrangler deploy -c wrangler.dev.jsonc --dry-run
 systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 -- npx wrangler deploy -c wrangler.dev.jsonc
 ```
+
+Where `systemd-run --user` fails with `Failed to connect to bus` (no user session), run the system
+`systemd-run --scope` with the same limits under `sudo`, then drop back to your user with `sudo -u <you>` inside the
+scope so the Docker group still applies. On 2026-12-10 wrangler ran with a short-lived account token scoped
+to Workers Scripts, Workers Containers and Cloudchamber write plus Account Settings read; that was enough to deploy,
+put a secret and list containers.
 
 If `docker login` to `registry.cloudflare.com` fails because the configured
 credential store does not work, run the deploy with a throwaway

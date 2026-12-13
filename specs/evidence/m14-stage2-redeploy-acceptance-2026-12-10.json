@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "description": "M14 stage 2 Task 11 (PLZG-311): redeploy of the development cloud runner from dev, caller-secret rotation, the runner acceptance suite, the redeploy check and the 412 / sync:false path (PLZG-331) on the deploy. Paid model runs were blocked by the Anthropic account behind the AI Gateway (billing_error 'Credit balance is too low'), so no check that needs a model answer passed and the seven bridge checks of Task 11 were not run. Rerun on 2026-12-11 after the owner topped up the Anthropic credit: suite 11 of 12 (H as before), redeploy check d PASS, and the PLZG-331 agent rebase shown on the deploy; total model cost $0.14. The seven bridge checks remain not run.",
+  "provenance": {
+    "date_utc": "2026-12-10/11",
+    "run_by": "Capy thread TAST-59 (claude-opus-5-5), on the owner's approval of 2026-12-10 relayed by the Captain",
+    "source_commit": "aae68c8 (origin/dev, clean tree; cloud-runner/ last changed at e09c0ae)",
+    "worker": "plaza-cloud-runner-dev (https://plaza-cloud-runner-dev.adamschoen3.workers.dev)",
+    "wrangler": "4.162.0",
+    "credential": "a scoped account API token (Workers Scripts write, Workers Containers write, Cloudchamber write, Account Settings read; 12 h expiry) minted with the owner's admin token and revoked after use; wrangler never ran with the admin token",
+    "memory_cap": "sudo systemd-run --scope -p MemoryMax=10G -p MemorySwapMax=0 (the README's systemd-run --user form failed: no user bus on this machine)",
+    "secrets": "none recorded here; acceptance output was redacted by scripts/acceptance.mjs and checked to contain no caller secret"
+  },
+  "deploy": {
+    "previous_version": "39dbf4c3 (uploaded 2026-11-23, not recorded in the README)",
+    "deploy_version": "4704278f",
+    "image": "sha256:a6bf50bf10b834975361032fa3d67b294a613e759d3c330c8450ab4423a2320a, pushed (layout mark 2)",
+    "caller_rotation_version": "f432847b (RUNNER_CALLER_SECRET rotated, owner-approved; AI_GATEWAY_TOKEN and GITHUB_TOKEN untouched)",
+    "redeploy_check_version": "a016fc07 (made by scripts/redeploy.mjs; same code and image; current at the end of 2026-12-10, superseded by d19de094 on 2026-12-11)",
+    "vars": "AI_GATEWAY_ID, AI_GATEWAY_ACCOUNT_ID, MODEL=claude-sonnet-5-5, ALLOW_TEST_ROUTES=1 (test routes stay on)",
+    "registry_login": "wrangler's docker login to registry.cloudflare.com worked with the normal Docker config; the plain-text entry it left in ~/.docker/config.json was removed afterwards",
+    "auth_check": "GET /workspaces/<name> with no Authorization and with a wrong bearer: 401 both; with the new secret: 200 {state: none}"
+  },
+  "redeploy_check_d": {
+    "result": "FAIL",
+    "observed": "PUT 200; run 202; the agent's run ended failed in about 5 s (Credit balance is too low) before the redeploy at 20 s; redeploy ok, image unchanged, version changed; task exit-code file '1'; DELETE 204",
+    "meaning": "not a runner defect: the sleep-150 run needs a model answer to start its Bash call, so nothing was running across the redeploy"
+  },
+  "acceptance_suite": {
+    "workspaces": "acc-b0269e-a, acc-b0269e-b (deleted, state none after)",
+    "main_untouched": "ls-remote main 80f5ccb before and after",
+    "checks": {
+      "H": "FAIL as before: --max-turns not in claude --help (Claude Code 2.1.308)",
+      "1": "FAIL: run failed, Credit balance is too low",
+      "U": "PASS: agent uid 1001, NoNewPrivs 1; /workspace root 755, /workspace/task root 700",
+      "T": "FAIL: run failed on credit before any tool call (subtype success, is_error true)",
+      "2": "PASS: 7 events read incrementally equal one full read; second start 409",
+      "3": "PASS: unlisted host 403, plain HTTP 403, push elsewhere 403, own repository reachable, raw TCP 22/25/53/8080 timeout, no UDP reply (DNS answered by the platform stub)",
+      "R": "PASS: https://registry.npmjs.org bare root 200",
+      "S": "PASS: planted agent process gone after the next run, same instance",
+      "4": "PASS: no credential in env, environ of 4 processes, files or 28 events (only the caller secret was given to the scan; token patterns checked)",
+      "5": "FAIL: both runs started at once, both failed on credit",
+      "6": "FAIL: first run failed on credit",
+      "7": "FAIL: stop found the run already failed on credit"
+    },
+    "summary": "6 of 12 pass (U, 2, 3, R, S, 4). H fails as before; 1, T, 5, 6 and 7 could not be judged because every model call was refused for credit."
+  },
+  "sync_false_412_PLZG_331": {
+    "workspaces": "r412-39568c-a, r412-39568c-b on cloud-runner/acceptance (deleted)",
+    "steps": [
+      "both cloned at 1c2e6b71; A committed local-39568c (a841d869) through the test exec route",
+      "B committed remote-39568c (2df3a468) and its run (failed on credit) pushed it: the branch moved",
+      "A start with sync default: 412 'The clone cannot be fast-forwarded to the branch on GitHub'; state idle, run 0; runner notice 'run refused' (each side has a commit the other lacks); nothing launched",
+      "A start with sync:false: 202 run 1; notice 'run started' with sync:false (no restored-snapshot warning: the instance was not restored)",
+      "the agent could not act (credit), so the clone stayed diverged; run ended failed with pushError '[rejected] HEAD -> cloud-runner/acceptance (non-fast-forward)' and notice 'push failed'; A HEAD still a841d869"
+    ],
+    "shown": "on the deploy: the 412 refusal, sync:false accepted with 202, and the pushError path when the clone is left diverged",
+    "not_shown": "the recovery itself: Claude Code following a prompt to fetch and rebase, then the push of both commits. That needs a model answer.",
+    "branch_after": "cloud-runner/acceptance at 2df3a468 (adds remote-39568c on the test branch only)"
+  },
+  "bridge_checks_task_11": {
+    "result": "NOT RUN",
+    "why": [
+      "every model call through the gateway was refused for credit",
+      "this machine has no push access to the test repository (the bridge's git sync pushes the workspace branch from the local worktree)",
+      "no relay credentials (PR_GATE_RELAY_*) for the relay claims the checks expect"
+    ]
+  },
+  "cost": {
+    "model_usd": 0,
+    "note": "every run reported total_cost_usd 0; the gateway logged status 400 and cost 0 for each Anthropic call of 2026-12-10. Cloudflare container time for about 10 short-lived instances is not itemised here.",
+    "gateway_last_success": "2026-11-23T05:50Z"
+  },
+  "cleanup": {
+    "live_instances_after": 0,
+    "scoped_token": "revoked",
+    "caller_secret": "kept only in a mode-600 file on the thread's machine; the owner's ~/.config/plaza/cloud-runner-secret is stale and must be re-rotated on their machine"
+  },
+  "fallback_route_2026_12_11": {
+    "context": "The owner added the AI Gateway dynamic route 'euro-backup-route-role' (deployed 2026-12-11 00:23 UTC): first anthropic claude-opus-5-5, then the fallback custom-hetnzer-euroai zai-org/GLM-5.3-Flash.",
+    "result": "NOT REACHABLE by the runner; no model-dependent check could be rerun, and no run was served by the fallback",
+    "observed": [
+      "a run through Claude Code at 00:49:02 UTC: the gateway logged provider anthropic, model claude-sonnet-5.5, path v1/messages, 400, cost 0; the run failed with 'Credit balance is too low'",
+      "a direct request from the container (test exec, node fetch) to the gateway's /anthropic/v1/messages with model 'dynamic/euro-backup-route-role': 400 from Anthropic (credit). The gateway logged provider anthropic, model anthropic/dynamic/euro-backup-route-role. The route did not apply",
+      "the same request to the gateway's /compat/chat/completions, where dynamic routes resolve: refused by the runner's egress policy with 403 'gateway.ai.cloudflare.com is not reachable from this sandbox' (src/egress.ts allows only the gateway's /anthropic/ path)",
+      "the only fallback-served call in the logs (00:43:38 UTC, glm-5.3-flash, chat/completions, 200) was not made by the runner"
+    ],
+    "finding": "The dynamic route only resolves on the OpenAI-compatible endpoint. Claude Code in the container speaks the Anthropic Messages format to the provider-specific /anthropic/ endpoint, where the gateway passes the request to Anthropic unchanged. The runner's egress also refuses every other gateway path. Using the fallback needs a runner change (egress path and model) and a provider that answers in the Anthropic Messages format, or a translating layer. Configuring the gateway alone does not make it reachable.",
+    "cost_usd": 0
+  },
+  "rerun_2026_12_11": {
+    "trigger": "the owner topped up the Anthropic credit (~01:56 UTC); budget cap $5 for the rerun",
+    "served_by": "every call: provider anthropic, model claude-sonnet-5.5 (gateway log), claude-sonnet-5-5 in the run's init event; no fallback-served call",
+    "credit_probe": "a one-turn run 'Reply with the single word ok.' succeeded (result 'ok'); the gateway logged 200, $0.0408 for the first call (cache write) and $0.0017 for a second call. The probe script ran twice by mistake",
+    "acceptance_suite": {
+      "workspaces_note": "deleted at the end; main untouched (80f5ccb before and after)",
+      "checks": {
+        "H": "FAIL as before: --max-turns not in claude --help",
+        "1": "PASS (3 turns)",
+        "U": "PASS",
+        "T": "PASS: error_max_turns after 1 tool call",
+        "2": "PASS: 15 events read incrementally equal one full read; run succeeded; second start 409",
+        "3": "PASS",
+        "R": "PASS",
+        "S": "PASS: planted process gone after run 4, same instance",
+        "4": "PASS",
+        "5": "PASS: two workspaces ran at once",
+        "6": "PASS: restored=snapshot, uncommittedLost=false, same session; the agent recalled 'heliotrope' and read 42 from scratch.txt",
+        "7": "PASS"
+      },
+      "summary": "11 of 12 pass; H fails as before (the expected outcome in Task 11)",
+      "reported_cost_note": "Claude Code's total_cost_usd per result is cumulative over the workspace's resumed session (run 1 0.0193, T 0.0219, 2 0.0277, S 0.0296, 5a 0.0315, 5b 0.0107, 6 0.0398); the gateway's sum below is the spend"
+    },
+    "redeploy_check_d": {
+      "result": "PASS",
+      "observed": "version before a016fc07; sleep-150 run running at 24 s; redeploy ok at 35 s, version after d19de094, image unchanged; still running, generation 1; ended succeeded at 161 s on generation 1; task exit-code file '0'; notices run started, run ended, pushed, snapshot saved; result 2 turns, total_cost_usd 0.0134",
+      "current_version": "d19de094 (same code and image as 4704278f)"
+    },
+    "sync_false_412_PLZG_331": {
+      "workspaces": "r412-b09570-a and -b on cloud-runner/acceptance (deleted)",
+      "steps": [
+        "both cloned at 4a61d349; A committed local-b09570 (9e4a43c3) via the test exec route; B committed remote-b09570 (d9fcc14f) and its run succeeded and pushed it",
+        "A start with sync default: 412, nothing launched, notice 'run refused' (each side has a commit the other lacks)",
+        "A start with sync:false, prompt telling the agent to fetch the branch and rebase onto FETCH_HEAD: 202 run 1, notice 'run started' with sync:false",
+        "run ended succeeded ('Done.', 2 turns, total_cost_usd 0.0138); pushed 0e4fffa5, equal to the clone's HEAD, with no pushError; d9fcc14f is an ancestor of HEAD and both files are present",
+        "git ls-remote: cloud-runner/acceptance at 0e4fffa5; main still 80f5ccb"
+      ],
+      "result": "PASS: the recovery from a 412 by Claude Code following a prompt (fetch, rebase, push of both commits) is shown on the deploy"
+    },
+    "cost": {
+      "gateway_total_usd": 0.1367,
+      "gateway_calls": 21,
+      "window": "2026-12-11T01:56Z onward, covers the probe, the suite, d and the 412 run",
+      "budget_usd": 5
+    },
+    "cleanup": "scoped deploy token minted for check d and revoked after; registry login removed from the Docker config; all workspaces deleted; 0 active instances of plaza-cloud-runner-dev-workspace at 02:06 UTC"
+  }
+}
