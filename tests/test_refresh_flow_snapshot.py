@@ -259,6 +259,15 @@ class Due(unittest.TestCase):
             self.assertIsNotNone(refresh.due(committed, live, before), end)
             self.assertIsNone(refresh.due(committed, live, at), end)
 
+    def test_bad_as_of_on_ended_sprint_is_not_due(self):
+        now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        for end in ("2026-12-10", "2026-12-10T17:00:00+00:00"):
+            live = {"id": 7, "name": "PLZG Sprint 9", "start": "2026-12-01", "end": end}
+            for as_of in ("garbage", "2026-12-20T00:00:00Z", "2026-12-05T00:00:00Z"):
+                with self.subTest(end=end, as_of=as_of):
+                    committed = {**PROSE, "as_of": as_of, "sprint": live}
+                    self.assertIsNone(refresh.due(committed, live, now))
+
     def test_unchanged_sprint_is_not_due(self):
         live = {"id": 7, "name": "PLZG Sprint 9", "start": "a", "end": "b"}
         self.assertIsNone(refresh.due(self.committed(13, live), live, self.NOW))
