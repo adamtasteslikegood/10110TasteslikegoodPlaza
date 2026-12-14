@@ -189,6 +189,7 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
         self.assertEqual(result["path_count"], "1")
+        self.assertEqual(result["fork"], base)
 
     def test_mixed_push_keeps_new_pr_commits_with_merge(self):
         before = self.start_pr("pr-file")
@@ -211,6 +212,20 @@ class ReviewScopeTests(unittest.TestCase):
         result = self.run_scope(before=before, base_sha=base)
         self.assertEqual(result["reason"], "base_sync_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["a.py"])
+
+    def test_rewind_past_an_earlier_base_merge_is_an_ordinary_delta(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.commit("pr-after-merge")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual(result["fork"], "")
 
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")

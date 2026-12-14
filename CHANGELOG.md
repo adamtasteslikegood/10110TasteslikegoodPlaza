@@ -20,7 +20,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
-  a merge of `dev` into the PR branch, or a rebase onto it. The review then
+  a merge of `dev` into the PR branch, or a rebase onto it when the runner
+  still has the old head (otherwise a force-push falls back to a full review,
+  as before). A rewind past an earlier merge stays an ordinary delta. The review then
   covers only the paths in the push that the PR itself changes against its
   base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
   skips the model run. Before this, the delta review described other PRs'
