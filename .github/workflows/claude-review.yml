@@ -147,8 +147,8 @@ jobs:
                     NEW_FORK=$(git merge-base "$BASE_TIP" "$HEAD_SHA" || true)
                     if [ -n "$OLD_FORK" ] && [ -n "$NEW_FORK" ] && [ "$OLD_FORK" != "$NEW_FORK" ]; then
                       PR_PATHS=$(LC_ALL=C comm -z -12 \
-                        <(git diff --name-only -z "$BEFORE" "$HEAD_SHA" | LC_ALL=C sort -zu) \
-                        <(git diff --name-only -z "$NEW_FORK" "$HEAD_SHA" | LC_ALL=C sort -zu) |
+                        <(git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" | LC_ALL=C sort -zu) \
+                        <(git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" | LC_ALL=C sort -zu) |
                         jq -Rsc 'split("\u0000") | map(select(length > 0))')
                       if [ "$PR_PATHS" = "[]" ]; then
                         MODE=skip REASON=base_sync_only

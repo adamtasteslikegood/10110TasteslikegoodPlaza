@@ -199,6 +199,19 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "base_sync_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["pr new file"])
 
+    def test_pr_deletion_completing_a_rename_is_kept_with_a_merge(self):
+        body = "".join(f"line {number}\n" for number in range(40))
+        fork = self.commit("a.py", body)
+        self.git("checkout", "-qb", "pr", fork)
+        before = self.commit("b.py", body)
+        base = self.advance_base(("base-only", "base"))
+        self.git("rm", "-q", "a.py")
+        self.git("commit", "-qm", "delete a.py")
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_sync_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["a.py"])
+
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))
