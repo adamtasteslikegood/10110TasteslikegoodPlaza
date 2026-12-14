@@ -9,10 +9,12 @@ import pytest
 pytestmark = pytest.mark.usefixtures("explicit_extras")
 
 from bridge.config import default_config
+from bridge.tests.git_gate import require_git
 from bridge.tests.test_workspace import repository
 
 
 async def settled(service):
+    require_git()
     await service.start()
     await service._bootstrap_task
 
@@ -507,6 +509,7 @@ async def test_actual_chief_reviewer_is_fresh_tools_disabled_exact_json(
 
         git(root, "init", "-b", "main")
     (root / "PLAZA_AGENTS.md").write_text("Chief pre-Git guidance")
+    require_git()
     proposal = build_init_proposal(root)
     decision = dict(
         proposal_id=proposal.proposal_id,
@@ -800,6 +803,7 @@ async def test_late_synchronous_review_decision_never_authorizes_git(
 
     root = tmp_path / "project"
     root.mkdir()
+    require_git()
     proposal = module.build_init_proposal(root)
     monkeypatch.setattr(module, "build_init_proposal", lambda _: proposal)
 

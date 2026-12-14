@@ -12,13 +12,11 @@ var composer: LineEdit
 var server := TCPServer.new()
 var peer: WebSocketPeer
 var sent := 0
+var watchdog_deadline := Time.get_ticks_msec() + 20000
 
 func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
-	get_tree().create_timer(20.0).timeout.connect(func():
-		check(false, "watchdog: panel acceptance did not finish")
-		finish()
-	)
+	get_tree().process_frame.connect(watchdog)
 	var script = load("res://scenes/hud/dialogue_panel.gd")
 	if not check(script != null and script.can_instantiate(), "panel script loads"):
 		finish()
@@ -44,6 +42,14 @@ func _ready() -> void:
 	await input_geometry_checks()
 	await review_regressions()
 	finish()
+
+## Wall clock, not game time: --fixed-fps runs frames unthrottled. The tree
+## signal still fires while paused, unlike this node's _process.
+func watchdog() -> void:
+	if Time.get_ticks_msec() >= watchdog_deadline:
+		get_tree().process_frame.disconnect(watchdog)
+		check(false, "watchdog: panel acceptance did not finish")
+		finish()
 
 func check(ok: bool, label: String) -> bool:
 	checks += 1
@@ -88,6 +94,10 @@ func connect_bridge() -> void:
 			break
 	check(BridgeClient.is_bridge_connected(), "real bridge socket opens")
 
+func reveal(characters: int) -> void:
+	hud._process((floorf(hud._revealed) + characters + 0.001 - hud._revealed) / hud.CHARS_PER_SECOND)
+	await frames(3)
+
 func approach(id: String) -> void:
 	GameEvents.npc_approached.emit(id, AgentRegistry.get_agent(id))
 
@@ -126,6 +136,7 @@ func history_checks() -> void:
 	var old_text := body.get_parsed_text()
 	BridgeClient.send_query(A, "duplicate")
 	check(not composer.editable and hud._waiting, "empty-ID rejection cannot clear pending")
+	hud.set_process(false)
 	reply(A, second, "I forgot the token entirely.")
 	var span: Dictionary = hud.current_assistant_span()
 	check(not body.get_parsed_text().substr(span.start, span.length).contains("kestrel-4417") and body.get_parsed_text().contains("kestrel-4417"), "whole transcript would falsely pass nonce recall")
@@ -135,6 +146,8 @@ func history_checks() -> void:
 		check(live_script.visible_in_span(body, span) == 0, "live sampling subtracts assistant start offset")
 	check(body.visible_characters == span.start, "new reveal starts after all previous transcript text")
 	await frames(5)
+	check(body.visible_characters == span.start, "reveal holds without elapsed panel time")
+	await reveal(5)
 	check(body.visible_characters > span.start and body.visible_characters < span.start + span.length, "progressive visible reply advances relative to its span")
 	var rendered_reply := body.get_parsed_text().substr(span.start, span.length)
 	check(not rendered_reply.is_empty() and live_script.read_rendered_reply(body, span) == rendered_reply, "live harness reads appended native text rather than stale text property")
@@ -143,14 +156,13 @@ func history_checks() -> void:
 	check(live_script.visible_in_span(body, span) == rendered_reply.length(), "live sampling counts actual parsed text after native append")
 	body.visible_characters = visible_limit
 	if check(live_script.has_method("wait_for_reveal"), "live finalization exposes bounded natural-reveal wait"):
-		hud.set_process(false)
 		var stalled: Dictionary = await live_script.wait_for_reveal(hud, body, span, 0.03)
 		check(stalled.get("error_type") == "reveal_timeout" and live_script.read_rendered_reply(body, span) == rendered_reply, "live finalization times out truthfully without force-revealing stalled text")
 		var wrong_span := span.duplicate()
 		wrong_span.request_id = "different-current-reply"
 		var changed: Dictionary = await live_script.wait_for_reveal(hud, body, wrong_span, 0.03)
 		check(changed.get("error_type") == "reveal_changed", "live finalization rejects a different current assistant span")
-		hud.set_process(true)
+	hud.set_process(true)
 	check(body.get_parsed_text().contains("Remember nonce") and old_text.contains("Remember nonce"), "older text remains present through reveal")
 	approach(B)
 	approach(A)
@@ -182,9 +194,10 @@ func input_geometry_checks() -> void:
 	var shift_tab: InputEventKey = InputMap.action_get_events("chat_focus_previous")[0]
 	check(shift_tab.keycode == KEY_TAB and shift_tab.shift_pressed and not shift_tab.ctrl_pressed, "Shift+Tab serialized modifiers")
 	var request := submit("long question")
+	hud.set_process(false)
 	reply(A, request, ("Long response line and some wrapping words. ".repeat(3) + "\n").repeat(100))
 	var fresh: Dictionary = hud.current_assistant_span()
-	await frames(4)
+	await reveal(4)
 	var initial := body.get_parsed_text().substr(fresh.start, fresh.length)
 	check(not initial.is_empty() and "Long response line and some wrapping words. ".begins_with(initial), "fresh-generation assistant span uses exact rendered prefix offsets")
 	var revealed_line := body.get_character_line(maxi(0, body.visible_characters - 1))
@@ -193,7 +206,7 @@ func input_geometry_checks() -> void:
 	body.grab_focus()
 	await key(KEY_HOME, true)
 	check(body.get_v_scroll_bar().value == 0 and not hud._follow, "transcript Ctrl+Home disables follow")
-	await frames(8)
+	await reveal(8)
 	check(body.get_v_scroll_bar().value == 0 and not hud._follow, "reveal respects manual reading position")
 	composer.grab_focus()
 	composer.text = "native edit words"
@@ -220,12 +233,13 @@ func input_geometry_checks() -> void:
 	await wheel(MOUSE_BUTTON_WHEEL_UP, body.get_global_rect().get_center())
 	check(not hud._follow and body.get_v_scroll_bar().value < hud._bottom(), "native mouse wheel upward stops follow")
 	var reading := body.get_v_scroll_bar().value
-	await frames(5)
+	await reveal(5)
 	check(is_equal_approx(body.get_v_scroll_bar().value, reading), "reveal does not override wheel reading position")
 	var bar := body.get_v_scroll_bar()
 	await drag(scrollbar_thumb_center(bar), Vector2(0, -50))
 	check(bar.value < reading, "native scrollbar drag changes reading position")
 	var remembered := bar.value
+	hud.set_process(true)
 	approach(B)
 	approach(A)
 	await frames(4)
@@ -336,11 +350,14 @@ func review_regressions() -> void:
 	BridgeClient.conversations.complete_request(A, "reveal-old", 1, "OLD-".repeat(15))
 	BridgeClient.conversations.start_request(A, "reveal-kept", "new user")
 	approach(A)
+	hud.set_process(false)
 	BridgeClient.conversations.complete_request(A, "reveal-kept", 1, "NEW-".repeat(25))
 	GameEvents.conversation_changed.emit(A, "reply", "reveal-kept")
-	await frames(5)
+	await reveal(5)
 	var before_span: Dictionary = hud.current_assistant_span()
 	var progress := body.visible_characters - int(before_span.start)
+	check(progress > 0, "controlled reveal establishes partial reply before draft eviction")
+	hud.set_process(true)
 	composer.text = "d".repeat(100)
 	composer.caret_column = 12
 	composer.select(4, 12)
@@ -349,7 +366,9 @@ func review_regressions() -> void:
 	check(BridgeClient.conversation_snapshot(A).messages.size() == 2 and not body.get_parsed_text().contains("OLD-"), "draft eviction retains only the new exchange in label")
 	check(body.visible_characters - int(after_span.start) == progress and body.visible_characters < after_span.start + after_span.length, "draft transcript refresh preserves exact reveal progress")
 	check(composer.caret_column == 12 and composer.get_selected_text() == "d".repeat(8), "draft transcript refresh keeps composer selection")
-	await frames(5)
+	var deadline := Time.get_ticks_msec() + 2000
+	while body.visible_characters - int(after_span.start) <= progress and Time.get_ticks_msec() < deadline:
+		await frames(1)
 	check(body.visible_characters - int(after_span.start) > progress, "preserved reveal keeps advancing after draft eviction")
 	# Review 2: another agent can resize this shared panel while A is hidden.
 	BridgeClient.conversations = load("res://scenes/bridge/conversation_store.gd").new(AgentRegistry.has_agent, 200, 1048576)

@@ -266,6 +266,49 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(result["path_count"], "0")
 
+    def test_fresh_checkout_fetches_discarded_head_for_rewind(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        merged = self.git("rev-parse", "HEAD")
+        before = self.commit("pr-after-merge")
+        remote = self.root / "remote.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main", "pr")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        self.git("push", "-q", "--force", "origin", "pr")
+        clone = self.root / "clone"
+        subprocess.run(
+            [
+                "git",
+                "clone",
+                "-q",
+                "--no-local",
+                "--branch",
+                "pr",
+                str(remote),
+                str(clone),
+            ],
+            check=True,
+        )
+        self.repo = clone
+        self.assertNotEqual(
+            subprocess.run(
+                ["git", "cat-file", "-e", f"{before}^{{commit}}"],
+                cwd=clone,
+                capture_output=True,
+            ).returncode,
+            0,
+        )
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+        result = self.run_scope(before=merged, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["reason"]), ("skip", "base_rewind_only")
+        )
+
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))

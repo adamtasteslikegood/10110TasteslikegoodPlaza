@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Clipboard := preload("res://scenes/hud/transcript_clipboard.gd")
+const DomainState := preload("res://scenes/bridge/domain_store.gd")
 const FailureDisplay := preload("res://scenes/hud/failure_display.gd")
 
 ## View ownership only. BridgeClient owns admission, drafts and execution state.
@@ -162,12 +163,12 @@ static func sync_refused(snapshot: Dictionary) -> bool:
 	var session: Variant = snapshot.get("domain_session_id")
 	var reported := "0"
 	for saved in snapshot.get("saved_sessions", []):
-		if saved.get("domain_session_id") == session: reported = DomainStore.decimal(saved.get("high_water_mark"))
+		if saved.get("domain_session_id") == session: reported = DomainState.decimal(saved.get("high_water_mark"))
 	var results: Array = snapshot.get("results", [])
 	for i in range(results.size() - 1, -1, -1):
 		var result: Dictionary = results[i]
 		if result.get("domain_session_id") != session: continue
-		if reported != "" and DomainStore.compare(reported, DomainStore.decimal(result.get("output_id"))) > 0: return false
+		if reported != "" and DomainState.compare(reported, DomainState.decimal(result.get("output_id"))) > 0: return false
 		return result.get("status") == "error" and result.get("reason") == "cloud_fast_forward_refused"
 	return false
 

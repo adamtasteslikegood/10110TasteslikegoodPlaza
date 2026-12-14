@@ -28,16 +28,92 @@ spec-set versions, and no application release existed before `v0.1.22`.
   skips the model run when there are none (`base_rewind_only`, status
   `skipped_base_rewind_only`). A PR-authored file the rewind removes stays in
   scope, which is what the earlier strict-ancestor test protected.
+  A fresh checkout attempts a bounded fetch of the previous head; if it is
+  unavailable from the server, the existing full-review fallback still applies.
 - Merge-from-base pushes use the same rule, so a conflict resolution that
   drops the PR's own change to a file now keeps that file in scope rather
   than skipping it.
+
+### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
+
+- On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
+  requirements) failed about 30 `bridge/tests` files, and `test_project_service.py`
+  hung waiting on a review its failed bootstrap never started. New
+  `bridge/tests/git_gate.py` probes `git --no-lazy-fetch version` once and skips
+  with "Git 2.44 or later required for --no-lazy-fetch (found X)". It is called
+  where a test first needs the bridge's Git: `test_workspace.repository()`,
+  `test_repository_setup.project()`, `test_project_service.settled()` and the
+  tests that inspect a directory that is not yet a repository. Tests that need
+  no Git, or bring their own fake Git, still run on 2.43. `test_git_gate.py`
+  covers the skip, the strict failure and a missing Git.
+- `PLAZA_REQUIRE_GIT=1` fails instead of skipping, like `PLAZA_REQUIRE_GODOT`.
+  CI's bridge and Godot integration steps and the npm integration scripts set it.
+  `scripts/m12_live.py` strips it from the bridge child's environment, which
+  rejects unknown `PLAZA_` overrides.
+- On Git 2.43 without Godot, `bridge/tests` now finishes in about 17 s:
+  1359 passed and 788 skipped, every skip with its reason.
+
+### Fixed — domain chat controls work before the first editor import (PLZG-365)
+
+- Directly launching the game could open the office without a working domain
+  panel. The panel now preloads its store script instead of relying on the
+  editor's global class cache. CI runs smoke before import as well as after it.
+
+### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
+
+- The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
+  which counts game time. At `--fixed-fps` frames run unthrottled, and the
+  test's real-time waits (the 30 ms `wait_for_reveal` timeouts) spun about
+  1,190 frames, so at `--fixed-fps 60` the watchdog fired 25 checks in. It now
+  checks a 20 s wall-clock deadline on the tree's `process_frame`, which also
+  fires while the tree is paused; an injected hang, paused or not, still fails
+  the run after 20 s, with and without `--fixed-fps`.
+- With `--time-scale 8` (or any frame of 50 ms game time or more, such as
+  `--fixed-fps 15`), three native-click checks failed. `RichTextLabel` re-reads
+  the pointer from its last motion event every 50 ms while the button is held;
+  headless input had sent none, so the label extended the selection to a stale
+  point. The SubViewport double/triple click now reports the pointer while the
+  button is held, and the headless selected-click releases in the same frame,
+  because the root viewport cannot report a headless pointer. Desktop (X11)
+  paths are unchanged.
+- All 291 checks pass with no flags, at `--fixed-fps` 5, 15, 30, 60, 120 and
+  1000, and at `--time-scale 8`. Very slow time scales are not supported: the
+  drag helper waits 0.08 s of game time, so `--time-scale 0.001` still exceeds
+  the 20 s watchdog. Test-only change.
+
+### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
+
+- `tests/dialogue_panel_test.gd` used to wait a few frames and expect the reply
+  to be partly shown. How far the reveal got depended on how fast frames ran:
+  CI run 49219833723 failed two checks, and `--fixed-fps 1000` failed four.
+  The test now turns off the panel's own `_process` for these checks and
+  advances the real panel by a set number of characters instead. The
+  partial-text checks are unchanged. The post-eviction check now turns the
+  panel's own processing back on before eviction, then waits up to 2 s of real
+  time for the reveal to advance. A frozen reply still fails the test. Two new
+  checks confirm that the reveal does not move while no panel time passes and
+  that it is partway through before eviction. Test-only change.
+
+### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
+
+- `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
+  `AssertionError` that gives the expected `domain_result` count and every
+  packet received, in full. It used to raise a bare `TimeoutError`. Test-only
+  change; it affects only the failure message.
+- On PR #500, `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  failed once in CI with a `memory_unavailable` `domain_error`. pytest's
+  `saferepr` cuts the middle out of a long repr, so the log shows the same
+  text for two, three or four packets. It does not show that only two arrived,
+  and `domain_result(run)` may have been there. 750 local runs did not
+  reproduce the failure: 300 serial, and 450 as three parallel loops with two
+  CPU-bound processes on a 2-CPU machine. The cause is still open.
 
 ### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
   still has the old head (otherwise a force-push falls back to a full review,
-  as before). A rewind past an earlier merge stays an ordinary delta. The review then
+  as before). The review then
   covers only the paths in the push that the PR itself changes against its
   base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
   skips the model run. Before this, the delta review described other PRs'
@@ -97,6 +173,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   sprint left open past its end is still not owed a refresh, because none could
   pass clause (b) until it is closed (PLZG-249).
 
+
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
@@ -134,6 +211,7 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:
   retiring it is open conflict §4.11 and the owner's call.
 
+
 ### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
 
 - New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
@@ -147,6 +225,7 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Both back-to-back order tests now wait on the public
   `snapshot()["execution_state"]` instead of the private `_inflight`.
   Test-only change.
+
 
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 

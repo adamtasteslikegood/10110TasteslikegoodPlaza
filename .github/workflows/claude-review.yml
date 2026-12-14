@@ -126,6 +126,12 @@ jobs:
             REASON=missing_or_invalid_previous_head
             if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
               REASON=previous_head_object_unavailable
+              # A fresh checkout may not contain a force-pushed-away commit.
+              # Fetch only the validated SHA, without credentials, and retain
+              # the full-review fallback if the server no longer has it.
+              if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                timeout 15 git -c credential.helper= fetch --no-tags origin "$BEFORE" || true
+              fi
               if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
                 if [ "$BEFORE" = "$HEAD_SHA" ]; then
                   MODE=skip REASON=identical_previous_and_current_head
@@ -292,8 +298,9 @@ jobs:
             Base-branch changes inside them are context, not findings; review what
             this PR does there, including how it resolved merge conflicts. The push
             diff alone cannot show which side wrote a hunk: compare the same paths
-            with git diff ${{ steps.scope.outputs.fork }}..HEAD (this PR's whole
-            change against its new merge base), and for a merge commit use
+            with git diff ${{ steps.scope.outputs.fork }}..HEAD -- <path> and
+            git diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
+            (the PR's changes after and before this push), and for a merge commit use
             git show --remerge-diff <merge> -- <path> to see the resolution. Keep
             findings to these paths in this push. Open the summary by saying the
             push brought in base-branch content and the review was limited to these
@@ -306,8 +313,8 @@ jobs:
             ${{ steps.scope.outputs.range }} -- <path> for these paths, which this
             PR changes against its old or new merge base:
             ${{ steps.scope.outputs.paths }}
-            Compare git diff ${{ steps.scope.outputs.fork }}..HEAD (this PR's
-            change now) with git diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }}
+            Compare git diff ${{ steps.scope.outputs.fork }}..HEAD -- <path> (this PR's
+            change now) with git diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
             (its change before the push) to see what PR work the rewind kept,
             changed or dropped. Open the summary by saying the push rewound past base-branch
             commits and the review was limited to these paths.

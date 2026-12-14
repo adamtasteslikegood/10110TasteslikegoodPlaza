@@ -17,6 +17,7 @@ from bridge.cloud_git import (
     mark_cloud,
     sync_before_start,
 )
+from bridge.tests.git_gate import require_git
 from bridge.tests.test_workspace import git, repository
 from bridge.workspace import inspect_project, prepare_worktree
 
@@ -41,6 +42,8 @@ def isolated_home(tmp_path, monkeypatch):
         if name.startswith("GIT_CONFIG"):
             monkeypatch.delenv(name)
     git_binary = shutil.which("git")
+    if git_binary is None:
+        require_git()
     assert git_binary is not None
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
