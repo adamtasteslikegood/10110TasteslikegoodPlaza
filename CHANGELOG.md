@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
+
+- `claude-review.yml` now notices when a push brings in base-branch commits:
+  a merge of `dev` into the PR branch, or a rebase onto it. The review then
+  covers only the paths in the push that the PR itself changes against its
+  base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
+  skips the model run. Before this, the delta review described other PRs'
+  work, and on PR #503 its "no changes needed" verdict was about PR #507's
+  code.
+- The status comment names the new scopes (`base_sync_pr_paths`,
+  `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
+  says a limited review is no verdict on the base branch.
+
 ### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
 
 - `scripts/validate_delivery_coordinates.py` clause (a) now also scans
