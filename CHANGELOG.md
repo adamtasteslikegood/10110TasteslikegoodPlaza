@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
+
+- `tests/dialogue_panel_test.gd` used to wait a few frames and expect the reply
+  to be partly shown. How far the reveal got depended on how fast frames ran:
+  CI run 49219833723 failed two checks, and `--fixed-fps 1000` failed four.
+  The test now turns off the panel's own `_process` for these checks and
+  advances the real panel by a set amount of time instead. The partial-text and
+  post-eviction progress checks are unchanged. A new check confirms the reveal
+  does not move while no panel time passes. Test-only change.
+
 ### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
 
 - `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
