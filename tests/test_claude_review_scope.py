@@ -213,19 +213,58 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "base_sync_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["a.py"])
 
-    def test_rewind_past_an_earlier_base_merge_is_an_ordinary_delta(self):
+    def test_base_merge_resolution_dropping_pr_change_keeps_that_path(self):
+        self.start_pr("pr-file")
+        before = self.commit("CHANGELOG.md", "pr entry\n")
+        base = self.advance_base(("CHANGELOG.md", "base entry\n"))
+        merge = subprocess.run(
+            ["git", "merge", "-q", "main", "-m", "merge base"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(merge.returncode, 0, "fixture expects a conflict")
+        (self.repo / "CHANGELOG.md").write_text("base entry\n")
+        self.git("add", "CHANGELOG.md")
+        self.git("commit", "-qm", "merge base")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["reason"]), ("delta", "base_sync_pr_paths")
+        )
+        self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
+
+    def test_rewind_past_an_earlier_base_merge_keeps_only_pr_paths(self):
         self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))
         self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
         before = self.commit("pr-after-merge")
         self.git("reset", "-q", "--hard", "HEAD~2")
         head = self.git("rev-parse", "HEAD")
+        self.assertEqual(
+            sorted(self.git("diff", "--name-only", before, head).splitlines()),
+            ["base-only", "pr-after-merge"],
+        )
         result = self.run_scope(before=before, base_sha=base)
         self.assertEqual(
             (result["mode"], result["range"], result["reason"]),
-            ("delta", f"{before}..{head}", "latest_push_only"),
+            ("delta", f"{before}..{head}", "base_rewind_pr_paths"),
         )
-        self.assertEqual(result["fork"], "")
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (self.base, base))
+
+    def test_rewind_removing_only_base_files_skips_model_call(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        head = self.git("rev-parse", "HEAD")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("skip", f"{before}..{head}", "base_rewind_only"),
+        )
+        self.assertEqual(result["path_count"], "0")
 
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")
@@ -495,6 +534,31 @@ class ReviewReportTests(unittest.TestCase):
         self.assertEqual(data["status"], "skipped_base_sync_only")
         self.assertEqual(data["range"], "3" * 40 + ".." + "1" * 40)
         self.assertIn("no model review ran", summary)
+
+    def test_base_rewind_only_push_is_a_named_skip_with_its_range(self):
+        data, summary, _ = self.run_report(
+            MODE="skip",
+            SCOPE_REASON="base_rewind_only",
+            PATH_COUNT="0",
+            REVIEW_OUTCOME="skipped",
+        )
+        self.assertEqual(data["status"], "skipped_base_rewind_only")
+        self.assertEqual(data["range"], "3" * 40 + ".." + "1" * 40)
+        self.assertIn("rewound the branch", summary)
+        self.assertIn("no model review ran", summary)
+
+    def test_base_rewind_review_says_it_was_limited_to_pr_paths(self):
+        data, summary, _ = self.run_report(
+            [self.terminal()],
+            SCOPE_REASON="base_rewind_pr_paths",
+            PATH_COUNT="1",
+            REVIEW_OUTCOME="success",
+            REVIEW_CONCLUSION="success",
+        )
+        self.assertEqual(data["status"], "completed")
+        self.assertEqual(data["scope_reason"], "base_rewind_pr_paths")
+        self.assertIn("rewound the branch", summary)
+        self.assertIn("limited to the 1 path(s)", summary)
 
     def test_base_sync_review_says_it_was_limited_to_pr_paths(self):
         data, summary, _ = self.run_report(

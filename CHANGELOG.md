@@ -17,6 +17,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
+
+- `claude-review.yml` now treats a push whose merge base with the base branch
+  moved backward as its own scope. That is a force-push that drops an earlier
+  merge of `dev`. Before, such a push was an ordinary delta, so the model
+  reviewed the removal of every `dev` file that merge had brought in (a PR
+  #512 review finding). Now the review covers only the push's paths that the
+  PR changes against its old or new merge base (`base_rewind_pr_paths`), or
+  skips the model run when there are none (`base_rewind_only`, status
+  `skipped_base_rewind_only`). A PR-authored file the rewind removes stays in
+  scope, which is what the earlier strict-ancestor test protected.
+- Merge-from-base pushes use the same rule, so a conflict resolution that
+  drops the PR's own change to a file now keeps that file in scope rather
+  than skipping it.
+
 ### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
