@@ -17,6 +17,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — dialogue-panel reveal acceptance (PLZG-362)
+
+- The headless panel test waits for the visible character count to change
+  before sampling a partial reply. Fast frames no longer make an empty
+  prefix look like a stalled typewriter. The player-facing reveal is unchanged.
+
 ### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
 
 - `collect_until` in `bridge/tests/domain_fakes.py` now fails with an

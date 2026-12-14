@@ -72,6 +72,12 @@ func frames(count: int = 3) -> void:
 			peer.poll()
 		await get_tree().process_frame
 
+func wait_for_reveal_tick() -> void:
+	var initial := body.visible_characters
+	var deadline := Time.get_ticks_msec() + 2000
+	while body.visible_characters == initial and Time.get_ticks_msec() < deadline:
+		await frames(1)
+
 func connect_bridge() -> void:
 	BridgeClient._socket = WebSocketPeer.new()
 	BridgeClient._connected = false
@@ -134,7 +140,10 @@ func history_checks() -> void:
 		check(live_script.read_rendered_reply(body, span).is_empty(), "live readback excludes unrevealed turn-two answer")
 		check(live_script.visible_in_span(body, span) == 0, "live sampling subtracts assistant start offset")
 	check(body.visible_characters == span.start, "new reveal starts after all previous transcript text")
-	await frames(5)
+	for i in 5:
+		hud._process(0.1 / hud.CHARS_PER_SECOND)
+	check(body.visible_characters == span.start and live_script.read_rendered_reply(body, span).is_empty(), "five short ticks need not reveal a whole character")
+	await wait_for_reveal_tick()
 	check(body.visible_characters > span.start and body.visible_characters < span.start + span.length, "progressive visible reply advances relative to its span")
 	var rendered_reply := body.get_parsed_text().substr(span.start, span.length)
 	check(not rendered_reply.is_empty() and live_script.read_rendered_reply(body, span) == rendered_reply, "live harness reads appended native text rather than stale text property")
@@ -184,9 +193,10 @@ func input_geometry_checks() -> void:
 	var request := submit("long question")
 	reply(A, request, ("Long response line and some wrapping words. ".repeat(3) + "\n").repeat(100))
 	var fresh: Dictionary = hud.current_assistant_span()
-	await frames(4)
+	await wait_for_reveal_tick()
 	var initial := body.get_parsed_text().substr(fresh.start, fresh.length)
 	check(not initial.is_empty() and "Long response line and some wrapping words. ".begins_with(initial), "fresh-generation assistant span uses exact rendered prefix offsets")
+	await frames(4)
 	var revealed_line := body.get_character_line(maxi(0, body.visible_characters - 1))
 	var revealed_y := body.get_line_offset(revealed_line)
 	check(body.get_v_scroll_bar().value <= revealed_y, "bottom-follow keeps revealed text in view instead of blank future lines")
@@ -338,9 +348,10 @@ func review_regressions() -> void:
 	approach(A)
 	BridgeClient.conversations.complete_request(A, "reveal-kept", 1, "NEW-".repeat(25))
 	GameEvents.conversation_changed.emit(A, "reply", "reveal-kept")
-	await frames(5)
+	await wait_for_reveal_tick()
 	var before_span: Dictionary = hud.current_assistant_span()
 	var progress := body.visible_characters - int(before_span.start)
+	check(progress > 0 and progress < before_span.length, "draft eviction starts with a partially revealed reply")
 	composer.text = "d".repeat(100)
 	composer.caret_column = 12
 	composer.select(4, 12)
@@ -349,7 +360,7 @@ func review_regressions() -> void:
 	check(BridgeClient.conversation_snapshot(A).messages.size() == 2 and not body.get_parsed_text().contains("OLD-"), "draft eviction retains only the new exchange in label")
 	check(body.visible_characters - int(after_span.start) == progress and body.visible_characters < after_span.start + after_span.length, "draft transcript refresh preserves exact reveal progress")
 	check(composer.caret_column == 12 and composer.get_selected_text() == "d".repeat(8), "draft transcript refresh keeps composer selection")
-	await frames(5)
+	await wait_for_reveal_tick()
 	check(body.visible_characters - int(after_span.start) > progress, "preserved reveal keeps advancing after draft eviction")
 	# Review 2: another agent can resize this shared panel while A is hidden.
 	BridgeClient.conversations = load("res://scenes/bridge/conversation_store.gd").new(AgentRegistry.has_agent, 200, 1048576)
