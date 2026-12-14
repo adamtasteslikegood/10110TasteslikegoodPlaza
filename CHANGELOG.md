@@ -17,6 +17,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
+
+- `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
+  `AssertionError` that gives the expected `domain_result` count and every
+  packet received, in full. It used to raise a bare `TimeoutError`. Test-only
+  change; it affects only the failure message.
+- On PR #500, `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  failed once in CI with a `memory_unavailable` `domain_error`. pytest's
+  `saferepr` cuts the middle out of a long repr, so the log shows the same
+  text for two, three or four packets. It does not show that only two arrived,
+  and `domain_result(run)` may have been there. 750 local runs did not
+  reproduce the failure: 300 serial, and 450 as three parallel loops with two
+  CPU-bound processes on a 2-CPU machine. The cause is still open.
+
 ### Changed — the first-suspension test reads the queue, not the socket (PLZG-349, OFFICE-294)
 
 - `test_terminal_delivery_enqueues_before_its_first_suspension` now records

@@ -1,6 +1,7 @@
 """Task 6's declared service seam, backed by real workspace/memory components."""
 
 import asyncio
+from pprint import pformat
 
 from bridge.domain_sdk import SDKOutcome, CleanupOutcome
 from bridge.observability import RequestContext
@@ -202,6 +203,12 @@ def query(request="run", generation="generation", **changes):
 
 
 async def collect_until(session, packets, count=1):
-    async with asyncio.timeout(3):
-        while len([p for p in packets if p["type"] == "domain_result"]) < count:
-            await asyncio.sleep(0.001)
+    try:
+        async with asyncio.timeout(3):
+            while len([p for p in packets if p["type"] == "domain_result"]) < count:
+                await asyncio.sleep(0.001)
+    except TimeoutError:
+        raise AssertionError(
+            f"{count} domain_result packet(s) not received within 3 s; "
+            f"received {len(packets)} packet(s):\n{pformat(packets, sort_dicts=False)}"
+        ) from None
