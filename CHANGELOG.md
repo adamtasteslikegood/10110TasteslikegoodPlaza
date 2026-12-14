@@ -56,7 +56,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `bridge/tests/test_domain_fakes.py` calls `collect_until` with a count it
   cannot reach and checks the `AssertionError`, the expected count and every
-  packet in full, including a 2,000-character payload, after joining the
+  packet in full, including a 2,020-character payload, after joining the
   string pieces `pformat` splits it into. Reverting to a bare `TimeoutError`,
   dropping a packet or truncating the repr each fails it.
 - `collect_until` takes a `timeout` argument, default 3 s as before, so the
