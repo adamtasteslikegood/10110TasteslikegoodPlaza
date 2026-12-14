@@ -28,10 +28,14 @@ conflict §4.11 and the owner's call. It only keeps the clause satisfiable.
 Standard library only. ``--dry-run`` prints the new snapshot and writes
 nothing. ``--if-due`` writes only when a refresh is owed: the board's sprint
 differs from the one the snapshot declares, or, between sprints, the committed
-snapshot has used half its expiry. Inside an unchanged sprint nothing is owed --
-the window carries the snapshot to the sprint's end, and only closing or
-starting a sprint can move it. Exit 0 on success, 2 when Jira could not be read or the allowlist
-refused the target.
+snapshot has used half its expiry. Inside an unchanged sprint a readable
+``as_of`` within the window is owed nothing -- the window carries the snapshot
+to the sprint's end, and only closing or starting a sprint can move it. An
+unreadable or future ``as_of``, or one before the sprint's start, is owed a
+repair while the sprint is still running (PLZG-351). A sprint left open past
+its end is owed nothing, whatever ``as_of`` holds: no refresh can satisfy
+clause (b) until the sprint is closed in Jira (PLZG-249). Exit 0 on success, 2
+when Jira could not be read or the allowlist refused the target.
 """
 
 from __future__ import annotations
@@ -170,13 +174,24 @@ def due(previous: dict, sprint: "dict | None", now: datetime) -> "str | None":
         live = sprint["name"] if sprint else None
         declared = committed.get("name") if committed else None
         return f"board sprint is {live}, snapshot declares {declared} (or its window moved)"
-    as_of, _ = gate.parse_instant(previous.get("as_of", ""))
-    if as_of is not None and as_of > now:
-        return "committed as_of is in the future"
     if sprint:
-        return None
+        start, _ = gate.parse_instant(sprint.get("start", ""))
+        end, end_is_bare_date = gate.parse_instant(sprint.get("end", ""))
+        if end is not None:
+            window_end = end + timedelta(days=1) if end_is_bare_date else end
+            if now >= window_end:
+                return None
+    as_of, _ = gate.parse_instant(previous.get("as_of", ""))
     if as_of is None:
         return "committed as_of is unreadable"
+    if as_of > now:
+        return "committed as_of is in the future"
+    if sprint:
+        if start is None or end is None:
+            return None
+        if as_of < start:
+            return "committed as_of is before the sprint's start"
+        return None
     if now - as_of >= REFRESH_AT_AGE:
         return f"committed snapshot is {(now - as_of).days} days old"
     return None
@@ -246,8 +261,10 @@ def main(argv: list) -> int:
     parser.add_argument(
         "--if-due",
         action="store_true",
-        help="write only when the sprint changed or, between sprints, the "
-        "committed snapshot is half way to expiry",
+        help="write only when the sprint changed, the committed as_of is "
+        "unreadable, in the future or before the sprint's start while that sprint "
+        "is still running, or, between sprints, the committed snapshot is half "
+        "way to expiry",
     )
     args = parser.parse_args(argv)
 

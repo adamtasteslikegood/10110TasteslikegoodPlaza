@@ -35,6 +35,38 @@ spec-set versions, and no application release existed before `v0.1.22`.
   (20 of 20 runs each). The docstring says "any suspension" rather than
   "any await".
 
+### Fixed — `--if-due` owes nothing on an ended sprint, whatever `as_of` holds (PLZG-354)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now checks whether a sprint
+  with a readable end has ended before it looks at `as_of`. An unreadable or
+  future `as_of` on a sprint left open past its end used to rebuild and write
+  a snapshot that clause (b) then rejected; it is now reported as not due, like
+  every other ended-sprint case, so the run fails at one step until the sprint
+  is closed (PLZG-249). While the sprint is running both are still repaired,
+  and the `--if-due` help now says so. Follow-up to PLZG-351 (#507).
+
+### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
+
+- `scripts/validate_delivery_coordinates.py` clause (a) now also scans
+  `CONTRIBUTING.md` and `QUICKSTART.md`, so pointing a newcomer back at the
+  deprecated Jira project fails CI instead of relying on a reader to notice.
+  Frontmatter `status: HISTORICAL` or `SUPERSEDED` does not exempt them.
+- `CONTRIBUTING.md` step 4 cites `docs/delivery-coordinates.md` for the
+  deprecated key rather than naming it, which the widened check would flag.
+- `tests/spec_enforcement_matrix.sh` gains four clause (a) cases: both files
+  clean pass; either file naming the deprecated project fails, even when it
+  declares a history status.
+
+### Fixed — `--if-due` refreshes a bad `as_of` inside an unchanged sprint (PLZG-351)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now reports a refresh as owed
+  when the committed `as_of` is missing or not a timestamp, or falls before the
+  start of a sprint that is still running, even when that sprint's window
+  matches the board. Clause (b) rejects both, so the daily run used to skip the
+  refresh and leave `dev` red until someone ran the workflow with `force`. A
+  sprint left open past its end is still not owed a refresh, because none could
+  pass clause (b) until it is closed (PLZG-249).
+
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
@@ -45,7 +77,6 @@ and both guard runtime checks. Six failures in the M14 `cloud_git` test came fro
 the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
 now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
-
 
 ### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
 
