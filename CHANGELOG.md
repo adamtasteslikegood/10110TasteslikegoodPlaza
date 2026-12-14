@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `--if-due` owes nothing on an ended sprint, whatever `as_of` holds (PLZG-354)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now checks whether a sprint
+  with a readable end has ended before it looks at `as_of`. An unreadable or
+  future `as_of` on a sprint left open past its end used to rebuild and write
+  a snapshot that clause (b) then rejected; it is now reported as not due, like
+  every other ended-sprint case, so the run fails at one step until the sprint
+  is closed (PLZG-249). While the sprint is running both are still repaired,
+  and the `--if-due` help now says so. Follow-up to PLZG-351 (#507).
+
 ### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
 
 - `scripts/validate_delivery_coordinates.py` clause (a) now also scans
