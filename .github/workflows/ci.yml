@@ -245,6 +245,11 @@ jobs:
       - name: Verify Godot version
         run: godot --version
 
+      - name: Smoke test direct launch before the editor builds the script class cache
+        run: |
+          test ! -e .godot/global_script_class_cache.cfg
+          python3 scripts/run_headless.py smoke
+
       - name: Import project
         run: godot --headless --import
 
