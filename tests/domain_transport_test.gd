@@ -57,7 +57,7 @@ func _ready() -> void:
 		finish()
 		return
 	client.free()
-	get_tree().create_timer(20.0).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 20.0, func():
 		check(false, "domain transport timed out")
 		finish()
 	)

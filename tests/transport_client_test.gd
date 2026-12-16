@@ -15,7 +15,7 @@ var _incoming_npc: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	get_tree().create_timer(10.0).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 10.0, func():
 		_check(false, "transport acceptance timed out")
 		_finish()
 	)
