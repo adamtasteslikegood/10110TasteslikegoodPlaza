@@ -17,6 +17,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — domain HUD loads on a direct launch before import (PLZG-365, OFFICE-310)
+
+- `scenes/hud/domain_panel.gd` called `DomainStore` by its global `class_name`.
+  Godot registers global classes in the `.godot/` import cache, so launching a
+  fresh checkout before `godot --headless --import` failed to parse the script:
+  the office opened, the domain HUD had no script and its controls did nothing,
+  and the process still exited 0. CI imports first, which hid it. The panel now
+  preloads `domain_store.gd` as `DomainState`, as `ws_client.gd` already does.
+- New `tests/startup_test.tscn` instantiates `scenes/main.tscn` and requires both
+  HUDs to keep their production scripts. `scripts/run_headless.py startup` runs it
+  in the checkout; `cold_startup` runs it in a temporary copy with no `.godot/`.
+  CI runs `cold_startup` before the import step and `startup` after it, and
+  `npm test` does the same.
+
 ### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
 
 - The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,

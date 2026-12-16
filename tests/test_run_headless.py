@@ -16,6 +16,7 @@ SUCCESS_LINES = {
     "conversation_store": "conversation_store_test: OK — 579 checks passed.",
     "transport_client": "transport_client_test: OK — 155 checks passed.",
     "dialogue_panel": "dialogue_panel_test: OK — 221 checks passed.",
+    "startup": "startup_test: OK — 2 checks passed.",
 }
 
 
@@ -100,6 +101,43 @@ class HeadlessGateTests(unittest.TestCase):
         for scene, line in SUCCESS_LINES.items():
             with self.subTest(scene=scene):
                 self.assertEqual(self.run_gate(scene, line, status=7).returncode, 7)
+
+    def test_cold_startup_runs_the_startup_scene_without_an_import_cache(self):
+        self.engine.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "project = Path(sys.argv[sys.argv.index('--path') + 1])\n"
+            "cold = (\n"
+            f"    project.resolve() != Path({str(ROOT)!r}).resolve()\n"
+            "    and not (project / '.godot').exists()\n"
+            "    and not (project / '.git').exists()\n"
+            "    and (project / 'project.godot').is_file()\n"
+            "    and (project / sys.argv[-1]).is_file()\n"
+            "    and sys.argv[-1] == 'tests/startup_test.tscn'\n"
+            ")\n"
+            "sys.stdout.write(os.environ['GATE_OUTPUT'] if cold else 'warm\\n')\n"
+            "sys.exit(0)\n"
+        )
+        with tempfile.TemporaryDirectory() as scratch:
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/run_headless.py"), "cold_startup"],
+                env={
+                    **os.environ,
+                    "GODOT_BIN": str(self.engine),
+                    "GATE_OUTPUT": SUCCESS_LINES["startup"],
+                    "TMPDIR": scratch,
+                },
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(list(Path(scratch).iterdir()), [])
+
+    def test_cold_startup_requires_the_startup_marker(self):
+        result = self.run_gate("cold_startup", SUCCESS_LINES["smoke"])
+        self.assertEqual(result.returncode, 1, result.stdout)
 
     def test_timeout_propagates_with_the_existing_bound(self):
         def hung_engine(command, **kwargs):

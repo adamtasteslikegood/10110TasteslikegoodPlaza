@@ -245,11 +245,17 @@ jobs:
       - name: Verify Godot version
         run: godot --version
 
+      # A fresh checkout launched before any import has no class_name cache;
+      # a HUD script that names a global class there fails to parse while the
+      # process still exits 0 (OFFICE-310). Runs in a copy with no .godot/.
+      - name: Cold startup (before import)
+        run: python3 scripts/run_headless.py cold_startup
+
       - name: Import project
         run: godot --headless --import
 
       - name: Headless smoke test
-        run: python3 scripts/run_headless.py smoke
+        run: python3 scripts/run_headless.py smoke startup
 
       - name: M11 store, transport and panel acceptance
         run: python3 scripts/run_headless.py conversation_store transport_client dialogue_panel
