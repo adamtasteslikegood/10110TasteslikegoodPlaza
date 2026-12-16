@@ -17,7 +17,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
-### Fixed — dialogue-panel test passes at any fixed frame rate and time scale (PLZG-363, OFFICE-308)
+### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
 
 - The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
   which counts game time. At `--fixed-fps` frames run unthrottled, and the
@@ -34,7 +34,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   because the root viewport cannot report a headless pointer. Desktop (X11)
   paths are unchanged.
 - All 291 checks pass with no flags, at `--fixed-fps` 5, 15, 30, 60, 120 and
-  1000, and at `--time-scale 8`. Test-only change.
+  1000, and at `--time-scale 8`. Very slow time scales are not supported: the
+  drag helper waits 0.08 s of game time, so `--time-scale 0.001` still exceeds
+  the 20 s watchdog. Test-only change.
 
 ### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
 
