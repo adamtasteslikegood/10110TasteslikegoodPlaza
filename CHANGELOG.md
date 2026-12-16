@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — wire-order bridge tests no longer race the memory-save deadline (PLZG-371, OFFICE-316)
+
+- `test_back_to_back_runs_reach_the_socket_in_order` failed once on CI under
+  load: the first Run's save outlasted project memory's one-second operation
+  deadline (`memory_deadline`), so the second Run failed readiness with
+  `memory_unavailable` and the order was never reached. The deadline is now the
+  module constant `OPERATION_DEADLINE_SECONDS` (still 1.0 s; production
+  behaviour is unchanged), and this test and its in-memory sibling raise it to
+  60 s through an `unhurried_memory` fixture. The deadline itself stays covered
+  by `test_project_memory.py` and `test_short_lock_contention.py`.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12

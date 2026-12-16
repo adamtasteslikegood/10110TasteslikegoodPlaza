@@ -21,6 +21,7 @@ from uuid import uuid4
 from bridge import project_files as files
 from bridge.workspace import ExecutionWorkspace, ProjectInspection, _decode
 
+OPERATION_DEADLINE_SECONDS = 1.0
 CAPS = {"todo": 16384, "handoff": 16384, "progress": 32768}
 SECTIONS = ("Goal", "Active work", "Decisions", "Evidence", "Blockers", "Next action")
 STATES = {"pending", "success", "error", "cancelled", "interrupted"}
@@ -271,7 +272,7 @@ class ProjectMemoryStore:
 
     @contextmanager
     def _operation(self, *, create=False):
-        deadline = time.monotonic() + 1.0
+        deadline = time.monotonic() + OPERATION_DEADLINE_SECONDS
 
         def check():
             if time.monotonic() >= deadline:
