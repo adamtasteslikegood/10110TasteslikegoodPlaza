@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — review hook reads `gh pr view`'s flags, not quoted text (PLZG-226, OFFICE-152)
+
+- `.claude/hooks/pretooluse-pr-review-nudge.sh` no longer denies a
+  `gh pr comment --body '...'` whose text only quotes "gh pr view --comments";
+  quoted spans become a placeholder word before the check, so the reply gets
+  the reply nudge instead. It now denies every spelling gh accepts for the flag,
+  including bundled short flags (`-wc`, `-cw`) and `--comments=true`, and
+  reads `-R`, `-q`, `-t`, `--repo`, `--jq`, `--template` and `--json`
+  values as values, so `-Rc`, `--comments=false` and `-- -c` are not denied.
+  Three cases in `tests/test_pr_merge_guard.py`; seven of their subtests fail on
+  the previous hook.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12

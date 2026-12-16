@@ -154,6 +154,51 @@ class MergeGuardTests(unittest.TestCase):
         self.assertIn("Use gh api instead", output["permissionDecisionReason"])
         self.assertEqual(calls, [])
 
+    def test_view_comments_denied_in_every_spelling_gh_accepts(self):
+        for command in (
+            "gh pr view 227 --comments",
+            "gh pr view 227 -c",
+            "gh pr view 227 -wc",
+            "gh pr view 227 -cw",
+            "gh pr view --comments=true 227",
+            "git status&&gh pr view 227 -wc",
+            "gh pr view 227 --jq '.title' -c",
+            'gh pr view 227 -t "{{.title}}" -wc',
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output.get("permissionDecision"), "deny", output)
+                self.assertIn("Use gh api instead", output["permissionDecisionReason"])
+                self.assertEqual(calls, [])
+
+    def test_view_without_comments_flag_is_not_denied(self):
+        for command in (
+            "gh pr view 227 --comments=false",
+            "gh pr view 227 -c=false",
+            "gh pr view 227 -Rc",
+            "gh pr view 227 -R c",
+            "gh pr view 227 --json comments",
+            "gh pr view 227 -- -c",
+            "gh pr view 227 | grep -c open",
+            "gh pr view 227 --web",
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertNotEqual(output.get("permissionDecision"), "deny", output)
+                self.assertEqual(calls, [])
+
+    def test_reply_quoting_view_comments_gets_reply_nudge_not_deny(self):
+        for command in (
+            "gh pr comment 226 --body 'Avoid gh pr view --comments because it is incomplete'",
+            'gh pr comment 226 --body "gh pr view 5 -c; misses review bodies"',
+            'gh pr comment 226 --body "first line\ngh pr view 5 -c"',
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertNotIn("permissionDecision", output)
+                self.assertIn("receiving-code-review", output["additionalContext"])
+                self.assertEqual(calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()
