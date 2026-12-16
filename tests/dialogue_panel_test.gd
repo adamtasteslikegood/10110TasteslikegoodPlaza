@@ -89,7 +89,7 @@ func connect_bridge() -> void:
 	check(BridgeClient.is_bridge_connected(), "real bridge socket opens")
 
 func reveal(characters: int) -> void:
-	hud._process((characters + 0.5) / hud.CHARS_PER_SECOND)
+	hud._process((floorf(hud._revealed) + characters + 0.001 - hud._revealed) / hud.CHARS_PER_SECOND)
 	await frames(3)
 
 func approach(id: String) -> void:
