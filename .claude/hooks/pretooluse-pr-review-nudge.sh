@@ -9,9 +9,11 @@
 # blocking decision always wins regardless of where its subcommand sits
 # in the chain. File order == priority order:
 #
-# 1. GH PR VIEW REDIRECT (deny): fires before `gh pr view --comments`.
-#    DENIES the call — it misses review-body comments and suppressed
-#    co-pilot reviews. Redirects to the `gh api` method.
+# 1. GH PR VIEW REDIRECT (deny): fires before `gh pr view --comments`,
+#    in any spelling gh accepts (`-c`, `-wc`, `--comments=true`), but
+#    not on quoted text that only mentions it. DENIES the call — it misses
+#    review-body comments and suppressed co-pilot reviews. Redirects to
+#    the `gh api` method.
 #
 # 2. MERGE GUARD (deny / pass / ask): fires before `gh pr merge` and
 #    checks the PR's review threads itself (`D-031`, `PLZG-278`).
@@ -57,10 +59,77 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # ===================================================================
 
 # --- gh pr view --comments redirect (wrong tool) — DENY ---
-# Single regex so the --comments/-c flag is scoped to THIS `gh pr view`
-# invocation: `[^&|;]*` cannot cross a command separator, so a later
-# `bash -c` / `grep -c` in a compound command no longer false-positives.
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments|-c)([[:space:]]|$)'; then
+# Quoted spans are replaced by a placeholder word first: a
+# `gh pr comment --body '...'` that only quotes the phrase
+# "gh pr view --comments" is a reply, not a view (PLZG-226). A word rather
+# than nothing, so a quoted value such as `--jq '.title'` still occupies
+# its argument slot and the flag after it is read as a flag. What is left is cut at command separators, so a later
+# `bash -c` / `grep -c` in a compound command cannot match, and each
+# `gh pr view` is read flag by flag, the way gh's flag parser reads it.
+
+# 0 when a pflag boolean value is false; gh rejects anything else.
+pv_false() {
+  case "$1" in
+    0 | f | F | false | FALSE | False) return 0 ;;
+  esac
+  return 1
+}
+
+# 0 when the words after `gh pr view` turn on --comments. -R, -q and -t
+# take a value, so a `c` after one of them in a bundle such as `-Rc` is
+# that value, not the flag; -w and -c are booleans and bundle (`-wc`).
+pv_wants_comments() {
+  local tok rest ch skip=0
+  set -f
+  # shellcheck disable=SC2086
+  set -- ${1#*view}
+  set +f
+  for tok in "$@"; do
+    if [ "$skip" -eq 1 ]; then
+      skip=0
+      continue
+    fi
+    case "$tok" in
+      --) return 1 ;;
+      --comments) return 0 ;;
+      --comments=*) pv_false "${tok#--comments=}" || return 0 ;;
+      --repo | --jq | --template | --json) skip=1 ;;
+      --*) ;;
+      -?*)
+        rest="${tok#-}"
+        while [ -n "$rest" ]; do
+          ch="${rest:0:1}"
+          rest="${rest:1}"
+          case "$ch" in
+            c)
+              if [ "${rest:0:1}" = "=" ]; then
+                pv_false "${rest:1}" || return 0
+                break
+              fi
+              return 0
+              ;;
+            R | q | t)
+              [ -n "$rest" ] || skip=1
+              break
+              ;;
+          esac
+        done
+        ;;
+    esac
+  done
+  return 1
+}
+
+pv_bare="$(printf '%s' "$cmd" | jq -Rrs 'gsub("\"[^\"]*\""; "_") | gsub("'"'"'[^'"'"']*'"'"'"; "_")' 2>/dev/null || true)"
+pv_deny=0
+while IFS= read -r pv_seg; do
+  [ -n "$pv_seg" ] || continue
+  if pv_wants_comments "$pv_seg"; then
+    pv_deny=1
+    break
+  fi
+done <<<"$(printf '%s' "$pv_bare" | grep -Eo '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+view([[:space:]][^&|;]*)?' || true)"
+if [ "$pv_deny" -eq 1 ]; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use gh api instead -- gh pr view --comments misses review-body comments and suppressed co-pilot reviews","additionalContext":"WRONG TOOL: `gh pr view --comments` only shows issue-style comments, NOT inline review comments or suppressed co-pilot reviews. Use ALL THREE gh api endpoints (add `--paginate` to each so nothing past page 1 is missed): `gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments` (inline diff comments), `gh api --paginate repos/{owner}/{repo}/issues/{number}/comments` (top-level conversation comments), and `gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews` (submitted review summaries -- prose feedback in a review `.body` with no inline comments appears in NONE of the others; check both `.body` and `.state`)."}}
 JSON
