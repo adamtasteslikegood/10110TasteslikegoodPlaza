@@ -621,6 +621,7 @@ def test_bridge_child_env_removes_only_harness_names_and_preserves_runtime_bindi
     monkeypatch,
 ):
     monkeypatch.setenv("PLAZA_REQUIRE_GODOT", "1")
+    monkeypatch.setenv("PLAZA_REQUIRE_GIT", "1")
     monkeypatch.setenv("PLAZA_M12_LIVE", "1")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture-secret")
     monkeypatch.setenv("HTTPS_PROXY", "http://fixture-proxy")
@@ -628,6 +629,7 @@ def test_bridge_child_env_removes_only_harness_names_and_preserves_runtime_bindi
     monkeypatch.setenv("PLAZA_DOMAIN_MAX_BUDGET_USD", "50")
     env = module().bridge_environment()
     assert "PLAZA_REQUIRE_GODOT" not in env and "PLAZA_M12_LIVE" not in env
+    assert "PLAZA_REQUIRE_GIT" not in env
     assert env["ANTHROPIC_API_KEY"] == "fixture-secret"
     assert env["HTTPS_PROXY"] == "http://fixture-proxy"
     assert env["SSL_CERT_FILE"] == "/fixture-ca"

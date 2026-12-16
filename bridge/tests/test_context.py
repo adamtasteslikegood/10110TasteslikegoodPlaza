@@ -292,7 +292,9 @@ async def test_chief_invalid_context_prevents_reviewer_backend(tmp_path, monkeyp
     from types import SimpleNamespace
     from bridge.project_service import review_repository
     from bridge.repository_setup import build_init_proposal
+    from bridge.tests.git_gate import require_git
 
+    require_git()
     (tmp_path / "PLAZA_AGENTS.md").write_bytes(b"\xff")
     backend = SimpleNamespace(complete=AsyncMock())
     engine = SimpleNamespace(_backend=backend, model="model")

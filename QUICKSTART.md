@@ -158,7 +158,9 @@ clients do not supply filesystem paths or switch projects within a session.
 
 M12 requires Git with linked worktrees, `--no-lazy-fetch`,
 `--no-optional-locks`, `rev-parse --path-format=absolute` and `show-ref --exists`.
-Unsupported Git fails closed; do not remove those flags. Safe project files and
+Unsupported Git fails closed; do not remove those flags. On Git without
+`--no-lazy-fetch` (before 2.44), bridge tests that need the bridge's Git skip
+with the found version; `PLAZA_REQUIRE_GIT=1` makes them fail instead, as CI does. Safe project files and
 stable locks require POSIX `O_NOFOLLOW`, `O_DIRECTORY`, directory fsync and
 `fcntl.flock`. Native Windows support is not established by the venv example.
 A worktree and readiness hook provide cooperative isolation, not a host/network
