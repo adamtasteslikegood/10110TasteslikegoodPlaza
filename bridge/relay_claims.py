@@ -1,4 +1,9 @@
-"""Opt-in relay work claims for domain sessions; off unless RELAY_WORK_REPO is set.
+"""Relay work claims for domain sessions, on by default (RELAY in bridge/config.json).
+
+RELAY picks the settings: ``on`` reads ~/.config/plaza/relay.env, ``local`` reads
+~/.config/plaza/relay-local.env and accepts only a relay on this machine, and
+``off`` makes no claims. A missing file leaves the shell's variables in charge;
+with no RELAY_WORK_REPO there either, the bridge runs without claims.
 
 Each domain is one claim, ref ``plaza:<domain_id>``, on the work board of the repo
 named by RELAY_WORK_REPO (``owner/name``) at the relay pinned by PR_GATE_RELAY_URL.
@@ -22,14 +27,23 @@ import hashlib
 import math
 import os
 import re
+import ipaddress
 import socket
+import ssl
 import stat
 import tempfile
+import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bridge.relay_work import RelayDown, RelayRefused, RelayWork, new_secret
+from bridge.relay_work import (
+    RelayDown,
+    RelayRefused,
+    RelayWork,
+    _NoRedirect,
+    new_secret,
+)
 
 REF_PREFIX = "plaza:"
 MAX_BEAT_SECONDS = 60
@@ -45,6 +59,12 @@ FLUSH_SECONDS = 15.0
 # GitHub's own name rules, so the repo can't reshape the claim endpoint's path.
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 DEFAULT_SECRET_FILE = Path.home() / ".config" / "plaza" / "relay-work-secret"
+# Where RELAY's settings files live; read at call time so tests can move it.
+CONFIG_DIR = Path.home() / ".config" / "plaza"
+RELAY_FILES = {"on": "relay.env", "local": "relay-local.env"}
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# Relay credentials stay out of logs and transcripts.
+_CREDENTIALS = ("PR_GATE_RELAY_CLIENT_SECRET", "PR_GATE_RELAY_TOKEN")
 
 
 class ClaimRefused(Exception):
@@ -84,19 +104,35 @@ def _secret(path: Path) -> str:
     return secret
 
 
-def _check_url(url: str) -> None:
+def _is_local(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _check_url(url: str, *, local: bool = False) -> None:
     """An https origin with a host, so a bad pin fails at startup, not as 'relay down'.
 
     The credential travels in headers: never send it in cleartext. The client
     appends /v1/<repo>/work, and pr-lifecycle pins the same value as an origin,
-    so a path, query, fragment or user-info has no place here.
+    so a path, query, fragment or user-info has no place here. A ``local``
+    relay must be on this machine, and only there may it be plain http.
     """
     try:
         parts = urlsplit(url)
         port = parts.port  # raises on a malformed port
     except ValueError:
         raise ValueError("PR_GATE_RELAY_URL is not a valid URL") from None
-    if parts.scheme.lower() != "https" or not parts.hostname:
+    if local and not (parts.hostname and _is_local(parts.hostname)):
+        raise ValueError(
+            "RELAY is local, so PR_GATE_RELAY_URL must name this machine "
+            "(localhost or a loopback address)"
+        )
+    schemes = ("https", "http") if local else ("https",)
+    if parts.scheme.lower() not in schemes or not parts.hostname:
         raise ValueError("PR_GATE_RELAY_URL must be an https URL with a host")
     if (
         parts.path not in ("", "/")
@@ -124,14 +160,105 @@ def _headers(environ: Mapping[str, str]) -> dict[str, str]:
     )
 
 
+def relay_redactions(environ: Mapping[str, str]) -> tuple[str, ...]:
+    """Relay secrets always; the client ID too, once it is long enough to be one.
+
+    Redaction is a plain text replace, so a short dev ID such as ``bridge`` would
+    blank out ordinary words and paths. Real Access client IDs are long.
+    """
+    values = [environ.get(name, "") for name in _CREDENTIALS]
+    client_id = environ.get("PR_GATE_RELAY_CLIENT_ID", "")
+    if len(client_id) >= 16:
+        values.append(client_id)
+    return tuple(values)
+
+
+def read_relay_file(path: Path, environ: Mapping[str, str]) -> tuple[dict, set]:
+    """``environ`` with the file applied as ``.`` would, and the names it set.
+
+    The relay's own env files are shell: ``export NAME=value``, ``NAME=value``,
+    ``unset NAME ...``, blank lines and ``#`` comments. A value may be wrapped
+    in one pair of single or double quotes; nothing else is expanded. A line
+    that is none of these is an error naming only its number, never its text.
+    """
+    result, assigned = dict(environ), set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        words = line.split()
+        if words[0] == "unset" and all(_NAME.fullmatch(w) for w in words[1:]):
+            for name in words[1:]:
+                result.pop(name, None)
+                assigned.discard(name)
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        name, equals, value = line.partition("=")
+        if not equals or _NAME.fullmatch(name) is None:
+            raise ValueError(f"{path} line {number} is not NAME=value")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        result[name] = value
+        assigned.add(name)
+    return result, assigned
+
+
+def load_relay_claims(
+    mode: str,
+    environ: Mapping[str, str] | None = None,
+    config_dir: Path | None = None,
+) -> tuple["RelayClaims | None", str]:
+    """The claims RELAY asks for, and one line saying which relay, or why none.
+
+    A settings file that is there but unreadable, or that leaves a half-made
+    setting, is a ValueError or OSError, so the bridge stops at startup rather
+    than run without the claims it was asked for.
+    """
+    if mode == "off":
+        return None, "Relay claims off: RELAY is off"
+    if mode not in RELAY_FILES:
+        raise ValueError("RELAY must be on, local or off")
+    environ = dict(os.environ if environ is None else environ)
+    path = (CONFIG_DIR if config_dir is None else config_dir) / RELAY_FILES[mode]
+    assigned, loaded = set(), path.exists()
+    if loaded:
+        if not path.is_file():
+            raise ValueError(f"{path} must be a regular file")
+        environ, assigned = read_relay_file(path, environ)
+    source = str(path) if loaded else "the environment"
+    if not environ.get("RELAY_WORK_REPO", "").strip():
+        if loaded:
+            raise ValueError(f"{path} must set RELAY_WORK_REPO")
+        return None, (
+            f"Relay claims off: no {path} and no RELAY_WORK_REPO in the environment"
+        )
+    claims = RelayClaims.from_env(environ, local=mode == "local")
+    if "SSL_CERT_FILE" in assigned:
+        # RelayWork trusts the process's SSL_CERT_FILE; the file's own wins here.
+        cafile = environ["SSL_CERT_FILE"] or None
+        work = claims.work
+        work.context = ssl.create_default_context(cafile=cafile)
+        work.opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=work.context), _NoRedirect()
+        )
+    claims.redactions = relay_redactions(environ)
+    kind = "Local relay" if mode == "local" else "Relay"
+    url = environ["PR_GATE_RELAY_URL"].strip()
+    repo = environ["RELAY_WORK_REPO"].strip()
+    return claims, f"{kind} claims on: {url} for {repo}, from {source}"
+
+
 class RelayClaims:
     """The bridge's relay settings; makes one DomainClaim per domain generation."""
 
     def __init__(self, work: RelayWork, *, every: float = 30.0):
         self.work, self.every = work, every
+        self.redactions: tuple[str, ...] = ()
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None):
+    def from_env(cls, environ: Mapping[str, str] | None = None, *, local=False):
         """None unless RELAY_WORK_REPO is set; a half-made setting is a ValueError."""
         environ = os.environ if environ is None else environ
         repo = environ.get("RELAY_WORK_REPO", "").strip()
@@ -143,7 +270,7 @@ class RelayClaims:
         url = environ.get("PR_GATE_RELAY_URL", "").strip()
         if not url:
             raise ValueError("RELAY_WORK_REPO needs PR_GATE_RELAY_URL")
-        _check_url(url)
+        _check_url(url, local=local)
         every = float(environ.get("RELAY_WORK_BEAT_SECONDS") or 30)
         # Beats must land well inside the relay's 120 s lease, or it lapses.
         if not (math.isfinite(every) and 5 <= every <= MAX_BEAT_SECONDS):

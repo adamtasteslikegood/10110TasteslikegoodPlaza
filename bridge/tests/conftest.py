@@ -46,6 +46,14 @@ def runtime_archive(runtime_config):
 
 
 @pytest.fixture(autouse=True)
+def no_machine_relay_settings(tmp_path_factory, monkeypatch):
+    """RELAY is on by default: never let a developer's own relay.env reach a test."""
+    monkeypatch.setattr(
+        "bridge.relay_claims.CONFIG_DIR", tmp_path_factory.mktemp("plaza-config")
+    )
+
+
+@pytest.fixture(autouse=True)
 def forbid_live_model_transports(monkeypatch):
     """A missed fake fails closed before Claude launch or provider HTTP."""
     # An ambient (even empty) base URL would redirect fake-transport clients.

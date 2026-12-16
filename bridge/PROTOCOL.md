@@ -383,9 +383,24 @@ Shutdown drains domains, then owned NPC/setup/IO, then detaches the memory run,
 and closes recording. Pending unsaved intent prevents clean run detach. No path
 resets, cleans, merges, deletes operator edits, or claims host/network sandboxing.
 
-### Relay work claims (opt-in)
+### Relay work claims (on by default)
 
-Off unless `RELAY_WORK_REPO` (`owner/name`) is set when the bridge starts. Then
+`RELAY` in `bridge/config.json` (or `PLAZA_RELAY`) picks the settings: `on`
+(default) reads `~/.config/plaza/relay.env`, `local` reads
+`~/.config/plaza/relay-local.env` and accepts only a relay on this machine
+(`localhost` or a loopback address, where plain `http` is allowed too), and `off`
+makes no claims. The file is the relay's own shell env-file format (`export
+NAME=value`, `unset NAME`, comments) and is applied over the shell's variables as
+sourcing it would; nothing in it is expanded, and credentials stay out of the
+repo. A file that sets `SSL_CERT_FILE` (a local TLS relay) is trusted for the
+relay alone. With no file the shell's variables are used as before; with no
+`RELAY_WORK_REPO` there either, the bridge runs without claims. At startup the
+bridge prints which relay it uses (`Relay claims on: <url> for <repo>, from
+<file>`) or why claims are off. A file that is there but names no
+`RELAY_WORK_REPO`, has a line that is not `NAME=value`, or leaves a half-made
+setting stops the bridge with a configuration error.
+
+Claims are made when `RELAY_WORK_REPO` (`owner/name`) is set. Then
 each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
 the pr-gate relay (`pr-lifecycle-relay`, adamtasteslikegood/codex-pr-review-gate-cc).
 The settings are pr-lifecycle's own: `PR_GATE_RELAY_URL`, and either

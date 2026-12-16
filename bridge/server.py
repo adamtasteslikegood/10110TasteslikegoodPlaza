@@ -38,7 +38,7 @@ from bridge.connection import ConnectionState
 from bridge.project_service import ProjectService, REFERRAL
 from bridge.project_memory import TurnIntent
 from bridge.readiness import owned_io
-from bridge.relay_claims import RelayClaims
+from bridge.relay_claims import load_relay_claims, relay_redactions
 from bridge.application_state import StateError
 from bridge.state_coordinator import (
     StateCoordinator,
@@ -890,46 +890,35 @@ class BridgeServer:
 
 
 # Relay credentials stay out of logs and transcripts (bridge.relay_claims).
-_RELAY_CREDENTIALS = ("PR_GATE_RELAY_CLIENT_SECRET", "PR_GATE_RELAY_TOKEN")
-
-
-def _relay_redactions(environ):
-    """Relay secrets always; the client ID too, once it is long enough to be one.
-
-    Redaction is a plain text replace, so a short dev ID such as ``bridge`` would
-    blank out ordinary words and paths. Real Access client IDs are long.
-    """
-    values = [environ.get(name, "") for name in _RELAY_CREDENTIALS]
-    client_id = environ.get("PR_GATE_RELAY_CLIENT_ID", "")
-    if len(client_id) >= 16:
-        values.append(client_id)
-    return tuple(values)
+_relay_redactions = relay_redactions
 
 
 async def serve(*, stop_event: asyncio.Event | None = None):
     """Process composition root: load once, then construct network clients."""
     try:
         config = load_config()
-        claims = RelayClaims.from_env()
+        # RELAY in config.json picks the relay settings file; says which, or why none.
+        claims, relay_note = load_relay_claims(config.relay)
         # None unless CLOUD_DOMAINS names a department; a half-made setting stops here.
         cloud = CloudRunner.from_env(config)
     except (ConfigError, ValueError, OSError) as exc:
         print(f"Bridge configuration error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
+    print(relay_note, file=sys.stderr)
     recorder = BridgeRecorder(
         config,
         Path.cwd().name,
         redactions=(
             *(os.environ.get(name, "") for name in _SDK_ENV_PASSTHROUGH),
             *_relay_redactions(os.environ),
+            *(() if claims is None else claims.redactions),
             *(() if cloud is None else cloud.redactions()),
         ),
     )
     server = None
     clean = False
     try:
-        # Relay claims and cloud departments are opt-in; without them the
-        # composition is unchanged.
+        # Without relay claims or cloud departments the composition is unchanged.
         extra = {} if claims is None else dict(claims=claims)
         if cloud is not None:
             extra["cloud"] = cloud

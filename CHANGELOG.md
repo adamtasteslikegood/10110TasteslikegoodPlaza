@@ -17,6 +17,22 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the bridge connects to the claims relay by default (PLZG-369, OFFICE-314)
+
+- Relay work claims were on only when the bridge started from a shell that had
+  sourced the relay variables, and the bridge said nothing when they were
+  missing, so the relay sat unused from 2026-11-22 to 2026-12-16. `RELAY` in
+  `bridge/config.json` (or `PLAZA_RELAY`) is now `on` by default and reads
+  `~/.config/plaza/relay.env`; `local` reads `~/.config/plaza/relay-local.env`
+  and accepts only a relay on this machine; `off` makes no claims. With no file
+  the shell's variables still work, and with none at all the bridge runs without
+  claims. At startup it prints which relay it uses, or why claims are off.
+- This touches two guarded sources (`bridge/config.py`, `bridge/server.py`), so
+  the guard probe was run again on this source (27aab79) in both permission
+  modes on 2026-12-16 (33 cases each, all accepted, no errors) and
+  `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
+  reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
+
 ### Fixed — domain chat controls work before the first editor import (PLZG-365)
 
 - Directly launching the game could open the office without a working domain
