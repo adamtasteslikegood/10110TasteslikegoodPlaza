@@ -376,19 +376,33 @@ does not change an established binding.
 | `upgrade_required`, `stale_execution`, `stale_domain_revision` | Protocol version or lifecycle/execution fencing failed |
 | `state_store_busy`, `state_store_invalid`, `state_store_unsupported`, `state_store_quota`, `state_store_failed`, `state_store_uncertain` | Visible storage failure; no automatic fallback or empty recreation |
 | `cleanup_failed` | Cleanup is unconfirmed; ownership/evidence retained |
-| `work_claimed` | Opt-in relay claims: another runtime's bridge or agent holds this domain's live claim; Start is refused, or a later Run once the claim was lost (the session stays up) |
-| `relay_refused` | Opt-in relay claims: the relay refused the claim (credential, grant or request) or gave an answer the bridge can't use; Start is refused, or a later Run needing a re-claim (the session stays up) |
+| `work_claimed` | Relay claims: another runtime's bridge or agent holds this domain's live claim; Start is refused, or a later Run once the claim was lost (the session stays up) |
+| `relay_refused` | Relay claims: the relay refused the claim (credential, grant or request) or gave an answer the bridge can't use; Start is refused, or a later Run needing a re-claim (the session stays up) |
 
 Shutdown drains domains, then owned NPC/setup/IO, then detaches the memory run,
 and closes recording. Pending unsaved intent prevents clean run detach. No path
 resets, cleans, merges, deletes operator edits, or claims host/network sandboxing.
 
-### Relay work claims (opt-in)
+### Relay work claims
 
-Off unless `RELAY_WORK_REPO` (`owner/name`) is set when the bridge starts. Then
-each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
+The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
+
+- `on` (the default): the hosted relay, with the settings in
+  `~/.config/plaza/relay.env`.
+- `local`: a relay on this machine, with the settings in
+  `~/.config/plaza/relay-local.env`; an address on another machine is refused.
+- `off`: never connect, whatever the environment or the files hold.
+
+With no file, the bridge runs without claims. At startup it prints `Relay claims:`
+and either the board's address or why claims are off. Each file holds
+`NAME=value` lines, `export` allowed; the bridge makes it mode 0600 and runs
+nothing in it. If the environment sets `RELAY_WORK_REPO`, `on` takes every setting
+from the environment instead; the two are never mixed, apart from the
+`RELAY_WORK_*` options below. [Quick start](../QUICKSTART.md#relay-claims) has the setup.
+
+With claims on, each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
 the pr-gate relay (`pr-lifecycle-relay`, adamtasteslikegood/codex-pr-review-gate-cc).
-The settings are pr-lifecycle's own: `PR_GATE_RELAY_URL`, and either
+The settings are `RELAY_WORK_REPO` (`owner/name`) and pr-lifecycle's own: `PR_GATE_RELAY_URL`, and either
 `PR_GATE_RELAY_CLIENT_ID` with `PR_GATE_RELAY_CLIENT_SECRET` (an Access service
 token) or `PR_GATE_RELAY_TOKEN`. Optional: `RELAY_RUNTIME` (default `bridge`),
 `RELAY_WORK_HOLDER` (default `bridge@<host>`, printable ASCII, at most 187 characters; the bridge

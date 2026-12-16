@@ -1,4 +1,9 @@
-"""Opt-in relay work claims for domain sessions; off unless RELAY_WORK_REPO is set.
+"""Relay work claims for domain sessions: on when this machine holds a credential.
+
+The RELAY setting picks the relay (``relay_settings``): ``on`` reads relay.env in
+~/.config/plaza, ``local`` reads relay-local.env there, ``off`` never connects. A
+missing file means no claims, not an error. RELAY_WORK_REPO in the environment
+replaces relay.env.
 
 Each domain is one claim, ref ``plaza:<domain_id>``, on the work board of the repo
 named by RELAY_WORK_REPO (``owner/name``) at the relay pinned by PR_GATE_RELAY_URL.
@@ -22,14 +27,23 @@ import hashlib
 import math
 import os
 import re
+import shlex
 import socket
+import ssl
 import stat
 import tempfile
+import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bridge.relay_work import RelayDown, RelayRefused, RelayWork, new_secret
+from bridge.relay_work import (
+    RelayDown,
+    RelayRefused,
+    RelayWork,
+    _NoRedirect,
+    new_secret,
+)
 
 REF_PREFIX = "plaza:"
 MAX_BEAT_SECONDS = 60
@@ -44,7 +58,25 @@ QUEUE_MAX = 20
 FLUSH_SECONDS = 15.0
 # GitHub's own name rules, so the repo can't reshape the claim endpoint's path.
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
-DEFAULT_SECRET_FILE = Path.home() / ".config" / "plaza" / "relay-work-secret"
+CONFIG_DIR = Path.home() / ".config" / "plaza"
+DEFAULT_SECRET_FILE = CONFIG_DIR / "relay-work-secret"
+# One credential file per RELAY mode; "off" has none.
+RELAY_FILES = {"on": "relay.env", "local": "relay-local.env"}
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# Tuning, never a credential or an address, so the environment may set it.
+_OPTIONS = ("RELAY_WORK_HOLDER", "RELAY_WORK_BEAT_SECONDS", "RELAY_WORK_SECRET_FILE")
+_FILE_KEYS = frozenset(
+    {
+        "PR_GATE_RELAY_URL",
+        "PR_GATE_RELAY_CLIENT_ID",
+        "PR_GATE_RELAY_CLIENT_SECRET",
+        "PR_GATE_RELAY_TOKEN",
+        "RELAY_RUNTIME",
+        "RELAY_WORK_REPO",
+        "SSL_CERT_FILE",
+        *_OPTIONS,
+    }
+)
 
 
 class ClaimRefused(Exception):
@@ -53,6 +85,82 @@ class ClaimRefused(Exception):
     def __init__(self, code: str, detail: str = ""):
         super().__init__(detail or code)
         self.code = code
+
+
+def _read_settings(path: Path) -> dict[str, str] | None:
+    """The relay names in a shell-style env file, or None when there is no file.
+
+    The relay's own ``export NAME=value`` files work as they are. Nothing is run or
+    expanded, other names are ignored, and errors name a line, never its text.
+    """
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"{path} must be a regular file")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        os.chmod(path, 0o600)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} could not be read") from None
+    values = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith(("#", "unset ")):
+            continue
+        name, equals, raw = line.removeprefix("export ").partition("=")
+        try:
+            words = shlex.split(raw, comments=True)
+        except ValueError:
+            words = None
+        if not equals or words is None or len(words) > 1:
+            raise ValueError(f"{path} line {number} must be NAME=value")
+        if name.strip() in _FILE_KEYS:
+            values[name.strip()] = words[0] if words else ""
+    return values
+
+
+def relay_settings(
+    mode: str, environ: Mapping[str, str] | None = None
+) -> tuple[Mapping[str, str], str]:
+    """Settings for ``RelayClaims.from_env``, and why they are empty if they are.
+
+    They come whole from one place, so a credential never meets another relay's
+    address: the environment if it names RELAY_WORK_REPO (``on`` only), else the
+    mode's file.
+    """
+    environ = os.environ if environ is None else environ
+    if mode == "off":
+        return {}, 'RELAY is "off"'
+    if mode == "on" and environ.get("RELAY_WORK_REPO", "").strip():
+        return environ, ""
+    path = CONFIG_DIR / RELAY_FILES[mode]
+    values = _read_settings(path)
+    if values is None:
+        return {}, f"{path} does not exist"
+    if not values.get("RELAY_WORK_REPO", "").strip():
+        raise ValueError(f"{path} must set RELAY_WORK_REPO")
+    if mode == "local":
+        url = values.get("PR_GATE_RELAY_URL", "").strip()
+        _check_url(url)
+        if urlsplit(url).hostname not in _LOCAL_HOSTS:
+            raise ValueError(f'RELAY is "local", but {path} names another machine')
+    values.update({name: environ[name] for name in _OPTIONS if environ.get(name)})
+    return values, ""
+
+
+def _trust(work: RelayWork, cafile: str) -> None:
+    """Trust the CA a settings file names, for this client only."""
+    try:
+        context = ssl.create_default_context(cafile=cafile)
+    except OSError:
+        raise ValueError(f"SSL_CERT_FILE {cafile} could not be used") from None
+    work.context = context
+    work.opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=context), _NoRedirect()
+    )
 
 
 def _secret(path: Path) -> str:
@@ -166,6 +274,8 @@ class RelayClaims:
             holder,
             _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE),
         )
+        if environ is not os.environ and environ.get("SSL_CERT_FILE"):
+            _trust(work, environ["SSL_CERT_FILE"])
         return cls(work, every=every)
 
     def for_domain(self, domain_id: str, recorder=None) -> "DomainClaim":

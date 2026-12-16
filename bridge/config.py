@@ -48,6 +48,7 @@ _DEFAULTS: dict[str, object] = {
     "CLOUD_DOMAINS": "",
     "CLOUD_DOMAIN_LIMIT": 3,
     "CLOUD_RUNNER_URL": "",
+    "RELAY": "on",
 }
 _TEXT_KEYS = frozenset(
     {
@@ -64,6 +65,7 @@ _TEXT_KEYS = frozenset(
         "LOG_LEVEL",
         "INSTALL_CONTEXT_DIR",
         "PROJECT_GUIDANCE_FILE",
+        "RELAY",
     }
 )
 _INTEGER_KEYS = frozenset(
@@ -120,6 +122,7 @@ class BridgeConfig:
     cloud_domains: frozenset[str] = frozenset()
     cloud_domain_limit: int = 3
     cloud_runner_url: str = ""
+    relay: str = "on"
 
     @property
     def domain_permission_mode(self) -> str:
@@ -196,6 +199,8 @@ def _build(values: Mapping[str, object], source_path: Path) -> BridgeConfig:
         raise ConfigError("CONVERSATION_BACKEND must be claude_code or messages_api")
     if values["DOMAIN_STATE_BACKEND"] not in ("sqlite", "memory"):
         raise ConfigError("DOMAIN_STATE_BACKEND must be sqlite or memory")
+    if values["RELAY"] not in ("on", "local", "off"):
+        raise ConfigError("RELAY must be on, local or off")
     for key in ("CONVERSATION_TIER", "DOMAIN_TIER"):
         if values[key] not in _TIERS:
             raise ConfigError(f"{key} must be haiku, sonnet, opus or fable")
