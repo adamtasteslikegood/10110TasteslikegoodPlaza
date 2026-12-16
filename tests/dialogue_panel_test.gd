@@ -350,6 +350,8 @@ func review_regressions() -> void:
 	await reveal(5)
 	var before_span: Dictionary = hud.current_assistant_span()
 	var progress := body.visible_characters - int(before_span.start)
+	check(progress > 0, "controlled reveal establishes partial reply before draft eviction")
+	hud.set_process(true)
 	composer.text = "d".repeat(100)
 	composer.caret_column = 12
 	composer.select(4, 12)
@@ -358,9 +360,10 @@ func review_regressions() -> void:
 	check(BridgeClient.conversation_snapshot(A).messages.size() == 2 and not body.get_parsed_text().contains("OLD-"), "draft eviction retains only the new exchange in label")
 	check(body.visible_characters - int(after_span.start) == progress and body.visible_characters < after_span.start + after_span.length, "draft transcript refresh preserves exact reveal progress")
 	check(composer.caret_column == 12 and composer.get_selected_text() == "d".repeat(8), "draft transcript refresh keeps composer selection")
-	await reveal(5)
+	var deadline := Time.get_ticks_msec() + 2000
+	while body.visible_characters - int(after_span.start) <= progress and Time.get_ticks_msec() < deadline:
+		await frames(1)
 	check(body.visible_characters - int(after_span.start) > progress, "preserved reveal keeps advancing after draft eviction")
-	hud.set_process(true)
 	# Review 2: another agent can resize this shared panel while A is hidden.
 	BridgeClient.conversations = load("res://scenes/bridge/conversation_store.gd").new(AgentRegistry.has_agent, 200, 1048576)
 	BridgeClient.conversations.begin_connection()
