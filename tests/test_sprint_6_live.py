@@ -446,7 +446,7 @@ class Credential(unittest.TestCase):
 
     def test_native_cli_login_needs_no_environment_credential(self):
         env = self.environment("ATLASSIAN_URL=x\n", {"PATH": "/bin"})
-        self.assertEqual(env, {"PATH": "/bin"})
+        self.assertEqual(env, {"PATH": "/bin", "PLAZA_RELAY": "off"})
 
 
 class InterpreterReadiness(unittest.TestCase):
