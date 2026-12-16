@@ -12,13 +12,10 @@ var composer: LineEdit
 var server := TCPServer.new()
 var peer: WebSocketPeer
 var sent := 0
+var watchdog_deadline := Time.get_ticks_msec() + 20000
 
 func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
-	get_tree().create_timer(20.0).timeout.connect(func():
-		check(false, "watchdog: panel acceptance did not finish")
-		finish()
-	)
 	var script = load("res://scenes/hud/dialogue_panel.gd")
 	if not check(script != null and script.can_instantiate(), "panel script loads"):
 		finish()
@@ -44,6 +41,12 @@ func _ready() -> void:
 	await input_geometry_checks()
 	await review_regressions()
 	finish()
+
+func _process(_delta: float) -> void:
+	if Time.get_ticks_msec() >= watchdog_deadline:
+		set_process(false)
+		check(false, "watchdog: panel acceptance did not finish")
+		finish()
 
 func check(ok: bool, label: String) -> bool:
 	checks += 1

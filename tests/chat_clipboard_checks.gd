@@ -101,7 +101,21 @@ static func pointer_button(test: Node, viewport: Viewport, point: Vector2, press
 	event.pressed = pressed
 	event.double_click = double_click
 	viewport.push_input(event, true)
+	if pressed and DisplayServer.get_name() == "headless":
+		viewport.push_input(held_pointer(point), true)
 	await test.frames(1)
+
+## RichTextLabel's held-click timer re-reads the pointer every 50 ms of game
+## time from its last motion event. A desktop pointer has already moved onto
+## the press point; headless hover never reaches a SubViewport control, so
+## report it while the button holds mouse focus. Otherwise one long frame
+## (--time-scale 8, --fixed-fps 15) extends the selection to a stale point.
+static func held_pointer(point: Vector2) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.global_position = point
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return event
 
 static func pointer_motion(test: Node, viewport: Viewport, start: Vector2, end: Vector2) -> void:
 	if DisplayServer.get_name() != "headless":
@@ -359,7 +373,11 @@ static func native_click(test: Node, position: Vector2) -> void:
 		if DisplayServer.get_name() == "headless":
 			# Headless has no platform pointer. Exercise native GUI handling;
 			# the X11 driver below uses the real Input singleton event path.
+			# Release in the press frame: the root viewport cannot report a
+			# headless pointer for RichTextLabel's held-click timer to re-read.
 			test.get_viewport().push_input(event, true)
+			if pressed:
+				continue
 		else:
 			Input.parse_input_event(event)
 			Input.flush_buffered_events()

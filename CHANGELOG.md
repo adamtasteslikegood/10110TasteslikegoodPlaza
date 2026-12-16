@@ -17,6 +17,25 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — dialogue-panel test passes at any fixed frame rate and time scale (PLZG-363, OFFICE-308)
+
+- The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
+  which counts game time. At `--fixed-fps` frames run unthrottled, and the
+  test's real-time waits (the 30 ms `wait_for_reveal` timeouts) spun about
+  1,190 frames, so at `--fixed-fps 60` the watchdog fired 25 checks in. It now
+  checks a 20 s wall-clock deadline every frame; an injected hang still fails
+  the run after 20 s, with and without `--fixed-fps`.
+- With `--time-scale 8` (or any frame of 50 ms game time or more, such as
+  `--fixed-fps 15`), three native-click checks failed. `RichTextLabel` re-reads
+  the pointer from its last motion event every 50 ms while the button is held;
+  headless input had sent none, so the label extended the selection to a stale
+  point. The SubViewport double/triple click now reports the pointer while the
+  button is held, and the headless selected-click releases in the same frame,
+  because the root viewport cannot report a headless pointer. Desktop (X11)
+  paths are unchanged.
+- All 291 checks pass with no flags, at `--fixed-fps` 5, 15, 30, 60, 120 and
+  1000, and at `--time-scale 8`. Test-only change.
+
 ### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
 
 - `tests/dialogue_panel_test.gd` used to wait a few frames and expect the reply
