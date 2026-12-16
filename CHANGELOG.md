@@ -17,6 +17,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — domain chat controls work before the first editor import (PLZG-365)
+
+- Directly launching the game could open the office without a working domain
+  panel. The panel now preloads its store script instead of relying on the
+  editor's global class cache. CI runs smoke before import as well as after it.
+
 ### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
 
 - The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
