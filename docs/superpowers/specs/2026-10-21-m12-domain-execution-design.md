@@ -5,7 +5,7 @@ tier: 2
 authority: implementation
 status: ACTIVE
 doc_set_version: 0.2.19
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [PLATFORM-DECISIONS, DESIGN-25D, BRIDGE-PLATFORM-DESIGN]
 supersedes: []
@@ -149,12 +149,16 @@ supersedes this document's historical process-generation history/restart rules
 for its bounded application-session increment: Stop preserves application identity,
 End is explicit, and restart restores history while each explicit Start creates a
 fresh execution. Reconnect/status/replay never starts work. M12 text and evidence
-below remain the historical acceptance contract; M13 implementation is in progress
-and requires its own verification and fresh guarded-source evidence. This notice
+below remain the historical acceptance contract. M13 has since closed on its own
+machine-checkable gates under `D-043` (2026-12-10/11; see the
+[roadmap](../../../specs/roadmap.md) and its
+[gate evidence](../../../specs/evidence/m13-gates-2026-12-10.md)); the owner
+desktop/OAuth check is follow-up `PLZG-346`, which can reopen it. This notice
 changes no locked decision, project-note bounds/isolation or authentication path.
 
 The [M13 operating guide](../../m13-session-persistence.md) now documents the
-implemented successor branch; final M13 acceptance remains pending. Its approved
+implemented successor branch; the owner desktop/OAuth check is follow-up
+`PLZG-346`. Its approved
 exact-turn/owned note reconciliation supersedes the historical blanket startup
 recovery of domain pending turns in §4.4, for both storage backends. Legacy domain
 turns without a retained SQL request can remain pending for specific operator
@@ -708,4 +712,4 @@ and verification tasks. The written plan is owner-approved for subagent-driven e
 selection before runtime implementation. Minimum-now versus scalable-later scope
 remains explicit.
 
-*Last updated: October 2026*
+*Last updated: December 2026*

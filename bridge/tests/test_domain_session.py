@@ -166,35 +166,49 @@ async def test_back_to_back_runs_reach_the_socket_in_order(setup):
 
 
 @pytest.mark.asyncio
-async def test_terminal_delivery_enqueues_before_its_first_suspension():
+async def test_terminal_delivery_enqueues_before_its_first_suspension(monkeypatch):
     """The guarantee the wire order rests on, checked without timing.
 
     The session clears the Run, then delivers the terminal in a task that
     runs before any later command's dispatch. The order holds only if
     deliver and ConnectionState.send reach the queue in that task's first
-    step. The coroutine is stepped once by hand and never resumed while
-    suspended, so any await before the enqueue, however short, keeps the
-    packet off the socket and fails this.
+    step. The delivery runs as a task with a callback queued right behind
+    it, so the callback copies the queue's inserts after the task's first
+    step and before anything that step schedules. Any suspension before the
+    enqueue, however short, fails this, including one that hands the
+    enqueue to another task. What happens after the enqueue is left to
+    finish; the PR #474 wire test covers the end-to-end order.
     """
     from bridge.connection import ConnectionState
     from bridge.domain_session import deliver
 
+    inserted = []
+
+    class RecordingQueue(asyncio.Queue):
+        def put_nowait(self, item):
+            super().put_nowait(item)
+            inserted.append(item)
+
     wire = []
     socket = AsyncMock()
     socket.send.side_effect = lambda text: wire.append(json.loads(text))
-    state = ConnectionState(socket, AsyncMock())
+    with monkeypatch.context() as patch:
+        patch.setattr(asyncio, "Queue", RecordingQueue)
+        state = ConnectionState(socket, AsyncMock())
     packet = {"type": "domain_result", "request_id": "run"}
-    step = deliver(state.send, packet)
+    after_first_step = []
+    delivery = asyncio.create_task(deliver(state.send, packet))
+    asyncio.get_running_loop().call_soon(
+        lambda: after_first_step.extend(queued for queued, _ in inserted)
+    )
     try:
-        suspension = step.send(None)
-        for _ in range(10):
-            await asyncio.sleep(0)
+        await asyncio.wait([delivery], timeout=2)
+        assert after_first_step == [packet]
+        assert delivery.done() and delivery.result() is None
         assert wire == [packet]
-        await suspension
-        with pytest.raises(StopIteration):
-            step.send(None)
     finally:
-        step.close()
+        delivery.cancel()
+        await asyncio.gather(delivery, return_exceptions=True)
         await state.close()
 
 

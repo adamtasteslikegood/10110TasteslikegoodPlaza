@@ -36,6 +36,127 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - On Git 2.43 without Godot, `bridge/tests` now finishes in about 17 s:
   1359 passed and 788 skipped, every skip with its reason.
 
+### Fixed — domain chat controls work before the first editor import (PLZG-365)
+
+- Directly launching the game could open the office without a working domain
+  panel. The panel now preloads its store script instead of relying on the
+  editor's global class cache. CI runs smoke before import as well as after it.
+
+### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
+
+- The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
+  which counts game time. At `--fixed-fps` frames run unthrottled, and the
+  test's real-time waits (the 30 ms `wait_for_reveal` timeouts) spun about
+  1,190 frames, so at `--fixed-fps 60` the watchdog fired 25 checks in. It now
+  checks a 20 s wall-clock deadline on the tree's `process_frame`, which also
+  fires while the tree is paused; an injected hang, paused or not, still fails
+  the run after 20 s, with and without `--fixed-fps`.
+- With `--time-scale 8` (or any frame of 50 ms game time or more, such as
+  `--fixed-fps 15`), three native-click checks failed. `RichTextLabel` re-reads
+  the pointer from its last motion event every 50 ms while the button is held;
+  headless input had sent none, so the label extended the selection to a stale
+  point. The SubViewport double/triple click now reports the pointer while the
+  button is held, and the headless selected-click releases in the same frame,
+  because the root viewport cannot report a headless pointer. Desktop (X11)
+  paths are unchanged.
+- All 291 checks pass with no flags, at `--fixed-fps` 5, 15, 30, 60, 120 and
+  1000, and at `--time-scale 8`. Very slow time scales are not supported: the
+  drag helper waits 0.08 s of game time, so `--time-scale 0.001` still exceeds
+  the 20 s watchdog. Test-only change.
+
+### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
+
+- `tests/dialogue_panel_test.gd` used to wait a few frames and expect the reply
+  to be partly shown. How far the reveal got depended on how fast frames ran:
+  CI run 49219833723 failed two checks, and `--fixed-fps 1000` failed four.
+  The test now turns off the panel's own `_process` for these checks and
+  advances the real panel by a set number of characters instead. The
+  partial-text checks are unchanged. The post-eviction check now turns the
+  panel's own processing back on before eviction, then waits up to 2 s of real
+  time for the reveal to advance. A frozen reply still fails the test. Two new
+  checks confirm that the reveal does not move while no panel time passes and
+  that it is partway through before eviction. Test-only change.
+
+### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
+
+- `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
+  `AssertionError` that gives the expected `domain_result` count and every
+  packet received, in full. It used to raise a bare `TimeoutError`. Test-only
+  change; it affects only the failure message.
+- On PR #500, `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  failed once in CI with a `memory_unavailable` `domain_error`. pytest's
+  `saferepr` cuts the middle out of a long repr, so the log shows the same
+  text for two, three or four packets. It does not show that only two arrived,
+  and `domain_result(run)` may have been there. 750 local runs did not
+  reproduce the failure: 300 serial, and 450 as three parallel loops with two
+  CPU-bound processes on a 2-CPU machine. The cause is still open.
+
+### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
+
+- `claude-review.yml` now notices when a push brings in base-branch commits:
+  a merge of `dev` into the PR branch, or a rebase onto it when the runner
+  still has the old head (otherwise a force-push falls back to a full review,
+  as before). A rewind past an earlier merge stays an ordinary delta. The review then
+  covers only the paths in the push that the PR itself changes against its
+  base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
+  skips the model run. Before this, the delta review described other PRs'
+  work, and on PR #503 its "no changes needed" verdict was about PR #507's
+  code.
+- The status comment names the new scopes (`base_sync_pr_paths`,
+  `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
+  says a limited review is no verdict on the base branch.
+
+### Changed — the first-suspension test reads the queue, not the socket (PLZG-349, OFFICE-294)
+
+- `test_terminal_delivery_enqueues_before_its_first_suspension` now records
+  each insert through an `asyncio.Queue` subclass that delegates to the real
+  `put_nowait`, patched in only while `ConnectionState` is built. It runs
+  `deliver` as a task and queues a `call_soon` callback right behind it, which
+  copies the inserts after the task's first step and before anything that step
+  schedules. The test then lets delivery finish and requires the packet on the
+  socket, so it no longer counts ten loop turns or requires a set number of
+  later suspensions. Test-only change.
+- It now fails `await asyncio.shield(emit(...))` in `deliver`, which the
+  socket check passed because the shielded task enqueued during the ten turns,
+  and passes an `await asyncio.sleep(0)` after `emit` in `deliver` or after
+  `put_nowait` in `send`; the old `StopIteration` check failed the first. The
+  PR #496 mutants still fail and its non-suspending control still passes
+  (20 of 20 runs each). The docstring says "any suspension" rather than
+  "any await".
+
+### Fixed — `--if-due` owes nothing on an ended sprint, whatever `as_of` holds (PLZG-354)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now checks whether a sprint
+  with a readable end has ended before it looks at `as_of`. An unreadable or
+  future `as_of` on a sprint left open past its end used to rebuild and write
+  a snapshot that clause (b) then rejected; it is now reported as not due, like
+  every other ended-sprint case, so the run fails at one step until the sprint
+  is closed (PLZG-249). While the sprint is running both are still repaired,
+  and the `--if-due` help now says so. Follow-up to PLZG-351 (#507).
+
+### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
+
+- `scripts/validate_delivery_coordinates.py` clause (a) now also scans
+  `CONTRIBUTING.md` and `QUICKSTART.md`, so pointing a newcomer back at the
+  deprecated Jira project fails CI instead of relying on a reader to notice.
+  Frontmatter `status: HISTORICAL` or `SUPERSEDED` does not exempt them.
+- `CONTRIBUTING.md` step 4 cites `docs/delivery-coordinates.md` for the
+  deprecated key rather than naming it, which the widened check would flag.
+- `tests/spec_enforcement_matrix.sh` gains four clause (a) cases: both files
+  clean pass; either file naming the deprecated project fails, even when it
+  declares a history status.
+
+### Fixed — `--if-due` refreshes a bad `as_of` inside an unchanged sprint (PLZG-351)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now reports a refresh as owed
+  when the committed `as_of` is missing or not a timestamp, or falls before the
+  start of a sprint that is still running, even when that sprint's window
+  matches the board. Clause (b) rejects both, so the daily run used to skip the
+  refresh and leave `dev` red until someone ran the workflow with `force`. A
+  sprint left open past its end is still not owed a refresh, because none could
+  pass clause (b) until it is closed (PLZG-249).
+
+
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
 `specs/evidence/m13-gates-2026-12-10.md` records every machine-checkable M13 gate,
@@ -46,7 +167,6 @@ and both guard runtime checks. Six failures in the M14 `cloud_git` test came fro
 the sandbox's git configuration; they pass since #483 (PLZG-338) isolated it. Under `D-043` the M13 roadmap row
 now reads complete on its gates. The owner desktop and OAuth check is follow-up
 `PLZG-346`. No paid guard probe was run and no guarded source changed.
-
 
 ### Fixed — two stale doc lines found in board triage (PLZG-343, PLZG-163, PLZG-214)
 
