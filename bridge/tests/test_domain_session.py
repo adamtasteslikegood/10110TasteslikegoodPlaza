@@ -3,7 +3,9 @@
 import asyncio
 import json
 import threading
+import time
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -53,6 +55,25 @@ async def setup(tmp_path, monkeypatch):
     service.close()
 
 
+@pytest.fixture
+def unhurried_memory(monkeypatch):
+    """Order tests need each save to succeed, not to beat the 1 s deadline.
+
+    Under CI load a save can outlast the deadline (OFFICE-316): the first Run
+    then ends memory_deadline and the next fails readiness, so the order is
+    never reached. The store reads its deadline from its own time module, so
+    that clock runs 60 times slower here, as does the lock wait sharing it.
+    The guarded production source stays untouched; test_project_memory.py and
+    test_short_lock_contention.py cover the deadline itself.
+    """
+    start = time.monotonic()
+    clock = SimpleNamespace(
+        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
+    )
+    monkeypatch.setattr("bridge.project_memory.time", clock)
+    monkeypatch.setattr("bridge.project_files.time", clock)
+
+
 @pytest.mark.asyncio
 async def test_admission_precedes_immediate_terminal(setup):
     session, service, owners = setup
@@ -77,7 +98,9 @@ async def test_admission_precedes_immediate_terminal(setup):
 
 
 @pytest.mark.asyncio
-async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup):
+async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
+    unhurried_memory, setup
+):
     """_finish_run clears _inflight before delivering the terminal (PLZG-328).
 
     No await separates the clear from settle_owned creating the delivery task,
@@ -114,7 +137,7 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup
 
 
 @pytest.mark.asyncio
-async def test_back_to_back_runs_reach_the_socket_in_order(setup):
+async def test_back_to_back_runs_reach_the_socket_in_order(unhurried_memory, setup):
     """The PLZG-328 order holds on the wire, not only on an in-memory sink.
 
     Both Runs enter through ConnectionState.submit with the connection's own
