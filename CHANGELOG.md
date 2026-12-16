@@ -22,11 +22,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - `test_back_to_back_runs_reach_the_socket_in_order` failed once on CI under
   load: the first Run's save outlasted project memory's one-second operation
   deadline (`memory_deadline`), so the second Run failed readiness with
-  `memory_unavailable` and the order was never reached. The deadline is now the
-  module constant `OPERATION_DEADLINE_SECONDS` (still 1.0 s; production
-  behaviour is unchanged), and this test and its in-memory sibling raise it to
-  60 s through an `unhurried_memory` fixture. The deadline itself stays covered
-  by `test_project_memory.py` and `test_short_lock_contention.py`.
+  `memory_unavailable` and the order was never reached. This test and its
+  in-memory sibling now take an `unhurried_memory` fixture that runs the clock
+  `bridge.project_memory` and `bridge.project_files` read 60 times slower. The
+  fix is test-only: both modules are guarded sources, so changing them would
+  stale the committed M12 guard evidence. The deadline itself stays covered by
+  `test_project_memory.py` and `test_short_lock_contention.py`.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 

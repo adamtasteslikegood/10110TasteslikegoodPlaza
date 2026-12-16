@@ -3,7 +3,9 @@
 import asyncio
 import json
 import threading
+import time
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -59,9 +61,17 @@ def unhurried_memory(monkeypatch):
 
     Under CI load a save can outlast the deadline (OFFICE-316): the first Run
     then ends memory_deadline and the next fails readiness, so the order is
-    never reached. The deadline has its own test in test_project_memory.
+    never reached. The store reads its deadline from its own time module, so
+    that clock runs 60 times slower here, as does the lock wait sharing it.
+    The guarded production source stays untouched; test_project_memory.py and
+    test_short_lock_contention.py cover the deadline itself.
     """
-    monkeypatch.setattr("bridge.project_memory.OPERATION_DEADLINE_SECONDS", 60.0)
+    start = time.monotonic()
+    clock = SimpleNamespace(
+        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
+    )
+    monkeypatch.setattr("bridge.project_memory.time", clock)
+    monkeypatch.setattr("bridge.project_files.time", clock)
 
 
 @pytest.mark.asyncio
