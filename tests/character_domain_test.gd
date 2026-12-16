@@ -122,7 +122,7 @@ func walk(delta: Vector2) -> void:
 	await frames()
 
 func _ready() -> void:
-	get_tree().create_timer(25).timeout.connect(func(): check(false, "watchdog"); finish())
+	preload("res://tests/watchdog.gd").start(self, 25, func(): check(false, "watchdog"); finish())
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	hud = main.get_node("HUD")

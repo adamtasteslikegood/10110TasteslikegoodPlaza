@@ -114,7 +114,7 @@ func walk(delta: Vector2) -> void:
 		await frames()
 
 func _ready() -> void:
-	get_tree().create_timer(22).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 22, func():
 		check(false, "watchdog completed flow")
 		finish())
 	preload("res://tests/character_fixture.gd").extras()

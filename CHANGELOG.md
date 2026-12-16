@@ -17,6 +17,27 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — every Godot test watchdog counts wall-clock time (PLZG-364, OFFICE-309)
+
+- Seven test scenes still started their watchdog with
+  `get_tree().create_timer(...)`, which counts game time:
+  `character_domain_test`, `domain_history_ui_test`, `domain_panel_test`,
+  `domain_transport_test`, `godot_bridge_integration`,
+  `godot_domain_integration` and `transport_client_test`. All seven, and
+  `dialogue_panel_test` (PLZG-363), now call one helper,
+  `tests/watchdog.gd`, which checks a wall-clock deadline on the tree's
+  `process_frame` and so also fires while the tree is paused. Durations and
+  failure messages are unchanged.
+- At `--time-scale 8` the old 22 s watchdog in `domain_panel_test` fired
+  after about 2.75 s, 52 of 163 checks in. Now all 163 run.
+- An injected hang fails each of the eight with exit 1 within 0.5 s of its
+  stated seconds, with no flags, at `--fixed-fps 60`, and at `--fixed-fps 60`
+  with the tree paused. Test-only change.
+- Not fixed here, and also failing on `dev`: `domain_transport_test` fails
+  two setup-polling checks at `--fixed-fps 60`, and `domain_panel_test`
+  fails three focus and Tab-order checks at `--time-scale 8`. Neither comes
+  from the watchdog.
+
 ### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
 
 - The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
