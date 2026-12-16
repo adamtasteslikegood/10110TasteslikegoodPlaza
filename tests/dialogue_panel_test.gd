@@ -16,6 +16,7 @@ var watchdog_deadline := Time.get_ticks_msec() + 20000
 
 func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
+	get_tree().process_frame.connect(watchdog)
 	var script = load("res://scenes/hud/dialogue_panel.gd")
 	if not check(script != null and script.can_instantiate(), "panel script loads"):
 		finish()
@@ -42,9 +43,11 @@ func _ready() -> void:
 	await review_regressions()
 	finish()
 
-func _process(_delta: float) -> void:
+## Wall clock, not game time: --fixed-fps runs frames unthrottled. The tree
+## signal still fires while paused, unlike this node's _process.
+func watchdog() -> void:
 	if Time.get_ticks_msec() >= watchdog_deadline:
-		set_process(false)
+		get_tree().process_frame.disconnect(watchdog)
 		check(false, "watchdog: panel acceptance did not finish")
 		finish()
 

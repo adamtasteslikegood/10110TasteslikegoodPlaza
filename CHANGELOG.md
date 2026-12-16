@@ -23,7 +23,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   which counts game time. At `--fixed-fps` frames run unthrottled, and the
   test's real-time waits (the 30 ms `wait_for_reveal` timeouts) spun about
   1,190 frames, so at `--fixed-fps 60` the watchdog fired 25 checks in. It now
-  checks a 20 s wall-clock deadline every frame; an injected hang still fails
+  checks a 20 s wall-clock deadline on the tree's `process_frame`, which also
+  fires while the tree is paused; an injected hang, paused or not, still fails
   the run after 20 s, with and without `--fixed-fps`.
 - With `--time-scale 8` (or any frame of 50 ms game time or more, such as
   `--fixed-fps 15`), three native-click checks failed. `RichTextLabel` re-reads
