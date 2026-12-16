@@ -506,6 +506,9 @@ echo 'RELAY_WORK_REPO=adamtasteslikegood/10110tasteslikegoodplaza' >> ~/.config/
 PLAZA_RELAY=local python3 bridge/bridge.py
 ```
 
+An `SSL_CERT_FILE` in either file is the certificate authority for the relay
+client only; without one it uses the process's `SSL_CERT_FILE`, or the system's.
+
 With claims on, Start is refused if another bridge or agent holds the domain, or if
 the relay refuses the credential. A relay that does not answer never stops local work.
 
