@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Documentation — cloud sessions skip the Git-backed bridge tests (PLZG-370, OFFICE-315)
+
+- Claude Code cloud sessions ship Git 2.43, so `python -m pytest bridge/tests`
+  there gives 1359 passed and 788 skipped, nearly all for missing
+  `--no-lazy-fetch` (run at `901dc7d`). `CLAUDE.md`'s command table and
+  QUICKSTART's M12 Git requirements now say so, and that CI, which sets
+  `PLAZA_REQUIRE_GIT=1`, is the only check of a bridge change made there.
+- `CLAUDE.md` stays under its ~200-line budget: two hard-wrapped paragraphs are
+  reflowed to one line each, with no wording changed.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
