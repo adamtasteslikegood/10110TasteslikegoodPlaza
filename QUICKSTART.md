@@ -453,7 +453,8 @@ The shipped `../.local/bridge-logs` therefore selects `.local/bridge-logs/` in t
 checkout. That directory is Git-ignored; choosing/ignoring a custom external root
 is the operator's responsibility. The committed config remains tracked.
 
-These are all 25 keys and their built-in/shipped defaults:
+These are the keys and their built-in/shipped defaults (the `CLOUD_*` keys are in
+[`bridge/PROTOCOL.md`](bridge/PROTOCOL.md)):
 
 | Key | Default | Constraint / meaning |
 |---|---|---|
@@ -482,6 +483,34 @@ These are all 25 keys and their built-in/shipped defaults:
 | `WORKSPACE_ROOT_DIR` | `null` | Existing project directory, or unconfigured domains; relative to selected config directory |
 | `INSTALL_CONTEXT_DIR` | `../.local/plaza-context` | Optional bounded game/work guidance; relative to selected config directory |
 | `PROJECT_GUIDANCE_FILE` | `PLAZA_AGENTS.md` | Main-project relative guidance file; default file may be absent |
+| `RELAY` | `on` | `on`, `local` or `off`; see [Relay claims](#relay-claims) |
+
+### Relay claims
+
+By default the bridge claims each working domain on the pr-gate relay, so two
+runtimes never work the same one. It needs a credential file on this machine;
+without one it runs as before and prints why at startup:
+
+```bash
+# PR_GATE is your pr-gate checkout, which keeps the relay's git-ignored credentials.
+install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/cf-relay-dev/plaza-bridge.env" ~/.config/plaza/relay.env
+python3 bridge/bridge.py   # prints: Relay claims: on (https://...)
+```
+
+Set `"RELAY": "off"` in `bridge/config.json` (or `PLAZA_RELAY=off` for one run) to
+stay off the relay. For a local one, run `TLS=1 npm run relay:dev` in pr-gate, then:
+
+```bash
+install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/bridge.env" ~/.config/plaza/relay-local.env
+echo 'RELAY_WORK_REPO=adamtasteslikegood/10110tasteslikegoodplaza' >> ~/.config/plaza/relay-local.env
+PLAZA_RELAY=local python3 bridge/bridge.py
+```
+
+An `SSL_CERT_FILE` in either file is the certificate authority for the relay
+client only; without one it uses the process's `SSL_CERT_FILE`, or the system's.
+
+With claims on, Start is refused if another bridge or agent holds the domain, or if
+the relay refuses the credential. A relay that does not answer never stops local work.
 
 Numeric settings reject booleans, non-finite values and fractional integer limits.
 Models have no fallback or automatic upgrade. `config.model_for("opus")` resolves

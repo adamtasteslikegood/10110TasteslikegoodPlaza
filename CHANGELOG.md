@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the bridge uses the claims relay by default (PLZG-369)
+
+- New setting `RELAY` in `bridge/config.json` (or `PLAZA_RELAY`): `on` (the
+  default), `local` or `off`. `on` reads its address and credential from
+  `~/.config/plaza/relay.env`, and `local` from `relay-local.env` beside it, which
+  may only name this machine. Without the file the bridge runs without claims, as
+  before. Starting it from a shell that sets `RELAY_WORK_REPO` still works.
+- The bridge now prints which relay it uses at startup, or why claims are off.
+  Before, a bridge started without the variables skipped the relay silently.
+
 ### Fixed — domain chat controls work before the first editor import (PLZG-365)
 
 - Directly launching the game could open the office without a working domain
