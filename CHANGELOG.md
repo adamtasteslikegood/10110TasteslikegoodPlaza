@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
+
+- `claude-review.yml` now treats a push whose merge base with the base branch
+  moved backward as its own scope. That is a force-push that drops an earlier
+  merge of `dev`. Before, such a push was an ordinary delta, so the model
+  reviewed the removal of every `dev` file that merge had brought in (a PR
+  #512 review finding). Now the review covers only the push's paths that the
+  PR changes against its old or new merge base (`base_rewind_pr_paths`), or
+  skips the model run when there are none (`base_rewind_only`, status
+  `skipped_base_rewind_only`). A PR-authored file the rewind removes stays in
+  scope, which is what the earlier strict-ancestor test protected.
+  A fresh checkout attempts a bounded fetch of the previous head; if it is
+  unavailable from the server, the existing full-review fallback still applies.
+- Merge-from-base pushes use the same rule, so a conflict resolution that
+  drops the PR's own change to a file now keeps that file in scope rather
+  than skipping it.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
@@ -96,7 +113,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
   still has the old head (otherwise a force-push falls back to a full review,
-  as before). A rewind past an earlier merge stays an ordinary delta. The review then
+  as before). The review then
   covers only the paths in the push that the PR itself changes against its
   base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
   skips the model run. Before this, the delta review described other PRs'

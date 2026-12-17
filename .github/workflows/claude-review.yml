@@ -1,7 +1,8 @@
 # Independent Claude review — advisory, cost-optimized, fail-open.
 # Full review on open/ready/label/dispatch; bounded previous-head delta on push.
-# A push that brings in base-branch commits is limited to the PR's own paths,
-# or skips the model run when it touches none of them.
+# A push that brings in base-branch commits, or rewinds past an earlier base
+# merge, is limited to the paths the PR changes against its old or new merge
+# base, or skips the model run when it touches none of them.
 # Verified fixes are committed to the PR branch and explained in comments.
 # Protected specification decisions still require the owner's direction.
 #
@@ -120,11 +121,17 @@ jobs:
           BASE_SHA: ${{ steps.pr.outputs.base_sha }}
         run: |
           set -euo pipefail
-          MODE=full RANGE="" REASON=explicit_full_review PR_PATHS="[]" FORK=""
+          MODE=full RANGE="" REASON=explicit_full_review PR_PATHS="[]" FORK="" PRIOR_FORK=""
           if [ "$ACTION" = synchronize ]; then
             REASON=missing_or_invalid_previous_head
             if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
               REASON=previous_head_object_unavailable
+              # A fresh checkout may not contain a force-pushed-away commit.
+              # Fetch only the validated SHA, without credentials, and retain
+              # the full-review fallback if the server no longer has it.
+              if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                timeout 15 git -c credential.helper= fetch --no-tags origin "$BEFORE" || true
+              fi
               if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
                 if [ "$BEFORE" = "$HEAD_SHA" ]; then
                   MODE=skip REASON=identical_previous_and_current_head
@@ -145,19 +152,30 @@ jobs:
                   if [ -n "$BASE_TIP" ]; then
                     OLD_FORK=$(git merge-base "$BASE_TIP" "$BEFORE" || true)
                     NEW_FORK=$(git merge-base "$BASE_TIP" "$HEAD_SHA" || true)
-                    # Only a merge base that moved forward imported base commits; a
-                    # rewind past an earlier base merge stays an ordinary delta.
-                    if [ -n "$OLD_FORK" ] && [ -n "$NEW_FORK" ] && [ "$OLD_FORK" != "$NEW_FORK" ] &&
-                      git merge-base --is-ancestor "$OLD_FORK" "$NEW_FORK"; then
-                      FORK=$NEW_FORK
+                    SYNC=""
+                    if [ -n "$OLD_FORK" ] && [ -n "$NEW_FORK" ] && [ "$OLD_FORK" != "$NEW_FORK" ]; then
+                      # A merge base that moved forward imported base commits; one
+                      # that moved back (a force-push dropping an earlier base merge)
+                      # removes them. Either way the push diff is mostly base work.
+                      if git merge-base --is-ancestor "$OLD_FORK" "$NEW_FORK"; then
+                        SYNC=base_sync
+                      elif git merge-base --is-ancestor "$NEW_FORK" "$OLD_FORK"; then
+                        SYNC=base_rewind
+                      fi
+                    fi
+                    if [ -n "$SYNC" ]; then
+                      # Keep paths this PR changes against either merge base: its
+                      # work after the push, and its work the push dropped.
+                      FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
                       PR_PATHS=$(LC_ALL=C comm -z -12 \
                         <(git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" | LC_ALL=C sort -zu) \
-                        <(git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" | LC_ALL=C sort -zu) |
+                        <({ git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA"
+                          git diff --no-renames --name-only -z "$OLD_FORK" "$BEFORE"; } | LC_ALL=C sort -zu) |
                         jq -Rsc 'split("\u0000") | map(select(length > 0))')
                       if [ "$PR_PATHS" = "[]" ]; then
-                        MODE=skip REASON=base_sync_only
+                        MODE=skip REASON=${SYNC}_only
                       else
-                        REASON=base_sync_pr_paths
+                        REASON=${SYNC}_pr_paths
                       fi
                     fi
                   fi
@@ -170,6 +188,7 @@ jobs:
           echo "reason=$REASON" >> "$GITHUB_OUTPUT"
           echo "paths=$PR_PATHS" >> "$GITHUB_OUTPUT"
           echo "fork=$FORK" >> "$GITHUB_OUTPUT"
+          echo "prior_fork=$PRIOR_FORK" >> "$GITHUB_OUTPUT"
           echo "path_count=$(jq length <<< "$PR_PATHS")" >> "$GITHUB_OUTPUT"
           echo "::notice::Review scope: $MODE $RANGE ($REASON)"
 
@@ -275,16 +294,30 @@ jobs:
             base-branch commits (a merge from the base or a rebase onto it), so the
             range is mostly other PRs' work. Inspect ONLY git diff
             ${{ steps.scope.outputs.range }} -- <path> for these paths, which this
-            PR also changes against its base: ${{ steps.scope.outputs.paths }}
+            PR changes against its old or new merge base: ${{ steps.scope.outputs.paths }}
             Base-branch changes inside them are context, not findings; review what
             this PR does there, including how it resolved merge conflicts. The push
             diff alone cannot show which side wrote a hunk: compare the same paths
-            with git diff ${{ steps.scope.outputs.fork }}..HEAD (this PR's whole
-            change against its new merge base), and for a merge commit use
+            with git diff ${{ steps.scope.outputs.fork }}..HEAD -- <path> and
+            git diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
+            (the PR's changes after and before this push), and for a merge commit use
             git show --remerge-diff <merge> -- <path> to see the resolution. Keep
             findings to these paths in this push. Open the summary by saying the
             push brought in base-branch content and the review was limited to these
             paths, so it is no verdict on the base branch.
+
+            When the scope reason is base_rewind_pr_paths, this push moved the
+            branch back past base-branch commits it had merged earlier (a force-push
+            dropping a base merge), so the range mostly removes other PRs' work.
+            Removing base-branch content is not a finding. Inspect ONLY git diff
+            ${{ steps.scope.outputs.range }} -- <path> for these paths, which this
+            PR changes against its old or new merge base:
+            ${{ steps.scope.outputs.paths }}
+            Compare git diff ${{ steps.scope.outputs.fork }}..HEAD -- <path> (this PR's
+            change now) with git diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
+            (its change before the push) to see what PR work the rewind kept,
+            changed or dropped. Open the summary by saying the push rewound past base-branch
+            commits and the review was limited to these paths.
 
             Use effort ${{ steps.policy.outputs.effort }} with at most
             ${{ steps.policy.outputs.turns }} turns, approximately
@@ -471,25 +504,28 @@ jobs:
           mode = enum(os.environ.get("MODE"), {"full", "delta", "skip"})
           outcome = enum(os.environ.get("REVIEW_OUTCOME"), {"success", "failure", "cancelled", "skipped"})
           conclusion = enum(os.environ.get("REVIEW_CONCLUSION"), {"success", "failure"})
-          reason = enum(os.environ.get("SCOPE_REASON"), {"explicit_full_review", "missing_or_invalid_previous_head", "previous_head_object_unavailable", "identical_previous_and_current_head", "latest_push_only", "base_sync_pr_paths", "base_sync_only"})
+          reason = enum(os.environ.get("SCOPE_REASON"), {"explicit_full_review", "missing_or_invalid_previous_head", "previous_head_object_unavailable", "identical_previous_and_current_head", "latest_push_only", "base_sync_pr_paths", "base_sync_only", "base_rewind_pr_paths", "base_rewind_only"})
           path_count = int(os.environ["PATH_COUNT"]) if re.fullmatch(r"[0-9]{1,6}", os.environ.get("PATH_COUNT", "")) else None
           status = "incomplete"
           if not valid_context:
               status = "skipped_invalid_context"
           elif mode == "skip":
-              status = "skipped_base_sync_only" if reason == "base_sync_only" else "skipped_identical_head"
+              status = {"base_sync_only": "skipped_base_sync_only",
+                        "base_rewind_only": "skipped_base_rewind_only"}.get(reason, "skipped_identical_head")
           elif os.environ.get("AUTH_PRESENT") == "false":
               status = "skipped_missing_credentials"
           elif (mode in {"full", "delta"} and outcome == "success" and conclusion == "success"
                 and terminal.get("subtype") == "success" and terminal.get("is_error") is False):
               status = "completed"
           range_value = os.environ.get("RANGE", "")
-          ranged = mode == "delta" or reason == "base_sync_only"
+          ranged = mode == "delta" or reason in {"base_sync_only", "base_rewind_only"}
           if not ranged or not re.fullmatch(r"[0-9a-f]{40}\.\.[0-9a-f]{40}", range_value):
               range_value = "unknown" if ranged else "whole PR against base " + sha(os.environ.get("BASE_SHA", ""))
           base_sync = {
-              "base_sync_pr_paths": f"This push brought in base-branch commits (a merge from the base or a rebase), so its range is mostly other PRs' work. The review was limited to the {path_count if path_count is not None else 'unknown number of'} path(s) in it that this PR also changes against its base; base-branch changes in them are context, and this is no verdict on the base branch.",
-              "base_sync_only": "This push brought in base-branch commits (a merge from the base or a rebase), and none of the paths it changes are paths this PR changes against its base, so no model review ran.",
+              "base_sync_pr_paths": f"This push brought in base-branch commits (a merge from the base or a rebase), so its range is mostly other PRs' work. The review was limited to the {path_count if path_count is not None else 'unknown number of'} path(s) in it that this PR changes against its old or new merge base; base-branch changes in them are context, and this is no verdict on the base branch.",
+              "base_sync_only": "This push brought in base-branch commits (a merge from the base or a rebase), and none of the paths it changes are paths this PR changes against its old or new merge base, so no model review ran.",
+              "base_rewind_pr_paths": f"This push rewound the branch past base-branch commits it had merged earlier, so its range mostly removes other PRs' work. The review was limited to the {path_count if path_count is not None else 'unknown number of'} path(s) in it that this PR changes against its old or new merge base; removed base-branch content is not reviewed, and this is no verdict on the base branch.",
+              "base_rewind_only": "This push rewound the branch past base-branch commits it had merged earlier, and none of the paths it changes are paths this PR changes against its old or new merge base, so no model review ran.",
           }.get(reason)
           run_id = os.environ.get("GITHUB_RUN_ID", "")
           run_url = f"https://github.com/{repo}/actions/runs/{run_id}" if valid_context and run_id.isdigit() else "unavailable"
