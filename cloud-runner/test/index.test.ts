@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import worker from "../src/index"
 import { CreateBody, ExecBody, MAX_EXEC_ARGS, RunBody, authorized, parseRoute } from "../src/router"
 import type { Env } from "../src/types"
@@ -373,6 +373,28 @@ describe("Workspace answers", () => {
 
     const mapped = fakeEnv(calls, { create: { status } }, { GITHUB_TOKENS: '{"owner/repo":"t"}' })
     expect((await worker.fetch(req("PUT", "/workspaces/a", { body: good }), mapped)).status).toBe(200)
+    expect(calls).toHaveLength(1)
+  })
+
+  it("create: a malformed GITHUB_TOKENS is a 422 with a log line naming the problem, not the value", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const calls: Call[] = []
+      const env = fakeEnv(calls, {}, { GITHUB_TOKENS: '{"owner/repo":"secret-token-value"' })
+      const res = await worker.fetch(req("PUT", "/workspaces/a", { body: good }), env)
+      expect(res.status).toBe(422)
+      expect(calls).toEqual([])
+      expect(log.mock.calls.map((call) => String(call[0]))).toEqual(["GITHUB_TOKENS is not valid JSON, so no repository has a token"])
+      expect(log.mock.calls.flat().join(" ")).not.toContain("secret-token-value")
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it("create: a map key in another case still finds the repository's token", async () => {
+    const calls: Call[] = []
+    const env = fakeEnv(calls, { create: { status } }, { GITHUB_TOKENS: '{"Owner/Repo":"t"}' })
+    expect((await worker.fetch(req("PUT", "/workspaces/a", { body: good }), env)).status).toBe(200)
     expect(calls).toHaveLength(1)
   })
 
