@@ -371,8 +371,11 @@ All need `Authorization: Bearer <RUNNER_CALLER_SECRET>`.
 ### Where the secrets live
 
 - Worker secrets `AI_GATEWAY_TOKEN`, `GITHUB_TOKEN` and `RUNNER_CALLER_SECRET`, on Cloudflare only. `GITHUB_TOKENS`, a JSON object from
-  `owner/repo` (lower case) to a token, replaces `GITHUB_TOKEN` once set: a repository it does not list is refused with 422,
-  and so is a re-`PUT` of an existing workspace whose repository it no longer lists. It holds tokens, so it must be a
+  `owner/repo` to a token, replaces `GITHUB_TOKEN` once set: a repository it does not list is refused with 422,
+  and so is a re-`PUT` of an existing workspace whose repository it no longer lists. Keys are read in any case
+  (`Owner/Repo` and `owner/repo` are one entry; two such keys with different tokens give that repository none). A map
+  that is not a JSON object refuses every repository and logs `GITHUB_TOKENS is not valid JSON` (or `is not a JSON
+  object`) in the Worker's logs, never the value. It holds tokens, so it must be a
   secret, put as the others are, and never a `vars` entry in a wrangler config.
 - Locally, in the owner's checkout and git-ignored: `.dev/deploy.env` (the two tokens) and `.dev/caller.env`
   (the caller secret, 32 random bytes in hex). Both are mode 600.

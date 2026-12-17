@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — cloud runner reads `GITHUB_TOKENS` keys in any case and logs a malformed map (PLZG-316, OFFICE-237)
+
+- `cloud-runner/src/tokens.ts` compared the requested repository in lower case
+  but the map's keys as written, so `{"Owner/Repo": "…"}` found no token and the
+  create answered 422. Keys are now compared in lower case too; two keys that
+  differ only in case and hold different tokens give that repository no token,
+  with a log line naming the repository.
+- A `GITHUB_TOKENS` that is not valid JSON, or not a JSON object, still refuses
+  every repository, and now logs which of the two it is. The parse error itself
+  is not logged, since its message can quote the secret.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
