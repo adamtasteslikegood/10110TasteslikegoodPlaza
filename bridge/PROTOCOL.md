@@ -415,7 +415,11 @@ A half-made setting stops the bridge at startup with a configuration error.
   runtime: that Run is refused with `work_claimed`, and so is a refused credential
   or an unusable answer (`relay_refused`); the session stays up, so results stay
   readable, Stop works, and a later Run tries again. No answer: the Run goes
-  ahead unclaimed, as at Start, and the next Run tries again. A Stop at any point
+  ahead unclaimed, as at Start, and for the next 30 s later Runs go ahead
+  unclaimed without asking, so an outage costs one client timeout per wait
+  rather than one per Run; the first Run after the wait asks again. Only a
+  re-claim's no answer starts the wait (Start's does not, and a refusal or an
+  unusable answer never does), and a claim obtained clears it. A Stop at any point
   in that re-claim, including while the old beats are being stopped, waits for
   the relay's answer (up to 15 s) and releases a claim it recorded; past that,
   the claim lapses after the lease, and a re-claim that begins or answers after

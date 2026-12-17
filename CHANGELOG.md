@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
+
+- With relay work claims on, a claim that is not held was asked for again
+  before every Run. When the relay did not answer, each Run waited for the
+  client's 10 s timeout for as long as the outage lasted. Now a re-claim that
+  gets no answer starts a 30 s wait (`RETRY_SECONDS` in
+  `bridge/relay_claims.py`), during which Runs go ahead unclaimed without
+  asking; the first Run after it asks again. Only no answer starts the wait: a
+  claim held elsewhere (`work_claimed`) or a refused credential
+  (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
+  and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
+  states the wait.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
