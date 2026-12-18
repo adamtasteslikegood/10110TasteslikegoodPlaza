@@ -827,6 +827,9 @@ def load_meta_json(path: Path, problems: list) -> dict | None:
     except json.JSONDecodeError as exc:
         problems.append(Problem(path, f"is not valid JSON -- {exc}"))
         return None
+    except (OSError, UnicodeDecodeError) as exc:
+        problems.append(Problem(path, f"cannot be read as UTF-8 text -- {exc}"))
+        return None
     if not isinstance(data, dict):
         problems.append(
             Problem(
