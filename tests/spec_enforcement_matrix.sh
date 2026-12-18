@@ -449,6 +449,17 @@ p.write_text(json.dumps(s, indent=2) + '\n')
 expect_fail "schema publishes a value with no semantics" "publishes enforcement values" "$d"
 
 echo
+echo "meta files — a hand-edit typo is reported, not a traceback (PLZG-153)"
+d=$(new_case); printf '{ "broken": ' > "$d/specs/meta/doc-registry.json"
+expect_fail "registry is not valid JSON" "doc-registry.json: is not valid JSON" "$d"
+d=$(new_case); printf '{ "type": "object", }\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is not valid JSON" "spec-frontmatter.schema.json: is not valid JSON" "$d"
+d=$(new_case); printf '[]\n' > "$d/specs/meta/doc-registry.json"
+expect_fail "registry is a list (must not AttributeError)" "must be a JSON object at the top level, not list" "$d"
+d=$(new_case); printf '"schema"\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is a string (must not AttributeError)" "must be a JSON object at the top level, not str" "$d"
+
+echo
 echo "clause (b) — snapshot freshness and honesty (T5/PLZG-130)"
 d=$(new_coord_case); coord_expect "fresh snapshot, wip=1" 0 "" "$d"
 # The point of the owner ruling: an honest zero is not a failure. A gate that

@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
+
+- A hand-edit typo in `specs/meta/doc-registry.json` or
+  `specs/meta/spec-frontmatter.schema.json` used to stop the validator with a
+  raw `JSONDecodeError` traceback, and valid JSON that was not an object (`[]`)
+  crashed with `AttributeError`. Either is now reported under the usual
+  "Spec validation FAILED" banner, naming the file and the parse error, and the
+  run exits 1 before any check reads the file.
+- `tests/spec_enforcement_matrix.sh` gains four cases (bad JSON and a non-object
+  top level, for each file); all four fail against the old script.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
