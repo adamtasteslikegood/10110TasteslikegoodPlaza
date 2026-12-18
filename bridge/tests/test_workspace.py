@@ -689,3 +689,15 @@ def test_bounded_filter_disabled_changed_files_output(tmp_path):
         workspace.worktree_path, "status", "--porcelain=v1", "-z", max_output_bytes=100
     )
     assert len(output.encode()) == 100
+
+
+@pytest.mark.parametrize("opener, closer", [("[", "]"), ('{"k":', "}")])
+def test_decode_nesting_bound_is_the_bridges_not_the_interpreters(opener, closer):
+    def nested(depth):
+        return ('{"v":' + opener * depth + "0" + closer * depth + "}").encode()
+
+    # The outer object is one level, so MAX - 1 inner levels is exactly MAX.
+    assert set(ws._decode(nested(ws.MAX_JSON_DEPTH - 1))) == {"v"}
+    for depth in (ws.MAX_JSON_DEPTH, 1000, 16000):
+        with pytest.raises(RecursionError):
+            ws._decode(nested(depth))
