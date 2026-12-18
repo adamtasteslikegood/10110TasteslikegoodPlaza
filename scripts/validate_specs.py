@@ -815,6 +815,43 @@ def check_enforcement(
 # --------------------------------------------------------------------------
 
 
+def load_meta_json(path: Path, problems: list) -> dict | None:
+    """Read the schema or the registry, reporting a bad file instead of crashing.
+
+    Both are hand-edited, so a trailing comma or a stray brace is an ordinary
+    mistake. Every check below assumes a JSON object, so anything else is
+    reported here and validation stops before it can turn into a traceback.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        problems.append(Problem(path, f"is not valid JSON -- {exc}"))
+        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        problems.append(Problem(path, f"cannot be read as UTF-8 text -- {exc}"))
+        return None
+    if not isinstance(data, dict):
+        problems.append(
+            Problem(
+                path,
+                f"must be a JSON object at the top level, not {type(data).__name__}",
+            )
+        )
+        return None
+    return data
+
+
+def report_failure(problems: list) -> int:
+    print(f"Spec validation FAILED -- {len(problems)} problem(s):\n")
+    for problem in problems:
+        print(f"  - {problem}")
+    print(
+        "\nSee specs/meta/META-SPEC.md for the rules, and section 8 for how to "
+        "add or change a governed document."
+    )
+    return 1
+
+
 def main() -> int:
     problems: list = []
 
@@ -823,8 +860,10 @@ def main() -> int:
             print(f"fatal: {required.relative_to(REPO_ROOT)} is missing")
             return 1
 
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    schema = load_meta_json(SCHEMA_PATH, problems)
+    registry = load_meta_json(REGISTRY_PATH, problems)
+    if schema is None or registry is None:
+        return report_failure(problems)
 
     documents = load_documents(registry, schema, problems)
     check_no_orphans(registry, problems)
@@ -838,14 +877,7 @@ def main() -> int:
     check_enforcement(documents, registry, schema, problems)
 
     if problems:
-        print(f"Spec validation FAILED -- {len(problems)} problem(s):\n")
-        for problem in problems:
-            print(f"  - {problem}")
-        print(
-            "\nSee specs/meta/META-SPEC.md for the rules, and section 8 for how to "
-            "add or change a governed document."
-        )
-        return 1
+        return report_failure(problems)
 
     summary = (
         f"Spec validation passed: {len(documents)} governed document(s), "
