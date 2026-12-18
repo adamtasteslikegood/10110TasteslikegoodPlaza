@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the bridge's JSON nesting bound no longer depends on the Python version (PLZG-308, OFFICE-229)
+
+- `bridge.workspace._decode` (project memory, project replies, Chief approvals,
+  workspace records and lease markers) relied on Python 3.11's decoder raising
+  `RecursionError` near 1,000 levels. Python 3.12 and later parse far deeper, so on
+  3.14 a reply whose `memory_delta` was nested 10,000 deep decoded as a structured
+  reply, and memory files nested 16,000 deep passed the decoder: five bridge tests
+  failed. `_decode` now checks nesting against its own `MAX_JSON_DEPTH` (256) and
+  raises `RecursionError` beyond it, so every existing handler keeps the same
+  public failure on 3.11, 3.14 and 3.15. `test_workspace.py` pins the bound.
+- `bridge/workspace.py` is a guarded source: the tool-guard evidence must be
+  refreshed before real domain sessions start on this code.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
