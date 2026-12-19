@@ -2,67 +2,109 @@
   "$comment": "Committed PLZG flow snapshot. Clause (b) of the delivery gate (scripts/validate_delivery_coordinates.py) requires this file to be FRESH -- as_of inside the sprint window it declares, and that sprint not yet ended; or, BETWEEN SPRINTS, \"sprint\": null with as_of no more than 14 days old (PLZG-239) -- and HONEST, with work_item_age naming exactly counts.wip items. wip MAY BE 0: the previous wip > 0 rule was removed by owner ruling 2026-08-02 (PLZG-130) because it tested snapshot timing rather than health, and rewarded a fake transition. Shape matches the pm-skills jira_snapshot_bridge.py '--to flow' output so the two are interchangeable. THIS IS A SNAPSHOT, NOT A LIVE READING: it is true as of the as_of timestamp and nowhere else. Re-query Jira before citing any number here -- the board owns these facts, this file does not.",
   "mode": "flow",
   "project": "PLZG",
-  "as_of": "2026-12-10T23:36:55+00:00",
-  "source": "Jira REST /rest/api/3/search/jql, project = PLZG ORDER BY key ASC, paginated to the last page (100/100/100/12), unique keys, counts from statusCategory; board 169 has no active sprint. Written by scripts/refresh_flow_snapshot.py.",
+  "as_of": "2026-12-19T16:20:20+00:00",
+  "source": "Jira REST /rest/api/3/search/jql, project = PLZG ORDER BY key ASC, paginated to the last page (100/100/100/42), unique keys, counts from statusCategory; board 169 has no active sprint. Written by scripts/refresh_flow_snapshot.py.",
   "regenerate": "Re-query every PLZG issue with pagination, count Done and In Progress status categories, recompute each WIP age from created to as_of, and read board 169 active sprint state. Do not refresh only the timestamp.",
   "counts": {
-    "total": 312,
-    "done": 208,
-    "wip": 9
+    "total": 342,
+    "done": 267,
+    "wip": 16
   },
   "work_item_age": [
     {
-      "key": "PLZG-278",
-      "created": "2026-10-09T08:36:02.907-0700",
-      "age_days": 62.33,
+      "key": "PLZG-153",
+      "created": "2026-08-02T00:10:05.856-0700",
+      "age_days": 139.38,
       "age_basis": "created, not time in current status"
     },
     {
-      "key": "PLZG-290",
-      "created": "2026-10-21T03:08:33.201-0700",
-      "age_days": 50.56,
+      "key": "PLZG-226",
+      "created": "2026-08-19T20:31:38.572-0700",
+      "age_days": 121.53,
       "age_basis": "created, not time in current status"
     },
     {
-      "key": "PLZG-297",
-      "created": "2026-10-25T19:41:58.252-0700",
-      "age_days": 45.87,
+      "key": "PLZG-307",
+      "created": "2026-11-13T16:29:09.018-0800",
+      "age_days": 35.66,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-308",
+      "created": "2026-11-13T16:39:15.922-0800",
+      "age_days": 35.65,
       "age_basis": "created, not time in current status"
     },
     {
       "key": "PLZG-311",
       "created": "2026-11-15T10:20:36.380-0800",
-      "age_days": 25.22,
+      "age_days": 33.92,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-312",
+      "created": "2026-11-19T00:34:12.805-0800",
+      "age_days": 30.32,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-316",
+      "created": "2026-11-19T21:11:32.983-0800",
+      "age_days": 29.46,
       "age_basis": "created, not time in current status"
     },
     {
       "key": "PLZG-331",
       "created": "2026-12-08T03:05:56.524-0800",
-      "age_days": 2.52,
-      "age_basis": "created, not time in current status"
-    },
-    {
-      "key": "PLZG-336",
-      "created": "2026-12-09T12:30:44.135-0800",
-      "age_days": 1.13,
+      "age_days": 11.22,
       "age_basis": "created, not time in current status"
     },
     {
       "key": "PLZG-337",
       "created": "2026-12-09T12:30:45.903-0800",
-      "age_days": 1.13,
+      "age_days": 9.83,
       "age_basis": "created, not time in current status"
     },
     {
-      "key": "PLZG-338",
-      "created": "2026-12-09T12:30:47.402-0800",
-      "age_days": 1.13,
+      "key": "PLZG-345",
+      "created": "2026-12-10T15:57:09.562-0800",
+      "age_days": 8.68,
       "age_basis": "created, not time in current status"
     },
     {
-      "key": "PLZG-340",
-      "created": "2026-12-09T13:00:56.237-0800",
-      "age_days": 1.11,
+      "key": "PLZG-359",
+      "created": "2026-12-14T05:41:04.130-0800",
+      "age_days": 5.11,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-360",
+      "created": "2026-12-14T05:45:16.168-0800",
+      "age_days": 5.11,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-364",
+      "created": "2026-12-15T19:35:22.841-0800",
+      "age_days": 3.53,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-369",
+      "created": "2026-12-16T11:06:02.606-0800",
+      "age_days": 2.88,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-370",
+      "created": "2026-12-16T12:16:49.327-0800",
+      "age_days": 2.84,
+      "age_basis": "created, not time in current status"
+    },
+    {
+      "key": "PLZG-371",
+      "created": "2026-12-16T12:41:06.745-0800",
+      "age_days": 2.82,
       "age_basis": "created, not time in current status"
     }
   ],
@@ -75,5 +117,5 @@
     "reason": "Forecast remains withheld. Fresh issue/status enumeration does not establish stationary throughput or real started-to-resolved history; the existing lift condition has not been verified by this reading.",
     "lift_condition": "10+ completions carrying real started->resolved timestamps, drawn from a window containing no zero-throughput weeks."
   },
-  "aging_wip_alerts_note": "Not evaluated: this reading records issue age without selecting a new aging-alert threshold. WIP is 9 against a wip_limit of 3; recorded, not acted on."
+  "aging_wip_alerts_note": "Not evaluated: this reading records issue age without selecting a new aging-alert threshold. WIP is 16 against a wip_limit of 3; recorded, not acted on."
 }
