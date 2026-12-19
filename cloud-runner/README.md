@@ -52,7 +52,10 @@ no containers).
 After every run that ends or is stopped, the object pushes the clone's `HEAD`
 to the branch and then takes a container snapshot (`snapshotContainer`). The
 status keeps the last pushed commit (`pushed`) or the end of git's stderr
-(`pushError`); neither changes the run's own state. A new instance starts from
+(`pushError`); neither changes the run's own state. A push git refuses is no
+error when the branch on GitHub already holds `HEAD` (another writer moved it
+while the run committed nothing): `pushed` is then `HEAD`, and the `pushed`
+event carries `alreadyOnBranch: true` (PLZG-312). A new instance starts from
 the stored snapshot, with the files and Claude Code's session (`restored:
 "snapshot"`). With no snapshot, or one that does not start, it clones the
 branch again, starts a new conversation and says so (`restored: "branch"`,
@@ -517,12 +520,16 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   those two stops and Cloudflare's lifecycle page. With the fix deployed, a workspace that was only cloned and one
   whose run had ended stopped 15.1 to 15.6 and 15.9 to 16.3 minutes after the last request (log 17), once each,
   which fits that cause.
-- **A branch that moves during a run still ends in a push error** (PLZG-312). Every run ends with a push of the
-  clone's HEAD. A branch that moved before the run is now picked up: a run starts with `git fetch` and a
-  fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch failed) when that cannot be done.
-  One that moves while the run is going is refused by git (`fetch first`) at the closing push: the status carries
-  `pushError`, although the run `succeeded` and had nothing to push. Seen on the deploy (spike C, log 17). The
-  fast-forward and the container test (`test-container/sync.ctest.ts`) were not tried on the deploy.
+- **A branch that moves during a run ends in a push error only when the run committed something** (PLZG-312).
+  Every run ends with a push of the clone's HEAD. A branch that moved before the run is picked up: a run starts
+  with `git fetch` and a fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch failed)
+  when that cannot be done. One that moves while the run is going is refused by git (`fetch first`) at the closing
+  push. Seen on the deploy (spike C, log 17): the status carried `pushError`, although the run `succeeded` and had
+  nothing to push. Since PLZG-312 a refused push fetches the branch, and when it already holds HEAD the status
+  carries `pushed` (HEAD, which GitHub's branch is past) and no `pushError`; the `pushed` event says
+  `alreadyOnBranch: true`. A run that did commit, on a branch that moved, still ends with `pushError`: the
+  runner never merges or rebases. The fast-forward, the closing push's check and their container tests
+  (`test-container/sync.ctest.ts`) were not tried on the deploy.
 - **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in

@@ -22,7 +22,8 @@ export function gitErrorText(stderr: string, exitCode: number, command: string):
 	return tail(stderr.replace(/:\/\/[^\s@]*@/g, "://")) || `git ${command} exited with ${exitCode}`
 }
 
-export type Pushed = { commit: string } | { error: string }
+// alreadyOnBranch: git refused the push, but the branch already holds HEAD.
+export type Pushed = { commit: string; alreadyOnBranch?: true } | { error: string }
 export type Saved = { id: string; size: number } | { error: string }
 
 // What a run's push leaves in the record, and its runner notice. A refused push
@@ -32,7 +33,10 @@ export type Saved = { id: string; size: number } | { error: string }
 export function afterPush(run: number, pushed: Pushed) {
 	const done = { persistPending: false, snapshotPending: true, snapshotAttempts: 0 }
 	return "commit" in pushed
-		? { fields: { pushed: { commit: pushed.commit }, pushError: undefined, ...done }, notice: { notice: "pushed", run, commit: pushed.commit } }
+		? {
+				fields: { pushed: { commit: pushed.commit }, pushError: undefined, ...done },
+				notice: { notice: "pushed", run, commit: pushed.commit, ...(pushed.alreadyOnBranch ? { alreadyOnBranch: true } : {}) },
+			}
 		: { fields: { pushError: pushed.error, ...done }, notice: { notice: "push failed", run, error: pushed.error } }
 }
 
@@ -121,19 +125,41 @@ export async function clone(container: Container, repo: string, branch: string):
 	return undefined
 }
 
-// Pushes the clone's HEAD to the branch. Never throws.
-export async function push(container: Container, branch: string): Promise<Pushed> {
-	try {
-		const pushed = await run(container, asAgent(["git", "push", "origin", `HEAD:refs/heads/${branch}`]), repositoryDirectory, pushEnv, execTimeout.push)
+type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) => ReturnType<typeof run>
 
-		if (pushed.exitCode !== 0) {
+// Pushes the clone's HEAD to the branch. A push that git refuses is no error
+// when the branch on the remote already holds HEAD: another writer moved it
+// during a run that committed nothing new (PLZG-312). That is checked only
+// after a refusal, with a fetch through the same proxy. Never throws.
+export async function push(container: Container, branch: string): Promise<Pushed> {
+	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
+
+	try {
+		const pushed = await git(["push", "origin", `HEAD:refs/heads/${branch}`], execTimeout.push, pushEnv)
+		const alreadyOnBranch = pushed.exitCode !== 0 && (await branchHoldsHead(git, branch))
+
+		if (pushed.exitCode !== 0 && !alreadyOnBranch) {
 			return { error: pushErrorText(pushed.stderr, pushed.exitCode) }
 		}
 
-		const head = await run(container, asAgent(["git", "rev-parse", "HEAD"]), repositoryDirectory, gitEnv)
-		return head.exitCode === 0 ? { commit: head.stdout.trim() } : { error: tail(head.stderr) || "git rev-parse HEAD failed" }
+		const head = await git(["rev-parse", "HEAD"])
+		if (head.exitCode !== 0) return { error: tail(head.stderr) || "git rev-parse HEAD failed" }
+		return alreadyOnBranch ? { commit: head.stdout.trim(), alreadyOnBranch } : { commit: head.stdout.trim() }
 	} catch (error) {
 		return { error: pushErrorText(messageOf(error), -1) }
+	}
+}
+
+// Whether the branch on the remote holds HEAD, as its tip or an ancestor of it.
+// Any failure counts as no, so the push's own error is the one kept.
+async function branchHoldsHead(git: Git, branch: string): Promise<boolean> {
+	try {
+		const fetched = await git(["fetch", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
+		if (fetched.exitCode !== 0) return false
+		const contained = await git(["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"])
+		return contained.exitCode === 0
+	} catch {
+		return false
 	}
 }
 

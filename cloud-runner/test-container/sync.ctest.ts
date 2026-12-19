@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { agentHome, asAgent, repositoryDirectory } from "../src/container"
 import { ContainerHost } from "../src/host"
-import { syncBranch } from "../src/persist"
+import { push, syncBranch } from "../src/persist"
 import { containerOf, inBox, startBox, stopBox } from "./box"
 
-// What a run starts from: the clone moved to the branch as it is on the remote.
-// The remote is a bare repository in the container, so no network is involved.
+// What a run starts from: the clone moved to the branch as it is on the remote,
+// and how it ends: the clone's HEAD pushed back to it. The remote is a bare
+// repository in the container, so no network is involved.
 
 const origin = "/tmp/sync-origin.git"
 const other = "/tmp/sync-other"
@@ -120,6 +121,54 @@ describe("syncBranch", () => {
 			expect(await head()).toBe(pushed)
 		} finally {
 			await agentSh(`git --git-dir=${origin} tag -d main; cd ${repositoryDirectory} && git tag -d main; cd ${other} && git tag -d main; true`)
+		}
+	})
+})
+
+// After syncBranch: the tests above leave the clone at the remote's tip.
+describe("push", () => {
+	const remoteTip = async () => (await agentSh(`git --git-dir=${origin} rev-parse refs/heads/main`)).stdout.trim()
+
+	it("pushes a new commit and answers it", async () => {
+		expect(await syncBranch(container, "main")).not.toHaveProperty("error")
+		await inClone("echo new >new && git add new && git commit -q -m new")
+		const local = await head()
+		expect(await push(container, "main")).toEqual({ commit: local })
+		expect(await remoteTip()).toBe(local)
+	})
+
+	it("answers HEAD, not an error, when the branch moved during a run that committed nothing (PLZG-312)", async () => {
+		const local = await head()
+		const moved = await pushedFromOutside("moved")
+		expect(await push(container, "main")).toEqual({ commit: local, alreadyOnBranch: true })
+		expect(await head()).toBe(local)
+		expect(await remoteTip()).toBe(moved)
+	})
+
+	it("still answers git's refusal when the clone has a commit the moved branch lacks", async () => {
+		expect(await syncBranch(container, "main")).toBe("fast-forwarded")
+		await inClone("echo mine >mine && git add mine && git commit -q -m mine")
+		const moved = await pushedFromOutside("theirs")
+		const answer = await push(container, "main")
+		expect(answer).toHaveProperty("error")
+		expect((answer as { error: string }).error).toMatch(/rejected|fetch first/)
+		expect(await remoteTip()).toBe(moved)
+		await inClone("git reset -q --hard HEAD~1 && git merge -q --ff-only FETCH_HEAD")
+	})
+
+	it("answers the push's own error when the branch cannot be fetched either", async () => {
+		const url = (await inClone("git remote get-url origin")).stdout.trim()
+		await inClone("echo gone >gone && git add gone && git commit -q -m gone")
+		await inClone("git remote set-url origin http://x-access-token:secret-token-value@127.0.0.1:9/none.git")
+
+		try {
+			const answer = await push(container, "main")
+			expect(answer).toHaveProperty("error")
+			const error = (answer as { error: string }).error
+			expect(error).not.toContain("secret-token-value")
+			expect(answer).not.toHaveProperty("alreadyOnBranch")
+		} finally {
+			await inClone(`git remote set-url origin ${url} && git reset -q --hard HEAD~1`)
 		}
 	})
 })
