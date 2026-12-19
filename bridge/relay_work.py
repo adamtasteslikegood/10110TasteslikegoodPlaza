@@ -1,7 +1,6 @@
-# Vendored from adamtasteslikegood/codex-pr-review-gate-cc, pr-lifecycle-relay/client/relay_work.py at main f10c59a (PR #59).
-# Keep it in step with that file rather than editing it here. One local change: the
+# Vendored from adamtasteslikegood/codex-pr-review-gate-cc, pr-lifecycle-relay/client/relay_work.py at main 08b9108 (PR #63),
+# which carries the User-Agent fix (PLZG-303). Keep it in step with that file rather than editing it here. One local change: the
 # error contract below now says what _send does (a non-JSON body is RelayRefused).
-# A second, to be sent upstream too: the client names itself in User-Agent (PLZG-303).
 """relay_work: the relay's work claims from Python, for the game bridge (stdlib only, Python 3.10 or later).
 
 The same API as client/relay-work.ts, and the same variables as pr-lifecycle: PR_GATE_RELAY_URL, then PR_GATE_RELAY_CLIENT_ID and
@@ -50,8 +49,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-# Cloudflare's Browser Integrity Check answers urllib's default User-Agent
-# ("Python-urllib/3.x") with 403 "error code: 1010", before Access or the Worker.
+# Cloudflare's Browser Integrity Check answers urllib's default User-Agent ("Python-urllib/3.x") with 403 "error code: 1010", before
+# Access or the Worker ever see the request. Miniflare has no such check, so only a deployed relay shows it.
 USER_AGENT = "relay-work-py/1"
 
 

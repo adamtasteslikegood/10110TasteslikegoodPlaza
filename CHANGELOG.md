@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — `bridge/relay_work.py` re-vendored from the upstream client that carries the User-Agent fix (PLZG-304, OFFICE-226)
+
+- The PLZG-303 `User-Agent` fix was already upstream in codex-pr-review-gate-cc
+  (PR #63, `ae4db1d` and `08b9108`), but the vendored file's header still named
+  PR #59 (`f10c59a`) and listed the fix as a local change "to be sent upstream".
+  The header now names main `08b9108` and lists one local change, the non-JSON
+  error contract in the docstring; the `User-Agent` comment is upstream's
+  wording. No code changes, so the next re-vendor keeps the fix.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
