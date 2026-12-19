@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a cloud run with nothing new no longer reports a push error when its branch moved (PLZG-312, OFFICE-233)
+
+- Every cloud run ends with a push of the clone's HEAD. When another writer moved
+  the branch during a run that committed nothing, git refused the push
+  (`fetch first`) and the runner's status carried `pushError`, although the run
+  had nothing to push; the bridge then treats the cloud note as unsynced and can
+  refuse a later Start (`cloud_sync_failed`). A refused push now fetches the
+  branch, and when it already holds HEAD the status carries `pushed` (HEAD) and
+  no `pushError`; the `pushed` event says `alreadyOnBranch: true`. A run that
+  did commit on a moved branch still ends with `pushError`. Container tests in
+  `cloud-runner/test-container/sync.ctest.ts`; not tried on the deploy.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12

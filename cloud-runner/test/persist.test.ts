@@ -49,6 +49,12 @@ describe("afterPush", () => {
 			notice: { notice: "pushed", run: 4, commit: "abc" },
 		})
 	})
+	it("a push the branch already held stores HEAD as pushed and says so in the notice (PLZG-312)", () => {
+		expect(afterPush(6, { commit: "abc", alreadyOnBranch: true })).toEqual({
+			fields: { pushed: { commit: "abc" }, pushError: undefined, persistPending: false, snapshotPending: true, snapshotAttempts: 0 },
+			notice: { notice: "pushed", run: 6, commit: "abc", alreadyOnBranch: true },
+		})
+	})
 	it("a refused push keeps the last pushed commit and still leaves the snapshot pending", () => {
 		const after = afterPush(2, { error: "denied" })
 		expect(after.fields).not.toHaveProperty("pushed")
