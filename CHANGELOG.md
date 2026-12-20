@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — each room's rect is written once in `office.gd` (PLZG-267, OFFICE-195)
+
+- `scenes/world/office.gd` repeated the five room rects verbatim in `FLOORS` and
+  `ROOMS`, so resizing a room in one table would leave its Area2D out of step
+  with its painted floor. Each rect is now a named constant (`LOBBY_RECT`,
+  `SERVER_ROOM_RECT`, `PLAYER_OFFICE_RECT`, `WAR_ROOM_RECT`,
+  `ENGINEERING_FLOOR_RECT`) that both tables reference. No geometry changed.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
