@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
+
+- A governed document that ends with a `Doc set version:` footer must repeat its
+  frontmatter `doc_set_version` there, or `Validate Specs` fails with
+  "footer says Doc set version … but doc_set_version is …". Nothing read the
+  footer before, so PLZG-132 and PLZG-137 left five documents declaring two
+  versions of themselves for two releases. Footers stay optional; italic and bold
+  forms are both read, from the body only. `tests/spec_enforcement_matrix.sh`
+  gains a matching footer in its baseline and two cases that must fail on a stale
+  one; with the check removed, both turn red. The `Last updated` half of the
+  footer is still unchecked.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12

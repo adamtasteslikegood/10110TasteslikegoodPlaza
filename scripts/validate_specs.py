@@ -40,6 +40,7 @@ SCENE_ID_RE = re.compile(r"\bSB-\d{2}\b")
 DECISION_ID_RE = re.compile(r"\bD-\d{3}\b")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_LINK_RE = re.compile(r"^(https?:|mailto:|#)")
+FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:\s*([^\s*·]+)", re.M)
 
 
 class Problem:
@@ -321,6 +322,27 @@ def check_version_agreement(documents: dict, registry: dict, problems: list) -> 
                     "bump every governed document together",
                 )
             )
+
+
+def check_footer_versions(documents: dict, problems: list) -> None:
+    """A ``Doc set version:`` footer must repeat the frontmatter's version.
+
+    The footer is optional. Where a document carries one, nothing else reads it:
+    PLZG-132 and PLZG-137 bumped frontmatter only, and five documents spent two
+    releases declaring one version up top and another on their last line.
+    """
+    for doc_id, info in sorted(documents.items()):
+        declared = info["fields"].get("doc_set_version")
+        for match in FOOTER_VERSION_RE.finditer(document_body(info["text"])):
+            footer = match.group(1)
+            if footer != declared:
+                problems.append(
+                    Problem(
+                        info["path"],
+                        f"footer says Doc set version {footer!r} but doc_set_version "
+                        f"is {declared!r} -- bump the footer with the frontmatter",
+                    )
+                )
 
 
 def uninitialised_submodules() -> list:
@@ -831,6 +853,7 @@ def main() -> int:
     check_references(documents, problems)
     check_single_concept_origin(documents, problems)
     check_version_agreement(documents, registry, problems)
+    check_footer_versions(documents, problems)
     skipped_links = check_links(documents, problems)
     check_scene_ids(documents, problems)
     check_decisions(documents, problems)
