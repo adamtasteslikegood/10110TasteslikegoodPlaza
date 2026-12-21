@@ -222,15 +222,16 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 | `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
 | `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
-| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the proposal was refused, for example more than 256 files or 8 MiB to seed: narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart |
+| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review and Git metadata the project does not own; asking again covers the first |
 
 When those checks pass and setup still fails, run this from the Plaza checkout
 in the bridge's Python environment. It performs the bridge's project inspection
 and note creation and nothing after them, so it does not cover a fault in
 `plaza/runs/`, where the bridge records its own run. Like bridge start it
 creates only missing note files and leaves pending work in existing notes
-alone. It prints the underlying error the bridge keeps private, and a
-`memory_deadline` here confirms the slow first run:
+alone. It prints the underlying error the bridge keeps private. Stop the bridge
+first: the 1 s limit also covers waiting for the notes lock, so a
+`memory_deadline` with no bridge running points at slow storage:
 
 <!-- setup-check:start -->
 ```bash

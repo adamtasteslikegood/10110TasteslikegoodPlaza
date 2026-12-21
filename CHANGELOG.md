@@ -26,7 +26,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   memory status; within a connection an older revision still cannot regress it.
 - `repository_setup_invalid` no longer tells every project to narrow its
   contents and restart. A project with commits has nothing to initialize; a
-  project without commits whose proposal was refused can narrow the seed with
+  project without commits whose proposal was too large can narrow the seed with
   `.gitignore` and ask the Chief Architect again on the same bridge.
 - QUICKSTART's "Setup: failed" section gains a row for that code and a second
   check that runs the bridge's own inspection and note creation and prints the
