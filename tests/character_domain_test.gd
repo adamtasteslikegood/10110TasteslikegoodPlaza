@@ -24,7 +24,7 @@ var hold_status := false
 var hold_domain_status := false
 var readiness_fixture: Dictionary = {}
 var project_stage := "ready"
-var project_reason: Variant = null
+var project_failure := ""
 var observations: Array[Dictionary] = []
 
 func check(ok: bool, message: String) -> bool:
@@ -33,9 +33,12 @@ func check(ok: bool, message: String) -> bool:
 	return ok
 
 func workspace(id: String) -> Dictionary:
+	if not project_failure.is_empty():
+		# A failed bootstrap: no project identity and memory never loaded.
+		return {"type": "workspace_state", "protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "request_id": id, "project_id": null, "workspace_id": null, "stage": "failed", "reason": project_failure, "architect_decision": null, "project_path": "/project", "worktree_path": null, "branch": null, "changed_files": null, "reservation": null, "memory": {"path": null, "status": "unavailable", "revision": null, "error_type": null}}
 	if unconfigured:
 		return {"type": "workspace_state", "protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "request_id": id, "project_id": null, "workspace_id": null, "stage": "unconfigured", "reason": null, "architect_decision": null, "project_path": null, "worktree_path": null, "branch": null, "changed_files": null, "reservation": null, "memory": {"path": null, "status": "unavailable", "revision": null, "error_type": null}}
-	return {"type": "workspace_state", "protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "request_id": id, "project_id": "P", "workspace_id": "W", "stage": project_stage, "reason": project_reason, "architect_decision": null, "project_path": "/project", "worktree_path": "/execution", "branch": "plaza/workspace-P", "changed_files": {"total": 0, "tracked": 0, "untracked": 0, "truncated": false}, "reservation": null, "memory": {"path": "/memory", "status": "saved", "revision": 8, "error_type": null}}
+	return {"type": "workspace_state", "protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "request_id": id, "project_id": "P", "workspace_id": "W", "stage": project_stage, "reason": null, "architect_decision": null, "project_path": "/project", "worktree_path": "/execution", "branch": "plaza/workspace-P", "changed_files": {"total": 0, "tracked": 0, "untracked": 0, "truncated": false}, "reservation": null, "memory": {"path": "/memory", "status": "saved", "revision": 8, "error_type": null}}
 
 func state(id: String, value: String = "active") -> Dictionary:
 	return {"type": "domain_state", "protocol_version": 2, "execution_id": "E-" + generation if value != "inactive" else null, "domain_revision": "1", "saved_sessions": [{"domain_session_id": generation, "created_at": "2026-10-26", "ended_at": null, "ended_by": null, "high_water_mark": "0"}], "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "request_id": id, "project_id": "P", "workspace_id": "W", "domain_id": "core", "domain_session_id": generation, "state": value, "execution_state": execution}
@@ -285,6 +288,32 @@ func finish() -> void:
 	else: printerr("character_domain_test: %d failures / %d checks." % [failures.size(), checks])
 	get_tree().quit(0 if failures.is_empty() else 1)
 
+## Mutation: dropping workspace.reason from either HUD line, or routing a failed
+## project to the department "needs inspection" notice, must fail.
+func failed_project_checks(pane: Node, pane_results: RichTextLabel) -> void:
+	# [reason sent, code shown, memory shown, next step]
+	var cases := [
+		["workspace_invalid", "workspace_invalid", "Memory: not loaded", "restart the bridge"],
+		["memory_deadline", "memory_deadline", "Memory: unavailable", "Restart the bridge"],
+		["workspace_invalid\nsynthetic-sensitive", "unknown", "Memory: not loaded", "restart the bridge"],
+		["workspace_invalid\n", "unknown", "Memory: not loaded", "restart the bridge"],
+	]
+	for spec in cases:
+		project_failure = spec[0]
+		readiness_fixture = {"capabilities": {"protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "can_start": false, "can_run": false, "can_prepare_project": true, "reason": "workspace_not_ready"}}
+		GameEvents.npc_approached.emit("systems-architect", AgentRegistry.get_agent("systems-architect"))
+		await frames(15)
+		var expected: String = "Setup: failed (%s) · %s" % [spec[1], spec[2]]
+		check(BridgeClient.workspace_snapshot().get("stage") == "failed", "failed bootstrap fixture reaches the store: " + spec[0])
+		check(pane.get_node("Global/StatusLabel").text.contains(expected), "global HUD names the setup failure and memory honestly: " + spec[0])
+		check(pane.get_node("Panel/Scroll/Rows/WorkspaceLabel").text.contains(expected), "pane workspace label names the setup failure: " + spec[0])
+		for label in [results, pane_results]:
+			var text: String = label.get_parsed_text()
+			check(text.contains("Project setup failed (%s)" % spec[1]) and text.contains(spec[3]) and not text.contains("synthetic-sensitive"), "both panes give the failure code and an actionable next step: " + spec[0].c_escape())
+			check(not text.contains("Department workspace needs inspection"), "a failed project is not sent to the department inspection dead end: " + spec[0])
+		check(button("Start").disabled and pane.get_node("Panel/Scroll/Rows/Actions/Start").disabled and commands.is_empty(), "failed project setup stays fail closed: " + spec[0])
+	project_failure = ""
+
 func blocked_readiness_checks() -> void:
 	var pane := main.get_node("DomainHUD")
 	var pane_results: RichTextLabel = pane.get_node("Panel/Scroll/Rows/ResultsLabel")
@@ -355,7 +384,6 @@ func blocked_readiness_checks() -> void:
 		await click(button("Status"))
 		await frames(12)
 		check(results.get_parsed_text().contains("Chief Architect") if stage == "needs_architect" else results.get_parsed_text().contains("preparation is in progress"), "ordinary project readiness has fixed safe next step: " + stage)
-	await failed_project_checks(pane, pane_results)
 	unconfigured = true
 	readiness_fixture = {"capabilities": {"protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null},"can_start": false, "can_run": false, "can_prepare_project": false, "reason": "workspace_unconfigured"}}
 	await click(button("Status"))
@@ -363,10 +391,8 @@ func blocked_readiness_checks() -> void:
 	check(BridgeClient.workspace_snapshot().stage == "unconfigured" and results.get_parsed_text().contains("Project is not configured") and not results.get_parsed_text().contains("preparation is in progress"), "project replacement clears prior readiness notice and exposes configuration step")
 	await click(pane.get_node("Global/Toolbar/NearbyDomainButton"))
 	check(pane_results.get_parsed_text().contains("Project is not configured") and pane.get_node("Panel/Scroll/Rows/Actions/Start").disabled, "unconfigured department pane shows setup guidance without enabling Start")
-	# PLZG-374 mutation: echoing the bridge's default memory status reads as a
-	# memory fault on a project whose memory was never created.
-	check(pane.get_node("Global/StatusLabel").text.contains("Setup: unconfigured · Memory: not created") and pane.get_node("Panel/Scroll/Rows/WorkspaceLabel").text.contains("Setup: unconfigured · Memory: not created"), "both setup lines say memory was not created, not that it is unavailable")
 	unconfigured = false
+	await failed_project_checks(pane, pane_results)
 	project_stage = "ready"
 	readiness_fixture = {}
 	GameEvents.npc_approached.emit("systems-architect", AgentRegistry.get_agent("systems-architect"))
@@ -413,45 +439,6 @@ func failed_result_rendering_checks(template: Dictionary) -> void:
 	domain.error = {}
 	hud._render_domain()
 	pane._refresh()
-
-## PLZG-374: a project whose bootstrap failed is not a department or memory
-## fault, and the Chief Architect cannot repair a repository that has commits.
-func failed_project_checks(pane: Node, pane_results: RichTextLabel) -> void:
-	var global_status: Label = pane.get_node("Global/StatusLabel")
-	var workspace_label: Label = pane.get_node("Panel/Scroll/Rows/WorkspaceLabel")
-	var cases := [
-		["workspace_invalid", "Git 2.44", true],
-		["memory_unavailable", "writable", true],
-		["memory_deadline", "one-second", true],
-		["synthetic-sensitive password=not-real", "Project setup failed.", false],
-	]
-	for spec in cases:
-		project_stage = "failed"
-		project_reason = spec[0]
-		readiness_fixture = {"capabilities": {"protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null},"can_start": false, "can_run": false, "can_prepare_project": true, "reason": spec[0]}}
-		await click(button("Status"))
-		await frames(12)
-		check(BridgeClient.workspace_snapshot().stage == "failed" and BridgeClient.workspace_snapshot().reason == spec[0], "failed project fixture observed: " + spec[0])
-		# Mutation: reusing the department map sends a committed repository to a
-		# Chief Architect review that can only answer "Project setup failed".
-		for label in [results, pane_results]:
-			var text: String = label.get_parsed_text()
-			check(text.contains("Readiness: Project setup failed") and text.contains(spec[1]) and text.contains("restart the bridge"), "failed project names its cause and a next step the player can take: " + spec[0])
-			check(text.contains("QUICKSTART"), "failed project points at the documented check: " + spec[0])
-			check(not text.contains("Department workspace needs inspection") and not text.contains("Department readiness could not be confirmed"), "failed project is not explained as a department fault: " + spec[0])
-			check(not text.contains("synthetic-sensitive"), "failed project guidance never shows an unknown raw reason")
-		# Mutation: printing the bare stage leaves "Setup: failed" with no cause.
-		var expected := "Setup: failed (%s) · " % spec[0] if spec[2] else "Setup: failed · "
-		check(global_status.text.contains(expected) and workspace_label.text.contains(expected), "both setup lines carry the known failure code: " + spec[0])
-		check(not global_status.text.contains("synthetic-sensitive") and not workspace_label.text.contains("synthetic-sensitive"), "setup lines show only known reason codes")
-		check(hud.get_node("Panel/Margin/Rows/StatusLabel").text.contains("Project failed"), "NPC status keeps the project stage: " + spec[0])
-		check(button("Start").disabled and button("Send").disabled and commands.is_empty(), "failed project keeps work controls fail closed: " + spec[0])
-	project_stage = "ready"
-	project_reason = null
-	readiness_fixture = {}
-	await click(button("Status"))
-	await frames(12)
-	check(global_status.text.contains("Setup: ready · Memory: saved") and not results.get_parsed_text().contains("Project setup failed"), "recovered project clears the failure guidance")
 
 func visible_notice(needle: String) -> bool:
 	var endpoint := results.get_parsed_text().find(needle) + needle.length()

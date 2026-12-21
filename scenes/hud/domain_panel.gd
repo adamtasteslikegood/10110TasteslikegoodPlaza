@@ -228,8 +228,7 @@ func _refresh() -> void:
 	var workspace := BridgeClient.workspace_snapshot()
 	var character := BridgeClient.character_snapshot(_agents.get(selected_domain_id, ""))
 	var department: Dictionary = character.get("workspace", {})
-	var setup := FailureDisplay.setup_status(workspace)
-	_workspace.text = "Project: %s\nWorkspace: %s\nBranch: %s\n%s\nDepartment: %s" % [workspace.get("project_path", "unconfigured"), department.get("worktree_path", "unprepared"), department.get("branch", "unprepared"), setup, FailureDisplay.department_status(character)]
+	_workspace.text = "Project: %s\nWorkspace: %s\nBranch: %s\n%s\nDepartment: %s" % [workspace.get("project_path", "unconfigured"), department.get("worktree_path", "unprepared"), department.get("branch", "unprepared"), FailureDisplay.setup_status(workspace), FailureDisplay.department_status(character)]
 	_opener.visible = BridgeClient.character_snapshot(nearby_agent_id).get("execution_kind") == "working"
 	_opener.text = "Domain work · " + str(AgentRegistry.get_agent(nearby_agent_id).get("name", nearby_agent_id))
 	_select.visible = not _domains.is_empty()
@@ -238,7 +237,7 @@ func _refresh() -> void:
 	for domain_id in _domains:
 		var d := BridgeClient.domain_snapshot(domain_id)
 		summaries.append("%s: %s / %s · %s unread · %s" % [domain_id, d.get("state", "inactive"), d.get("execution_state", "idle"), _difference(d.get("received_cursor", "0"), d.get("consumed_cursor", "0")), _omitted(d.get("omitted_count", 0))])
-	_global.text = setup
+	_global.text = FailureDisplay.setup_status(workspace)
 	if selected_domain_id in _domains: _global.text += "\n" + summaries[_domains.find(selected_domain_id)]
 	if not BridgeClient.is_bridge_connected(): _global.text = "Disconnected · " + _global.text
 	var snapshot := BridgeClient.domain_snapshot(selected_domain_id) if not selected_domain_id.is_empty() else {}

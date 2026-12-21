@@ -190,44 +190,47 @@ Readiness notices clear when refreshed state confirms recovery. Unconfirmed clea
 requires operator inspection with ownership evidence retained, as described below;
 refreshing or restarting alone does not prove safe reuse.
 
-These blocked-state/recovery messages have provider-free UI regression coverage.
-Earlier live and clipboard evidence remains bound to its recorded sources and
-does not certify the updated display code. The owner subsequently accepted the
-correction at dev `971ac2f`; see [M12 closeout](#m12-owner-closeout). A
-disabled-control screenshot alone establishes no cause.
-
 ### Setup: failed
 
-The setup line in the department pane reads `Setup: <stage> · Memory: <status>`.
-A repository that already has a commit needs no preparation. When the bridge
-starts it creates `TODO.md`, `HANDOFF.md` and `PROGRESS.md` under
-`plaza/session-memory/` in the repository's Git common directory
-(`<project>/.git` for an ordinary checkout; a linked worktree shares its main
-checkout's) and the line reads
-`Setup: ready · Memory: saved`; the first **Start current work** at a character
-then creates that department's worktree. `Memory: not created` means the bridge
-has not created project memory yet (no project, no commit, or a failed setup).
-It is not a memory fault.
+`Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
+bootstrap the configured project. The NPC and domain transcripts carry a
+**Readiness** notice with the same code and the next step. The bridge bootstraps
+only when it starts: fix the cause, then restart the bridge; **Refresh status**
+only reads the result again. `Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. **Prepare this project** at the
+Chief Architect initializes only a directory without commits and cannot repair an
+existing repository. The bridge console does not log a failed bootstrap yet, so
+the code and these checks are the evidence. Run them as the user that starts the
+bridge:
 
-`Setup: failed (<code>)` means the bridge's own startup inspection or memory
-creation failed (PLZG-374). The bridge does not retry it, and it writes nothing
-about it to its console or run archive at any `LOG_LEVEL`. For a project that
-already has commits the Chief Architect cannot repair it: **Prepare this
-project** only answers `Project setup failed`. Fix the cause, restart the
-bridge and reconnect the game.
+```bash
+P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
+git --version                                     # 2.44 or newer (--no-lazy-fetch)
+git -C "$P" rev-parse --is-bare-repository        # must print false
+git -C "$P" rev-parse --show-toplevel             # must print $P itself; "dubious ownership" means another user owns it
+git -C "$P" --no-lazy-fetch rev-parse --verify 'HEAD^{commit}'  # a committed project must resolve HEAD locally
+namei -l "$P"                                     # every directory readable by you
+COMMON=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir)
+test -w "$COMMON" && echo writable                # a read-only .git fails memory setup
+ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once setup succeeds
+```
 
-| Code | Causes reproduced on dev `901dc7d` |
+| Code | Usual cause |
 |---|---|
-| `workspace_invalid` | Git older than 2.44 (`git --no-lazy-fetch version` fails); the path is a bare repository; the path is a subdirectory of another repository; the repository is owned by another user; a parent directory you cannot read |
-| `memory_unavailable` | the Git common directory is not writable by you; the check below does not cover a fault in `plaza/runs/`, where the bridge records its own run after creating the notes |
-| `memory_deadline` | creating the memory files took longer than one second. Only a first run writes all of them, so restarting the bridge usually completes it |
-| `repository_setup_invalid` | appears after **Prepare this project**. On a project with commits the Chief Architect has nothing to initialize, and the code replaces the earlier one: fix that earlier cause and restart. On a project without commits the proposal was refused, for example more than 256 files or 8 MiB to seed: narrow it with the project's `.gitignore`, then ask the Chief Architect again, with no restart |
+| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
+| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
+| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
+| `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
+| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the proposal was refused, for example more than 256 files or 8 MiB to seed: narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart |
 
-To see the cause of a startup failure, run this from the Plaza checkout in the
-bridge's Python environment. It performs the bridge's project inspection and
-note creation and nothing after them. Like bridge start it creates only missing
-note files and leaves pending work in existing notes alone, and it prints the
-underlying error the bridge keeps private:
+When those checks pass and setup still fails, run this from the Plaza checkout
+in the bridge's Python environment. It performs the bridge's project inspection
+and note creation and nothing after them, so it does not cover a fault in
+`plaza/runs/`, where the bridge records its own run. Like bridge start it
+creates only missing note files and leaves pending work in existing notes
+alone. It prints the underlying error the bridge keeps private, and a
+`memory_deadline` here confirms the slow first run:
 
 <!-- setup-check:start -->
 ```bash
@@ -254,6 +257,17 @@ except Exception as error:
 EOF
 ```
 <!-- setup-check:end -->
+
+On a healthy repository with commits, the bridge onboards it automatically:
+`Setup: ready · Memory: saved`, with the three note files created under
+`<git-common-dir>/plaza/session-memory`. The department worktree is created on
+the first Start.
+
+These blocked-state/recovery messages have provider-free UI regression coverage.
+Earlier live and clipboard evidence remains bound to its recorded sources and
+does not certify the updated display code. The owner subsequently accepted the
+correction at dev `971ac2f`; see [M12 closeout](#m12-owner-closeout). A
+disabled-control screenshot alone establishes no cause.
 
 Walking away or pressing Escape backgrounds work. An explicit extra can converse
 while Core runs; another Core agent shows the shared work. Return/refocus replays

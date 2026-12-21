@@ -17,37 +17,43 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
-### Fixed — a failed project setup says why and what to do (PLZG-374)
+### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
 
-- On a project the bridge could not bootstrap, the department pane showed
-  `Setup: failed · Memory: unavailable` as soon as the game opened. The second
-  half was the bridge's default memory status, not a memory fault, and the
-  reason code was dropped. The line now reads
-  `Setup: failed (workspace_invalid) · Memory: not created`: a known reason
-  code is shown, and memory the bridge never created is `not created` at every
-  stage. A store the bridge bound and could not read is still `unavailable`.
-- The Readiness notice for a failed project used the department text ("Ask the
-  Chief Architect to review the workspace and ownership"), but the Chief
-  Architect cannot initialize a repository that has commits and only answered
-  `Project setup failed`. It now names the cause for `workspace_invalid`,
-  `memory_unavailable`, `memory_deadline` and `repository_setup_invalid`, says
-  to fix it and restart the bridge, and points at QUICKSTART. A declined or
-  timed-out Chief Architect review still says to ask again. Unknown reason
-  strings are never shown.
 - After a bridge restart the game could keep the previous bridge's
-  `Memory: saved` beside a new failure, because the client store merged memory
-  status across the reconnect. A new connection's first workspace observation
-  now sets current memory status; within a connection an older revision still
-  cannot regress it.
-- QUICKSTART has a new **Setup: failed** section: what first-run onboarding
-  creates and when, the causes reproduced for each code, and a check that prints
-  the underlying error. The check runs the bridge's inspection and note
-  creation only, with recovery deferred as bridge start does, so pending work
-  in existing notes is left alone. `tests/test_quickstart_setup_check.py` runs it.
-- Not changed: the bridge. It still writes nothing about a failed bootstrap to
-  its console or run archive, and first-run memory creation still has to finish
-  inside the one-second memory deadline. Both are in guard-fingerprinted
-  sources and are reported on PLZG-374.
+  `Memory: saved` beside a new failure (`Setup: failed (memory_unavailable) ·
+  Memory: saved`), because the client store merged memory status across the
+  reconnect. A new connection's first workspace observation now sets current
+  memory status; within a connection an older revision still cannot regress it.
+- `repository_setup_invalid` no longer tells every project to narrow its
+  contents and restart. A project with commits has nothing to initialize; a
+  project without commits whose proposal was refused can narrow the seed with
+  `.gitignore` and ask the Chief Architect again on the same bridge.
+- QUICKSTART's "Setup: failed" section gains a row for that code and a second
+  check that runs the bridge's own inspection and note creation and prints the
+  underlying error the bridge keeps private. It defers recovery as bridge start
+  does, so pending work in existing notes is left alone.
+  `tests/test_quickstart_setup_check.py` runs it.
+
+### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
+
+- Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
+  the HUD dropped `workspace_state.reason`, and the memory status was the
+  default from before bootstrap, not a memory fault. Both HUD lines now read
+  `Setup: failed (<code>) · Memory: <status>`, with `Memory: not loaded` when
+  setup stopped before the notes were read and the failure was not in memory.
+- The Readiness notice for a failed project no longer gives the department
+  "needs inspection… ask the Chief Architect" text, which led to a
+  `workspace_invalid` dead end at **Prepare this project**. It gives
+  `Project setup failed (<code>)` and a fixed next step per code. Usually that
+  means running the QUICKSTART "Setup: failed" checks and restarting the bridge.
+  A malformed reason (anything but a single lowercase code) renders as
+  `unknown`; a well-formed code the HUD does not know is shown with the generic
+  next step.
+- `tests/character_domain_test.gd` covers `workspace_invalid` and
+  `memory_deadline` in both panes with the packet the real bridge sends for a
+  bare repository. QUICKSTART gains a "Setup: failed" section. The bridge
+  sources, fail-closed behaviour and D-038/D-039 are unchanged. Logging a
+  failed bootstrap and the first-run memory deadline remain separate work.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
