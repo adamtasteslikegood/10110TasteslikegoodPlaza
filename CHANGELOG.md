@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Prepare this project retries a failed setup and keeps its cause (PLZG-378, OFFICE-323)
+
+- A failed bootstrap used to need a bridge restart. **Prepare this project** at
+  the Chief Architect now inspects the project again first: a committed
+  repository retries bootstrap with no review and no model call, and only a
+  directory still without commits goes on to the Chief review.
+- Prepare on a committed repository no longer replaces the original reason
+  (for example `memory_unavailable`) with `repository_setup_invalid`; a retry
+  reports the reason from that retry. A retry never rebinds a project whose
+  identity changed since the earlier attempt (`workspace_invalid`).
+- A Chief review that fails without a code, such as a provider sign-in
+  `ConversationFailure`, reports the new `repository_review_failed` instead of
+  `workspace_invalid`. The HUD and QUICKSTART give each code the Prepare retry
+  as its next step.
+- `bridge/project_service.py` is a guarded source, so this change needs fresh
+  tool-guard evidence before a real domain session can start.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:

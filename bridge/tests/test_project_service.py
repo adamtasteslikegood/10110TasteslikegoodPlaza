@@ -924,3 +924,116 @@ async def test_application_state_binding_uses_revalidated_project_facts(
         await service.application_state_binding()
     service._project = original
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retries_failed_bootstrap_without_review_and_keeps_its_reason(
+    tmp_path,
+):
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = repository(tmp_path)
+    head = git(root, "rev-parse", "HEAD")
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+
+    output = await service.interact_setup("systems-architect", "retry")
+    assert "memory_unavailable" in output
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+
+    blocker.unlink()
+    output = await service.interact_setup("systems-architect", "retry")
+    assert "ready" in output
+    assert service.snapshot()["stage"] == "ready"
+    assert service.snapshot()["reason"] is None
+    assert service.require_memory().load().revision >= 1
+    assert reviewer.await_count == 0
+    assert git(root, "rev-parse", "HEAD") == head
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_bootstrap_retry_never_rebinds_a_replaced_project(tmp_path):
+    import shutil
+
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = repository(tmp_path)
+    (root / ".git" / "plaza").write_text("not a directory")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    original = service._project
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    shutil.rmtree(root)
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "workspace_invalid"
+    assert service._project is original
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["provider", "timeout"])
+async def test_failed_chief_review_is_named_and_retried_by_prepare(tmp_path, failure):
+    from bridge.conversation_backend import ConversationFailure
+    from bridge.project_service import ProjectService
+
+    root = tmp_path / "project"
+    root.mkdir()
+    calls = []
+
+    async def review(proposal):
+        calls.append(proposal)
+        if len(calls) == 1:
+            if failure == "provider":
+                raise ConversationFailure("not signed in", "auth_error")
+            await asyncio.Future()
+        return dict(
+            proposal_id=proposal.proposal_id,
+            digest=proposal.digest,
+            approved=True,
+            reason="Approved retry",
+        )
+
+    service = ProjectService(
+        replace(
+            default_config(), workspace_root_dir=root, conversation_timeout_seconds=1
+        ),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=review,
+    )
+    await settled(service)
+    await service.interact_setup("systems-architect", "first")
+    await service._setup_task
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == (
+        "repository_review_failed" if failure == "provider" else "timeout"
+    )
+    assert not (root / ".git").exists()
+
+    await service.interact_setup("systems-architect", "again")
+    assert len(calls) == 2
+    assert service.snapshot()["stage"] == "ready"
+    assert "Approved retry" in service.require_memory().load().progress
+    await service.close()

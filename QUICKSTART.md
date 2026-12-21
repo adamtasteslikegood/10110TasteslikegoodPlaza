@@ -194,11 +194,14 @@ refreshing or restarting alone does not prove safe reuse.
 
 `Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
 bootstrap the configured project. The NPC and domain transcripts carry a
-**Readiness** notice with the same code and the next step. The bridge bootstraps
-only when it starts: fix the cause, then restart the bridge; **Refresh status**
-only reads the result again. `Memory: not loaded` means setup stopped before the
-project notes were read. It is not a memory fault. **Prepare this project** at the
-Chief Architect initializes only a directory without commits and cannot repair an
+**Readiness** notice with the same code and the next step. Fix the cause, then
+press **Prepare this project** at the Chief Architect: it inspects the project
+again, retries bootstrap on a committed repository without a review or model
+call, and asks for the Chief review only when the directory has no commits.
+Restarting the bridge also retries; **Refresh status** only reads the result
+again. `Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. The Chief Architect
+initializes only a directory without commits and cannot repair an
 existing repository. The bridge console does not log a failed bootstrap yet, so
 the code and these checks are the evidence. Run them as the user that starts the
 bridge:
@@ -217,10 +220,11 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 
 | Code | Usual cause |
 |---|---|
-| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `workspace_invalid` | One of the Git checks above fails, a directory on the path is unreadable, or the project was replaced since the earlier attempt; fix it, then **Prepare this project** |
+| `repository_review_failed` | The Chief review could not run, usually model sign-in or the provider; the directory is fine and existing files were preserved, so check sign-in and ask again |
 | `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
-| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
-| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
+| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; **Prepare this project** or a bridge restart retries |
+| `timeout` | Setup did not finish in time; ask again with **Prepare this project** |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
 
 On a healthy repository with commits, the bridge onboards it automatically:

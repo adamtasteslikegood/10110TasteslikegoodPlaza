@@ -6,18 +6,19 @@ static func department_status(character: Dictionary) -> String:
 	var stage: Variant = character.get("workspace", {}).get("stage")
 	return stage if stage in ["unprepared", "migration_pending", "preparing", "initializing", "ready", "failed"] else "unknown"
 
-## Project bootstrap and Chief setup failures. Restarting the bridge is the only
-## retry of bootstrap; the Chief can initialize only a directory without commits,
-## and Prepare stays available after a failed review of such a directory.
+## Project bootstrap and Chief setup failures. Prepare this project retries a
+## failed project without a restart: a committed repository retries bootstrap
+## with no review, and the Chief reviews only a directory without commits.
 const PROJECT_FAILURES := {
-	"workspace_invalid": "the project could not be used or prepared. If this appeared at startup, the configured path is not a usable Git checkout (for example Git older than 2.44, a bare repository, a subdirectory of another repository, a repository owned by another user, or an unreadable directory); the Chief Architect cannot repair an existing repository, so run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge. If it followed Prepare this project, existing files were preserved; check the bridge's model sign-in and ask the Chief Architect again.",
-	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be read, created or saved. Check that the repository's .git directory is writable and has free space; if it does, an existing note file may be damaged, so follow the project-notes recovery steps in QUICKSTART. Then restart the bridge.",
-	"memory_capacity": "project notes reached their storage limit. Have the operator inspect the repository's plaza/session-memory folder, then restart the bridge.",
-	"memory_deadline": "project notes could not be created within the storage time limit, usually a slow disk on the first run. Restart the bridge; if it repeats, run the \"Setup: failed\" checks in QUICKSTART.",
-	"timeout": "setup did not finish in time. Existing files were preserved. If it followed Prepare this project, ask the Chief Architect again; otherwise restart the bridge.",
-	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project and restart the bridge.",
+	"workspace_invalid": "the project could not be used or prepared. If this appeared at startup, the configured path is not a usable Git checkout (for example Git older than 2.44, a bare repository, a subdirectory of another repository, a repository owned by another user, or an unreadable directory); the Chief Architect cannot repair an existing repository, so run the \"Setup: failed\" checks in QUICKSTART and fix the cause, then retry with Prepare this project at the Chief Architect, or restart the bridge. Existing files were preserved.",
+	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be read, created or saved. Check that the repository's .git directory is writable and has free space; if it does, an existing note file may be damaged, so follow the project-notes recovery steps in QUICKSTART. Then retry with Prepare this project at the Chief Architect, or restart the bridge.",
+	"memory_capacity": "project notes reached their storage limit. Have the operator inspect the repository's plaza/session-memory folder, then retry with Prepare this project at the Chief Architect, or restart the bridge.",
+	"memory_deadline": "project notes could not be created within the storage time limit, usually a slow disk on the first run. Retry with Prepare this project at the Chief Architect, or restart the bridge; if it repeats, run the \"Setup: failed\" checks in QUICKSTART.",
+	"timeout": "setup did not finish in time. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
+	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project first.",
 	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
-	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then restart the bridge.",
+	"repository_review_failed": "the Chief Architect review could not run, usually a model sign-in or provider failure; the project directory is not at fault. Existing files were preserved. Check the bridge's model sign-in, then ask the Chief Architect again with Prepare this project.",
+	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then ask the Chief Architect again with Prepare this project.",
 }
 
 ## A reason is shown only as a bridge code; anything else is never echoed.

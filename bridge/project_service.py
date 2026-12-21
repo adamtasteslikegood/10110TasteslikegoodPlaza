@@ -194,6 +194,17 @@ class ProjectService:
             return
         try:
             project = await owned_io(inspect_project, self._config.workspace_root_dir)
+            if self._project is not None and (
+                project.head_commit is None
+                or any(
+                    getattr(project, key) != getattr(self._project, key)
+                    for key in ("root", "root_identity", "common_git_dir", "project_id")
+                )
+            ):
+                # A retry may not rebind state opened by an earlier attempt.
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
             self._snapshot["project_id"] = project.project_id
             if project.head_commit is None:
                 self._snapshot.update(
@@ -423,9 +434,17 @@ class ProjectService:
                 asyncio.get_running_loop().time()
                 + self._config.conversation_timeout_seconds
             )
-        self._snapshot.update(stage="reviewing", reason=None, architect_decision=None)
+        # A failed project is inspected again first: a committed repository
+        # retries bootstrap without review, and only a project still without
+        # commits reaches the Chief review.
+        retry = stage == "failed"
+        self._snapshot.update(
+            stage="preparing" if retry else "reviewing",
+            reason=None,
+            architect_decision=None,
+        )
         self._setup_task = asyncio.create_task(
-            self._setup(deadline, intent), name="chief-project-setup"
+            self._setup(deadline, intent, retry=retry), name="chief-project-setup"
         )
         # A caller's response budget never cancels approved initialization. The
         # service retains that task through completion and shutdown drainage.
@@ -452,24 +471,48 @@ class ProjectService:
             )
         return "Chief Architect review deadline expired; no initialization was approved. Review cleanup may still be in progress."
 
-    async def _setup(self, deadline, intent=""):
+    async def _setup(self, deadline, intent="", *, retry=False):
+        if retry:
+            await self._bootstrap()
+            stage = self._snapshot["stage"]
+            if stage == "ready":
+                return "Project bootstrap succeeded. Project workspace and memory are ready."
+            if stage == "failed":
+                return (
+                    "Project setup failed: "
+                    + self._snapshot["reason"]
+                    + ". Existing files were preserved."
+                )
+            self._snapshot.update(stage="reviewing", reason=None)
         metadata = ExecutionMetadata()
         try:
             async with asyncio.timeout_at(deadline):
                 proposal = await owned_io(
                     build_init_proposal, self._config.workspace_root_dir
                 )
-                payload = (
-                    await self._reviewer(proposal)
-                    if self._reviewer is not None
-                    else await review_repository(
-                        self._config,
-                        proposal,
-                        deadline=deadline,
-                        intent=intent,
-                        metadata=metadata,
+                try:
+                    payload = (
+                        await self._reviewer(proposal)
+                        if self._reviewer is not None
+                        else await review_repository(
+                            self._config,
+                            proposal,
+                            deadline=deadline,
+                            intent=intent,
+                            metadata=metadata,
+                        )
                     )
-                )
+                except TimeoutError:
+                    raise
+                except Exception as error:
+                    if getattr(error, "code", None) is not None:
+                        raise
+                    # A provider or sign-in failure says nothing about the
+                    # project directory, so it is not a workspace failure.
+                    raise WorkspaceError(
+                        "repository_review_failed",
+                        "Chief Architect review could not run",
+                    ) from error
                 approval = parse_init_approval(proposal, payload)
                 if asyncio.get_running_loop().time() >= deadline:
                     raise TimeoutError()
