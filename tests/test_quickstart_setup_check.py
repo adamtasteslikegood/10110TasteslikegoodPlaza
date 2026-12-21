@@ -4,9 +4,12 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from uuid import uuid4
 
+from bridge.project_memory import ProjectMemoryStore, TurnIntent
 from bridge.tests.git_gate import require_git
 from bridge.tests.test_workspace import repository
+from bridge.workspace import inspect_project
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,6 +47,32 @@ def test_committed_repository_is_onboarded_by_the_check(tmp_path):
         "PROGRESS.md",
         "TODO.md",
     ]
+
+
+def test_check_leaves_pending_work_in_existing_notes_alone(tmp_path):
+    """Bridge start defers recovery; a check that reconciled would rewrite notes."""
+    root = repository(tmp_path, "chatcomp_messages_utility")
+    old = ProjectMemoryStore(inspect_project(root))
+    old.initialize()
+    old.attach_run("old-owner")
+    old.begin_turn(
+        TurnIntent(
+            str(uuid4()),
+            "old-domain",
+            "old-owner",
+            "backend-architect",
+            "engineering",
+            str(uuid4()),
+            "domain pending",
+        )
+    )
+    old._runs.pop("old-owner").close()
+    notes = root / ".git/plaza/session-memory"
+    before = {p.name: p.read_bytes() for p in notes.glob("*.md")}
+    assert b"(pending)" in before["TODO.md"]
+    output = run_check(root)
+    assert "memory ok: revision 2" in output
+    assert {p.name: p.read_bytes() for p in notes.glob("*.md")} == before
 
 
 def test_check_names_the_cause_the_bridge_keeps_private(tmp_path):

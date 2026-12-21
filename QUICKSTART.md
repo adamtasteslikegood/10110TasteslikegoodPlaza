@@ -201,7 +201,9 @@ disabled-control screenshot alone establishes no cause.
 The setup line in the department pane reads `Setup: <stage> · Memory: <status>`.
 A repository that already has a commit needs no preparation. When the bridge
 starts it creates `TODO.md`, `HANDOFF.md` and `PROGRESS.md` under
-`<project>/.git/plaza/session-memory/` and the line reads
+`plaza/session-memory/` in the repository's Git common directory
+(`<project>/.git` for an ordinary checkout; a linked worktree shares its main
+checkout's) and the line reads
 `Setup: ready · Memory: saved`; the first **Start current work** at a character
 then creates that department's worktree. `Memory: not created` means the bridge
 has not created project memory yet (no project, no commit, or a failed setup).
@@ -217,13 +219,15 @@ bridge and reconnect the game.
 | Code | Causes reproduced on dev `901dc7d` |
 |---|---|
 | `workspace_invalid` | Git older than 2.44 (`git --no-lazy-fetch version` fails); the path is a bare repository; the path is a subdirectory of another repository; the repository is owned by another user; a parent directory you cannot read |
-| `memory_unavailable` | the project's `.git` directory is not writable by you |
+| `memory_unavailable` | the Git common directory is not writable by you; the check below does not cover a fault in `plaza/runs/`, where the bridge records its own run after creating the notes |
 | `memory_deadline` | creating the memory files took longer than one second. Only a first run writes all of them, so restarting the bridge usually completes it |
+| `repository_setup_invalid` | appears after **Prepare this project**. On a project with commits the Chief Architect has nothing to initialize, and the code replaces the earlier one: fix that earlier cause and restart. On a project without commits the proposal was refused, for example more than 256 files or 8 MiB to seed: narrow it with the project's `.gitignore`, then ask the Chief Architect again, with no restart |
 
-To see the cause, run this from the Plaza checkout in the bridge's Python
-environment. It performs the same inspection and memory creation as bridge
-start, so on success it leaves the three memory files in place, and it prints
-the underlying error the bridge keeps private:
+To see the cause of a startup failure, run this from the Plaza checkout in the
+bridge's Python environment. It performs the bridge's project inspection and
+note creation and nothing after them. Like bridge start it creates only missing
+note files and leaves pending work in existing notes alone, and it prints the
+underlying error the bridge keeps private:
 
 <!-- setup-check:start -->
 ```bash
@@ -236,7 +240,8 @@ try:
     project = inspect_project(Path(sys.argv[1]))
     print("inspection ok:", project.root, "commit", project.head_commit)
     if project.head_commit:
-        print("memory ok: revision", ProjectMemoryStore(project).initialize().revision)
+        store = ProjectMemoryStore(project, defer_recovery=True)
+        print("memory ok: revision", store.initialize().revision)
     else:
         print("no commits yet: ask the Chief Architect to Prepare this project")
 except Exception as error:

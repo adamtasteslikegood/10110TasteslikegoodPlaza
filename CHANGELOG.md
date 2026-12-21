@@ -34,9 +34,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   to fix it and restart the bridge, and points at QUICKSTART. A declined or
   timed-out Chief Architect review still says to ask again. Unknown reason
   strings are never shown.
+- After a bridge restart the game could keep the previous bridge's
+  `Memory: saved` beside a new failure, because the client store merged memory
+  status across the reconnect. A new connection's first workspace observation
+  now sets current memory status; within a connection an older revision still
+  cannot regress it.
 - QUICKSTART has a new **Setup: failed** section: what first-run onboarding
   creates and when, the causes reproduced for each code, and a check that prints
-  the underlying error. `tests/test_quickstart_setup_check.py` runs that check.
+  the underlying error. The check runs the bridge's inspection and note
+  creation only, with recovery deferred as bridge start does, so pending work
+  in existing notes is left alone. `tests/test_quickstart_setup_check.py` runs it.
 - Not changed: the bridge. It still writes nothing about a failed bootstrap to
   its console or run archive, and first-run memory creation still has to finish
   inside the one-second memory deadline. Both are in guard-fingerprinted

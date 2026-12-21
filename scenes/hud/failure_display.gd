@@ -9,13 +9,14 @@ static func department_status(character: Dictionary) -> String:
 ## A failed project setup: the reason code selects fixed prose and is shown only
 ## when listed here. The first three come from the bridge's own startup
 ## inspection, which a Chief Architect review cannot repair and which the
-## bridge does not retry; the review codes can be retried in place.
-const QUICKSTART_CHECK := "QUICKSTART \"Setup: failed\" has a check that shows the cause."
+## bridge does not retry; the review codes can be retried in place, as can a
+## refused proposal on a project without commits.
+const QUICKSTART_CHECK := "QUICKSTART \"Setup: failed\" lists the causes and a check for them."
 const PROJECT_FAILURES := {
 	"workspace_invalid": "the bridge could not inspect or prepare the configured project, so nothing was created. The project path must be the top level of a non-bare Git checkout that you own, and the bridge needs Git 2.44 or later. The Chief Architect cannot repair a project that already has commits. Fix the cause, then restart the bridge and reconnect.",
 	"memory_unavailable": "project memory under the project's .git/plaza directory could not be created or read. Check that .git is writable by you, then restart the bridge and reconnect.",
 	"memory_deadline": "saving project memory took longer than its one-second limit. A first run writes the most, so restart the bridge and reconnect; if it repeats, the disk is slow or busy.",
-	"repository_setup_invalid": "the Chief Architect cannot initialize this project, for example because it already has commits. If an earlier failure brought you here, fix that cause, then restart the bridge and reconnect.",
+	"repository_setup_invalid": "the Chief Architect could not initialize this project. If it already has commits there is nothing to initialize: fix the earlier failure, then restart the bridge and reconnect. If it has no commits yet, the proposal was refused: narrow what would be seeded with the project's .gitignore, then ask the Chief Architect again with Prepare this project.",
 }
 const REVIEW_FAILURES := ["repository_setup_denied", "repository_approval_invalid", "timeout"]
 
