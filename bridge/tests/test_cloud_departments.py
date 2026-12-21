@@ -14,7 +14,7 @@ import pytest_asyncio
 
 from bridge.cloud_git import mark_cloud
 from bridge.cloud_owner import CloudOwner, CloudStartRefused
-from bridge.cloud_runner import RunnerDown, RunnerRefused
+from bridge.cloud_runner import RunnerDown, RunnerRefused, RunStarted
 from bridge.config import ConfigError, default_config, load_config
 from bridge.domain_manager import DomainManager
 from bridge.domain_protocol import ERROR_MESSAGES, DomainCommandError
@@ -408,6 +408,8 @@ class GitRunner(FakeRunner):
         self.pushed = None
         self.diverged = False  # the clone cannot fast-forward: a synced start is 412
         self.warning = None  # what an unsynced run's `run started` event carries
+        # The next start finds a new instance: the held conversation is lost then.
+        self.lose = False
 
     def create(self, name, repo, branch):
         self.branch = branch
@@ -418,8 +420,15 @@ class GitRunner(FakeRunner):
             self.calls.append(("start_run", name, prompt, conversation, max_turns))
             self.syncs.append(sync)
             raise RunnerRefused(412, "The clone could not be fast-forwarded")
-        run = super().start_run(
-            name, prompt, conversation=conversation, max_turns=max_turns, sync=sync
+        if self.lose:
+            self.held, self.lose = None, False
+        resumed = self.held == conversation
+        run = (
+            super()
+            .start_run(
+                name, prompt, conversation=conversation, max_turns=max_turns, sync=sync
+            )
+            .run
         )
         self.held = conversation
         clone = self.tmp_path / f"cloud-{run}"
@@ -428,7 +437,7 @@ class GitRunner(FakeRunner):
         self.pushed = cloud_commit(clone, f"cloud-{run}.txt")
         git(clone, "push", "-q", "origin", self.branch)
         self.run = run
-        return run
+        return RunStarted(run, resumed)
 
     def events(self, name, after):
         self.calls.append(("events", name, after))
@@ -760,6 +769,31 @@ async def test_the_recap_goes_only_with_a_new_cloud_conversation(bridge):
     assert third is not None
     workspace = bridge.service.workspace
     assert git(workspace.worktree_path, "rev-parse", "HEAD") == bridge.runner.pushed
+
+
+@pytest.mark.asyncio
+async def test_a_run_whose_conversation_was_lost_at_its_start_logs_the_missing_recap(
+    bridge, capsys
+):
+    await send(bridge, "activate_domain", "start")
+    await send(bridge, "domain_query", "first")
+    bridge.runner.lose = True  # the status still names it; the start does not
+    second = await send(bridge, "domain_query", "second")
+    results = [p for p in second if p["type"] == "domain_result"]
+    assert [(r["status"], r["reason"]) for r in results] == [("success", "completed")]
+    first_packet, second_packet = bridge.contexts
+    assert first_packet.continuity is not None
+    assert second_packet.continuity is None
+    lines = [line for line in capsys.readouterr().err.splitlines() if "recap" in line]
+    assert len(lines) == 1
+    assert (
+        "bridge.cloud engineering: run start: the runner started a new conversation"
+        in lines[0]
+    )
+    # The first Run started a new conversation and the third resumed one, as
+    # each expected: neither is warned.
+    await send(bridge, "domain_query", "third")
+    assert "recap" not in capsys.readouterr().err
 
 
 @pytest.mark.asyncio

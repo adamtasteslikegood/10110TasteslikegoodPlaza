@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the cloud runner's run start says whether it resumed (PLZG-318, OFFICE-239 item 3)
+
+- `POST /workspaces/:name/runs` answers 202 `{run, resumed}`. `resumed` is
+  `false` when the run started a new conversation, including when the instance
+  that held it was replaced at the start (a clone, or a snapshot that did not
+  restore), which the status read before the start cannot show.
+- The bridge logs `the runner started a new conversation; this Run has no
+  recap` when a Run it sent without the recap did not resume. A runner deployed
+  before this change sends no `resumed`, and the bridge reads that as unknown.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:

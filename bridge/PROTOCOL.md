@@ -532,6 +532,9 @@ Where each command goes:
 - Run sends the task; a recap goes with it whenever the runner does not hold
   this session's conversation. The runner's conversation key comes from the
   session id, so End starts a new conversation and keeps the workspace. The
+  runner can still lose the conversation after the status read, when the run
+  start replaces its instance; its 202 then says `resumed: false`, and the
+  bridge logs that the Run went without the recap. It does not resend it. The
   bridge polls every 3 s. After the run it fast-forwards the worktree to
   exactly the commit the runner reports as pushed; anything that is not a
   fast-forward is an error, never a merge. A branch here that already holds
