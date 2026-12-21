@@ -17,6 +17,27 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
+
+- Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
+  the HUD dropped `workspace_state.reason`, and the memory status was the
+  default from before bootstrap, not a memory fault. Both HUD lines now read
+  `Setup: failed (<code>) · Memory: <status>`, with `Memory: not loaded` when
+  setup stopped before the notes were read and the failure was not in memory.
+- The Readiness notice for a failed project no longer gives the department
+  "needs inspection… ask the Chief Architect" text, which led to a
+  `workspace_invalid` dead end at **Prepare this project**. It gives
+  `Project setup failed (<code>)` and a fixed next step per code. Usually that
+  means running the QUICKSTART "Setup: failed" checks and restarting the bridge.
+  A malformed reason (anything but a single lowercase code) renders as
+  `unknown`; a well-formed code the HUD does not know is shown with the generic
+  next step.
+- `tests/character_domain_test.gd` covers `workspace_invalid` and
+  `memory_deadline` in both panes with the packet the real bridge sends for a
+  bare repository. QUICKSTART gains a "Setup: failed" section. The bridge
+  sources, fail-closed behaviour and D-038/D-039 are unchanged. Logging a
+  failed bootstrap and the first-run memory deadline remain separate work.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
