@@ -196,6 +196,60 @@ does not certify the updated display code. The owner subsequently accepted the
 correction at dev `971ac2f`; see [M12 closeout](#m12-owner-closeout). A
 disabled-control screenshot alone establishes no cause.
 
+### Setup: failed
+
+The setup line in the department pane reads `Setup: <stage> · Memory: <status>`.
+A repository that already has a commit needs no preparation. When the bridge
+starts it creates `TODO.md`, `HANDOFF.md` and `PROGRESS.md` under
+`<project>/.git/plaza/session-memory/` and the line reads
+`Setup: ready · Memory: saved`; the first **Start current work** at a character
+then creates that department's worktree. `Memory: not created` means the bridge
+has not created project memory yet (no project, no commit, or a failed setup).
+It is not a memory fault.
+
+`Setup: failed (<code>)` means the bridge's own startup inspection or memory
+creation failed (PLZG-374). The bridge does not retry it, and it writes nothing
+about it to its console or run archive at any `LOG_LEVEL`. For a project that
+already has commits the Chief Architect cannot repair it: **Prepare this
+project** only answers `Project setup failed`. Fix the cause, restart the
+bridge and reconnect the game.
+
+| Code | Causes reproduced on dev `901dc7d` |
+|---|---|
+| `workspace_invalid` | Git older than 2.44 (`git --no-lazy-fetch version` fails); the path is a bare repository; the path is a subdirectory of another repository; the repository is owned by another user; a parent directory you cannot read |
+| `memory_unavailable` | the project's `.git` directory is not writable by you |
+| `memory_deadline` | creating the memory files took longer than one second. Only a first run writes all of them, so restarting the bridge usually completes it |
+
+To see the cause, run this from the Plaza checkout in the bridge's Python
+environment. It performs the same inspection and memory creation as bridge
+start, so on success it leaves the three memory files in place, and it prints
+the underlying error the bridge keeps private:
+
+<!-- setup-check:start -->
+```bash
+python3 - /absolute/path/to/project <<'EOF'
+import sys
+from pathlib import Path
+from bridge.workspace import inspect_project
+from bridge.project_memory import ProjectMemoryStore
+try:
+    project = inspect_project(Path(sys.argv[1]))
+    print("inspection ok:", project.root, "commit", project.head_commit)
+    if project.head_commit:
+        print("memory ok: revision", ProjectMemoryStore(project).initialize().revision)
+    else:
+        print("no commits yet: ask the Chief Architect to Prepare this project")
+except Exception as error:
+    print("FAILED:", getattr(error, "code", type(error).__name__), "-", error)
+    cause = error.__context__
+    while cause is not None:
+        detail = (getattr(cause, "stderr", None) or b"").decode(errors="replace")
+        print("  caused by:", repr(cause), detail.strip())
+        cause = cause.__context__
+EOF
+```
+<!-- setup-check:end -->
+
 Walking away or pressing Escape backgrounds work. An explicit extra can converse
 while Core runs; another Core agent shows the shared work. Return/refocus replays
 each result once. Completion, backgrounding and disconnect retain ownership.

@@ -558,6 +558,21 @@ func runs_on_regression() -> void:
 		var text: String = display.notice({"error_type": code, "message": "copy"})
 		check(text.begins_with("copy\n") and text.length() > 6, "a next step after the message for " + code)
 	check(display.notice({"error_type": "workspace_invalid", "message": "copy"}) == "copy", "other codes keep only their message")
+	# PLZG-374: the setup line before memory exists, and a failed project's guidance.
+	var unbound := {"path": null, "status": "unavailable", "revision": null, "error_type": null}
+	check(display.setup_status({"stage": "needs_architect", "reason": "repository_setup_required", "memory": unbound}) == "Setup: needs_architect · Memory: not created", "memory the bridge has not created is not reported as unavailable")
+	check(display.setup_status({"stage": "unconfigured", "reason": null, "memory": unbound}) == "Setup: unconfigured · Memory: not created", "an unconfigured project has no memory fault")
+	check(display.setup_status({"stage": "ready", "reason": null, "memory": {"path": "/m", "status": "saved", "revision": 3, "error_type": null}}) == "Setup: ready · Memory: saved", "a ready project keeps its setup line")
+	check(display.setup_status({"stage": "ready", "reason": null, "memory": {"path": "/m", "status": "unsaved", "revision": 3, "error_type": "memory_deadline"}}) == "Setup: ready · Memory: unsaved", "an unsaved checkpoint keeps its status")
+	check(display.setup_status({}) == "Setup: unknown · Memory: not created", "a missing snapshot is not a memory fault")
+	check(display.setup_status({"stage": "failed", "reason": "workspace_invalid", "memory": unbound}) == "Setup: failed (workspace_invalid) · Memory: not created", "a bootstrap that never reached memory names its code, not a memory fault")
+	check(display.setup_status({"stage": "failed", "reason": "memory_unavailable", "memory": {"path": "/m", "status": "unavailable", "revision": null, "error_type": null}}) == "Setup: failed (memory_unavailable) · Memory: unavailable", "a bound store that could not be read stays unavailable")
+	check(display.setup_status({"stage": "failed", "reason": "synthetic-sensitive password=not-real", "memory": unbound}) == "Setup: failed · Memory: not created", "an unknown reason is never echoed")
+	for code in ["repository_setup_denied", "repository_approval_invalid", "timeout"]:
+		var review: String = display.readiness({"stage": "failed", "reason": code}, {})
+		check(review.contains("Project setup failed (%s)" % code) and review.contains("Prepare this project") and not review.contains("restart the bridge"), "a Chief Architect review failure can be retried in place: " + code)
+	var committed: String = display.readiness({"stage": "failed", "reason": "repository_setup_invalid"}, {})
+	check(committed.contains("already has commits") and committed.contains("restart the bridge"), "a project the Chief Architect cannot initialize says so")
 
 func persistence_v2_regressions() -> void:
 	# Old execution A has a retained terminal; B owns the same application now.

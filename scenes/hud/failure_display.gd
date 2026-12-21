@@ -6,6 +6,37 @@ static func department_status(character: Dictionary) -> String:
 	var stage: Variant = character.get("workspace", {}).get("stage")
 	return stage if stage in ["unprepared", "migration_pending", "preparing", "initializing", "ready", "failed"] else "unknown"
 
+## A failed project setup: the reason code selects fixed prose and is shown only
+## when listed here. The first three come from the bridge's own startup
+## inspection, which a Chief Architect review cannot repair and which the
+## bridge does not retry; the review codes can be retried in place.
+const QUICKSTART_CHECK := "QUICKSTART \"Setup: failed\" has a check that shows the cause."
+const PROJECT_FAILURES := {
+	"workspace_invalid": "the bridge could not inspect or prepare the configured project, so nothing was created. The project path must be the top level of a non-bare Git checkout that you own, and the bridge needs Git 2.44 or later. The Chief Architect cannot repair a project that already has commits. Fix the cause, then restart the bridge and reconnect.",
+	"memory_unavailable": "project memory under the project's .git/plaza directory could not be created or read. Check that .git is writable by you, then restart the bridge and reconnect.",
+	"memory_deadline": "saving project memory took longer than its one-second limit. A first run writes the most, so restart the bridge and reconnect; if it repeats, the disk is slow or busy.",
+	"repository_setup_invalid": "the Chief Architect cannot initialize this project, for example because it already has commits. If an earlier failure brought you here, fix that cause, then restart the bridge and reconnect.",
+}
+const REVIEW_FAILURES := ["repository_setup_denied", "repository_approval_invalid", "timeout"]
+
+static func project_failure(reason: Variant) -> String:
+	if reason in REVIEW_FAILURES:
+		return "Project setup failed (%s): the Chief Architect review did not approve initialization and existing files were preserved. Ask the Chief Architect again with Prepare this project, then Refresh status." % reason
+	if PROJECT_FAILURES.has(reason):
+		return "Project setup failed (%s): %s %s" % [reason, PROJECT_FAILURES[reason], QUICKSTART_CHECK]
+	return "Project setup failed. Check the configured project, then restart the bridge and reconnect. " + QUICKSTART_CHECK
+
+## One setup line for both panes. The bridge reports memory as "unavailable"
+## until it has bound a store, so an unbound store is "not created", not a fault.
+static func setup_status(project: Dictionary) -> String:
+	var stage: String = str(project.get("stage", "unknown"))
+	var reason: Variant = project.get("reason")
+	if stage == "failed" and (PROJECT_FAILURES.has(reason) or reason in REVIEW_FAILURES): stage += " (%s)" % reason
+	var memory: Dictionary = project.get("memory") if project.get("memory") is Dictionary else {}
+	var status: String = str(memory.get("status", "unavailable"))
+	if status == "unavailable" and memory.get("path") == null: status = "not created"
+	return "Setup: %s · Memory: %s" % [stage, status]
+
 ## Observation-only guidance. Project setup and department readiness are
 ## separate; reason codes select fixed prose, never arbitrary service messages.
 static func readiness(project: Dictionary, character: Dictionary) -> String:
@@ -13,11 +44,12 @@ static func readiness(project: Dictionary, character: Dictionary) -> String:
 	if stage == "unconfigured": return "Project is not configured. Configure a project path, then ask the Chief Architect to review setup; Refresh status."
 	if stage == "needs_architect": return "Project needs Chief Architect review. Ask the Chief Architect to review the configured project, then Refresh status."
 	if stage == "reviewing": return "Project review is in progress. Wait for the Chief Architect decision, then Refresh status."
+	if stage == "failed": return project_failure(project.get("reason"))
 	var department: Dictionary = character.get("workspace", {})
 	if stage in ["initializing", "preparing"] or department.get("stage") in ["initializing", "preparing"]:
 		return "Project/workspace preparation is in progress. Wait for it to finish, then Refresh status."
 	var capabilities: Dictionary = character.get("capabilities", {})
-	var reason: Variant = project.get("reason") if stage == "failed" else department.get("reason")
+	var reason: Variant = department.get("reason")
 	if not reason is String or reason.is_empty(): reason = capabilities.get("reason")
 	var reservation: Variant = department.get("reservation")
 	if not reason is String or reason.is_empty():

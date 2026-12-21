@@ -17,6 +17,31 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a failed project setup says why and what to do (PLZG-374)
+
+- On a project the bridge could not bootstrap, the department pane showed
+  `Setup: failed · Memory: unavailable` as soon as the game opened. The second
+  half was the bridge's default memory status, not a memory fault, and the
+  reason code was dropped. The line now reads
+  `Setup: failed (workspace_invalid) · Memory: not created`: a known reason
+  code is shown, and memory the bridge never created is `not created` at every
+  stage. A store the bridge bound and could not read is still `unavailable`.
+- The Readiness notice for a failed project used the department text ("Ask the
+  Chief Architect to review the workspace and ownership"), but the Chief
+  Architect cannot initialize a repository that has commits and only answered
+  `Project setup failed`. It now names the cause for `workspace_invalid`,
+  `memory_unavailable`, `memory_deadline` and `repository_setup_invalid`, says
+  to fix it and restart the bridge, and points at QUICKSTART. A declined or
+  timed-out Chief Architect review still says to ask again. Unknown reason
+  strings are never shown.
+- QUICKSTART has a new **Setup: failed** section: what first-run onboarding
+  creates and when, the causes reproduced for each code, and a check that prints
+  the underlying error. `tests/test_quickstart_setup_check.py` runs that check.
+- Not changed: the bridge. It still writes nothing about a failed bootstrap to
+  its console or run archive, and first-run memory creation still has to finish
+  inside the one-second memory deadline. Both are in guard-fingerprinted
+  sources and are reported on PLZG-374.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
