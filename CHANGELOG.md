@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the bridge logs a failed project bootstrap with its reason code (PLZG-376, OFFICE-321)
+
+- A failed project bootstrap wrote nothing to the bridge console or the run
+  archive at any log level. The bridge now emits one `project_bootstrap_failed`
+  event (`outcome: failure`, logged at ERROR, so visible at the default `INFO`)
+  carrying the same `reason_code` the HUD shows, e.g. `workspace_invalid` for a
+  bare repository. The recorder accepts `reason_code` only as a lowercase
+  machine token; anything else is archived as `unrecognized`, never as text.
+- Only the reason code is logged, not the exception message, which can carry
+  local paths. `bridge/server.py` and `bridge/project_service.py` are guarded
+  sources, so this change needs fresh tool-guard evidence in both permission
+  modes before it can merge.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:

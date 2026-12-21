@@ -110,6 +110,50 @@ async def test_existing_project_bootstraps_and_memory_revision_survives_failed_s
 
 
 @pytest.mark.asyncio
+async def test_failed_bootstrap_logs_one_reason_line_at_the_default_level(
+    tmp_path, capsys
+):
+    from bridge.log_storage import iter_jsonl
+    from bridge.observability import BridgeRecorder
+    from bridge.server import BridgeServer
+    from bridge.tests.test_workspace import git
+
+    require_git()
+    root = tmp_path / "bare"
+    root.mkdir()
+    git(root, "init", "--bare")
+    config = replace(
+        default_config(), workspace_root_dir=root, log_dir=tmp_path / "logs"
+    )
+    assert config.log_level == "INFO"
+    recorder = BridgeRecorder(config, "plaza")
+    server = BridgeServer(config=config, recorder=recorder)
+    await settled(server.project)
+    assert server.project.snapshot()["stage"] == "failed"
+    assert server.project.snapshot()["reason"] == "workspace_invalid"
+    await server.project.close()
+    server.close()
+    diagnostics = []
+    rows = [
+        row
+        for path in config.log_dir.rglob("events-*.jsonl")
+        for row in iter_jsonl(path, on_diagnostic=diagnostics.append)
+        if row["event"] == "project_bootstrap_failed"
+    ]
+    assert len(rows) == 1 and not diagnostics
+    assert rows[0]["outcome"] == "failure"
+    assert rows[0]["reason_code"] == "workspace_invalid"
+    lines = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if "project_bootstrap_failed" in line
+    ]
+    assert len(lines) == 1
+    assert lines[0].startswith("ERROR bridge ")
+    assert '"reason_code": "workspace_invalid"' in lines[0]
+
+
+@pytest.mark.asyncio
 async def test_chief_cleanup_failure_survives_retired_setup_into_server_shutdown(
     tmp_path, runtime_config, runtime_archive, monkeypatch
 ):

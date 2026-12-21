@@ -123,6 +123,7 @@ class BridgeServer:
             runtime_root=Path(__file__).resolve().parent.parent,
             owner_run_id=str(uuid.uuid4()),
             on_ready=self._ensure_application_state,
+            on_bootstrap_failed=self._project_bootstrap_failed,
         )
         self.domains = DomainManager(
             config=self._config,
@@ -210,6 +211,9 @@ class BridgeServer:
     def _event(self, name, context=None, **metadata):
         if self._recorder is not None:
             self._recorder.event(name, context, **metadata)
+
+    def _project_bootstrap_failed(self, reason):
+        self._event("project_bootstrap_failed", outcome="failure", reason_code=reason)
 
     def _context(self, data, connection_id):
         domain = _is_domain_request(data)
