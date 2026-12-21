@@ -7,13 +7,14 @@ static func department_status(character: Dictionary) -> String:
 	return stage if stage in ["unprepared", "migration_pending", "preparing", "initializing", "ready", "failed"] else "unknown"
 
 ## Project bootstrap and Chief setup failures. Restarting the bridge is the only
-## retry of bootstrap; the Chief can initialize only a directory without commits.
+## retry of bootstrap; the Chief can initialize only a directory without commits,
+## and Prepare stays available after a failed review of such a directory.
 const PROJECT_FAILURES := {
-	"workspace_invalid": "the configured path cannot be used as this project's Git checkout (for example Git older than 2.44, a bare repository, a subdirectory of another repository, a repository owned by another user, or an unreadable directory). The Chief Architect cannot repair an existing repository. Run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge.",
-	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be created or saved. Check that the repository's .git directory is writable and has free space, then restart the bridge.",
+	"workspace_invalid": "the project could not be used or prepared. If this appeared at startup, the configured path is not a usable Git checkout (for example Git older than 2.44, a bare repository, a subdirectory of another repository, a repository owned by another user, or an unreadable directory); the Chief Architect cannot repair an existing repository, so run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge. If it followed Prepare this project, existing files were preserved; check the bridge's model sign-in and ask the Chief Architect again.",
+	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be read, created or saved. Check that the repository's .git directory is writable and has free space; if it does, an existing note file may be damaged, so follow the project-notes recovery steps in QUICKSTART. Then restart the bridge.",
 	"memory_capacity": "project notes reached their storage limit. Have the operator inspect the repository's plaza/session-memory folder, then restart the bridge.",
 	"memory_deadline": "project notes could not be created within the storage time limit, usually a slow disk on the first run. Restart the bridge; if it repeats, run the \"Setup: failed\" checks in QUICKSTART.",
-	"timeout": "setup did not finish in time. Existing files were preserved. Restart the bridge, then Refresh status.",
+	"timeout": "setup did not finish in time. Existing files were preserved. If it followed Prepare this project, ask the Chief Architect again; otherwise restart the bridge.",
 	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project and restart the bridge.",
 	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
 	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then restart the bridge.",
@@ -22,7 +23,7 @@ const PROJECT_FAILURES := {
 ## A reason is shown only as a bridge code; anything else is never echoed.
 static func reason_code(value: Variant) -> String:
 	if not value is String: return "unknown"
-	var pattern := RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}$")
+	var pattern := RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}\\z")
 	return value if pattern.search(value) != null else "unknown"
 
 ## One HUD line. A failed setup names its code, and memory that was never

@@ -291,22 +291,25 @@ func finish() -> void:
 ## Mutation: dropping workspace.reason from either HUD line, or routing a failed
 ## project to the department "needs inspection" notice, must fail.
 func failed_project_checks(pane: Node, pane_results: RichTextLabel) -> void:
+	# [reason sent, code shown, memory shown, next step]
 	var cases := [
-		["workspace_invalid", "Memory: not loaded", "restart the bridge"],
-		["memory_deadline", "Memory: unavailable", "Restart the bridge"],
+		["workspace_invalid", "workspace_invalid", "Memory: not loaded", "restart the bridge"],
+		["memory_deadline", "memory_deadline", "Memory: unavailable", "Restart the bridge"],
+		["workspace_invalid\nsynthetic-sensitive", "unknown", "Memory: not loaded", "restart the bridge"],
+		["workspace_invalid\n", "unknown", "Memory: not loaded", "restart the bridge"],
 	]
 	for spec in cases:
 		project_failure = spec[0]
 		readiness_fixture = {"capabilities": {"protocol_version": 2, "state_store": {"backend": "sqlite", "continuity_id": "00000000-0000-4000-8000-000000000001", "durable": true, "continuity": "project", "error_type": null}, "can_start": false, "can_run": false, "can_prepare_project": true, "reason": "workspace_not_ready"}}
 		GameEvents.npc_approached.emit("systems-architect", AgentRegistry.get_agent("systems-architect"))
 		await frames(15)
-		var expected: String = "Setup: failed (%s) · %s" % [spec[0], spec[1]]
+		var expected: String = "Setup: failed (%s) · %s" % [spec[1], spec[2]]
 		check(BridgeClient.workspace_snapshot().get("stage") == "failed", "failed bootstrap fixture reaches the store: " + spec[0])
 		check(pane.get_node("Global/StatusLabel").text.contains(expected), "global HUD names the setup failure and memory honestly: " + spec[0])
 		check(pane.get_node("Panel/Scroll/Rows/WorkspaceLabel").text.contains(expected), "pane workspace label names the setup failure: " + spec[0])
 		for label in [results, pane_results]:
 			var text: String = label.get_parsed_text()
-			check(text.contains("Project setup failed (%s)" % spec[0]) and text.contains(spec[2]), "both panes give the failure code and an actionable next step: " + spec[0])
+			check(text.contains("Project setup failed (%s)" % spec[1]) and text.contains(spec[3]) and not text.contains("synthetic-sensitive"), "both panes give the failure code and an actionable next step: " + spec[0].c_escape())
 			check(not text.contains("Department workspace needs inspection"), "a failed project is not sent to the department inspection dead end: " + spec[0])
 		check(button("Start").disabled and pane.get_node("Panel/Scroll/Rows/Actions/Start").disabled and commands.is_empty(), "failed project setup stays fail closed: " + spec[0])
 	project_failure = ""

@@ -207,8 +207,8 @@ bridge:
 P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
 git --version                                     # 2.44 or newer (--no-lazy-fetch)
 git -C "$P" rev-parse --is-bare-repository        # must print false
-git -C "$P" rev-parse --show-toplevel             # must print $P itself, not a parent
-git -C "$P" status --short >/dev/null             # "dubious ownership": owned by another user
+git -C "$P" rev-parse --show-toplevel             # must print $P itself; "dubious ownership" means another user owns it
+git -C "$P" --no-lazy-fetch rev-parse --verify 'HEAD^{commit}'  # a committed project must resolve HEAD locally
 namei -l "$P"                                     # every directory readable by you
 COMMON=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir)
 test -w "$COMMON" && echo writable                # a read-only .git fails memory setup
@@ -217,9 +217,10 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 
 | Code | Usual cause |
 |---|---|
-| `workspace_invalid` | One of the Git checks above fails, or a directory on the path is unreadable |
-| `memory_unavailable` | The Git directory is read-only or out of space, so project notes could not be written |
+| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
 | `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
+| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
 
 On a healthy repository with commits, the bridge onboards it automatically:

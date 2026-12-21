@@ -29,7 +29,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `workspace_invalid` dead end at **Prepare this project**. It gives
   `Project setup failed (<code>)` and a fixed next step per code. Usually that
   means running the QUICKSTART "Setup: failed" checks and restarting the bridge.
-  Unknown or malformed reasons render as `unknown`, never as raw text.
+  A malformed reason (anything but a single lowercase code) renders as
+  `unknown`; a well-formed code the HUD does not know is shown with the generic
+  next step.
 - `tests/character_domain_test.gd` covers `workspace_invalid` and
   `memory_deadline` in both panes with the packet the real bridge sends for a
   bare repository. QUICKSTART gains a "Setup: failed" section. The bridge
