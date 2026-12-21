@@ -136,7 +136,7 @@ Root holds the entry points: `README.md` (pitch, 4-layer architecture, departmen
 
 **`validate_specs.py` governs `docs/`, `specs/`, `Docs/` and the root `README.md` — and nothing else.** So anything added under `Docs/` still needs frontmatter and a registry entry, while `.claude/` needs neither. `.claude/` holds agent configuration: `settings.json` (marketplace, project-scope plugins, the `SessionStart` sync hook), `skills/`, plus `gbrain.md`, `godot-conventions.md` and `pr-workflow.md` — the reference material split out of this file under `PLZG-107`. `.claude/README.md` describes the set.
 
-Also: `report.md` is generated output of `generate_report.py` — commit it only deliberately. `docs/.gdignore` keeps Godot from importing the docs tree as game assets; don't delete it.
+Also: `report.md` is generated output of `generate_report.py` — commit it only deliberately. `docs/.gdignore`, `Docs/.gdignore` and `Soundtrack/.gdignore` keep Godot from importing those trees as game assets (an import would leave untracked `.import` files); don't delete them.
 
 ## The two project-local skills
 

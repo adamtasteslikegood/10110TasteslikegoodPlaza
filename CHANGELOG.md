@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a headless import no longer leaves untracked `.import` files (PLZG-375, OFFICE-320)
+
+- `godot --headless --import` on a clean checkout left 15 untracked `.import`
+  files: six for the PNG/SVG diagrams under `Docs/files/` and nine for the WAVs
+  under `Soundtrack/retro_midi_loops_222/`. Any tool that commits untracked files
+  picked them up (PR #553 had to remove them). `Docs/` and `Soundtrack/` now carry
+  an empty `.gdignore`, like `docs/`, so Godot skips both trees and `git status`
+  stays clean after an import. No scene references either tree. When a sound
+  direction is decided and the game starts using the soundtrack, delete
+  `Soundtrack/.gdignore` and commit the generated `.import` files with it.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
