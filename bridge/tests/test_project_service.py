@@ -1037,3 +1037,38 @@ async def test_failed_chief_review_is_named_and_retried_by_prepare(tmp_path, fai
     assert service.snapshot()["stage"] == "ready"
     assert "Approved retry" in service.require_memory().load().progress
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retries_after_a_partial_run_attachment(tmp_path, monkeypatch):
+    from bridge import project_files
+    from bridge.project_service import ProjectService
+
+    original = project_files.atomic_replace
+    failures = []
+
+    def full_disk_for_run_marker(path, data):
+        if path.parent.name == "runs" and not failures:
+            failures.append(path)
+            original(path, data)
+            raise OSError(28, "No space left on device")
+        return original(path, data)
+
+    monkeypatch.setattr(project_files, "atomic_replace", full_disk_for_run_marker)
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=repository(tmp_path)),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert failures
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    assert not list(failures[0].parent.iterdir())
+
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "ready"
+    assert reviewer.await_count == 0
+    await service.close()

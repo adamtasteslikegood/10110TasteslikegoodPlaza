@@ -562,6 +562,14 @@ class ProjectMemoryStore:
                 self._runs[owner_run_id] = lock
                 return lock
             except BaseException:
+                # A run that never attached leaves no files, so a retry of
+                # project setup can attach the same run ID.
+                for leftover in (marker, path):
+                    try:
+                        if os.path.lexists(leftover):
+                            files.durable_unlink(leftover)
+                    except OSError:
+                        pass
                 lock.close()
                 raise
 

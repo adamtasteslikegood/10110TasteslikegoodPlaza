@@ -26,13 +26,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Prepare on a committed repository no longer replaces the original reason
   (for example `memory_unavailable`) with `repository_setup_invalid`; a retry
   reports the reason from that retry. A retry never rebinds a project whose
-  identity changed since the earlier attempt (`workspace_invalid`).
+  identity changed since the earlier attempt (`workspace_invalid`). A run
+  attachment that fails partway (for example a full disk while writing the run
+  marker) now removes its own run files, so the retry can attach the same run.
 - A Chief review that fails without a code, such as a provider sign-in
   `ConversationFailure`, reports the new `repository_review_failed` instead of
   `workspace_invalid`. The HUD and QUICKSTART give each code the Prepare retry
   as its next step.
-- `bridge/project_service.py` is a guarded source, so this change needs fresh
-  tool-guard evidence before a real domain session can start.
+- `bridge/project_service.py` and `bridge/project_memory.py` are guarded
+  sources, so this change needs fresh tool-guard evidence before a real domain
+  session can start.
 
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
