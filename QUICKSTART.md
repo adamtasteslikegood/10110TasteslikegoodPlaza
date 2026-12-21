@@ -219,7 +219,7 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 |---|---|
 | `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
 | `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
-| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
+| `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; restart the bridge to retry |
 | `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
 

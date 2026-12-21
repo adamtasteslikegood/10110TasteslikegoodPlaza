@@ -422,6 +422,45 @@ def test_partial_revision_is_not_reinitialized(memory, monkeypatch, operation):
     assert all(p.read_bytes() == data for p, data in before.items())
 
 
+def slow_fsync(monkeypatch, seconds):
+    original, calls = os.fsync, []
+
+    def fsync(fd):
+        calls.append(fd)
+        time.sleep(seconds)
+        original(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    return calls
+
+
+def test_first_run_creation_outlasts_the_operation_deadline_on_a_slow_disk(
+    memory, monkeypatch
+):
+    module, store = memory
+    slow_fsync(monkeypatch, 0.125)
+    started = time.monotonic()
+    snapshot = store.initialize()
+    assert time.monotonic() - started > module.OPERATION_SECONDS
+    assert snapshot.revision == 1
+    assert {path.name for path in paths(store).iterdir()} == {
+        "TODO.md",
+        "HANDOFF.md",
+        "PROGRESS.md",
+    }
+    assert store.load() == snapshot
+
+
+def test_later_starts_and_operations_keep_the_operation_deadline(memory, monkeypatch):
+    module, store = memory
+    store.initialize()
+    slow_fsync(monkeypatch, module.OPERATION_SECONDS + 0.05)
+    for operation in (store.initialize, store.load):
+        with pytest.raises(module.MemoryError) as error:
+            operation()
+        assert error.value.code == "memory_deadline"
+
+
 def test_bounded_admission_and_late_write_failure(memory, monkeypatch):
     module, store = memory
     turn = start(module, store)

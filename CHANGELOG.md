@@ -17,6 +17,19 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
+
+- Creating the three project notes costs about nine fsyncs inside the
+  one-second memory deadline; at roughly 125 ms per fsync the first start failed
+  with `memory_deadline` and only a restart succeeded. `ProjectMemoryStore.initialize()`
+  now allows 5 s while any note is missing. A start that finds all three notes,
+  and every other memory operation, keeps the 1 s deadline.
+- Tests inject 125 ms fsync latency into a first start, which reaches
+  `stage: ready` with memory `saved`, and check that later starts and loads still
+  fail at 1 s. `bridge/project_memory.py` is a guarded source, so the tool-guard
+  evidence must be re-run in both permission modes before a real domain session
+  can start on this source. D-039's bounds are unchanged.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
