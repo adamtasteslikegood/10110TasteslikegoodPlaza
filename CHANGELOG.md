@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — CLAUDE.md no longer calls the branching policy aspirational (PLZG-148, OFFICE-74)
+
+- `CLAUDE.md` (doc map and § Branching) and `specs/README.md` described
+  `specs/branching-strategy.md` as "intended policy only" that "says ClaudeForge
+  throughout". That stopped being true when doc set v0.2.6 rewrote it: the word
+  appears once, in its past-tense §9 provenance, and §1 separates enforced rules
+  from convention. All three now point at §1 for what is enforced and §8 for the
+  workflows not yet built. `CLAUDE.md` keeps its line count.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12

@@ -130,7 +130,7 @@ Root holds the entry points: `README.md` (pitch, 4-layer architecture, departmen
 | `specs/roadmap.md` | Milestone structure is authoritative. |
 | `specs/task-tracker.md` | `HISTORICAL` — reference checklist from early planning. Not the status of record. |
 | `specs/aligned-spec-v0.2.5.md` | Tier-4 research, `SUPERSEDED`. Cite for findings, never as law. |
-| `specs/branching-strategy.md` | Intended policy only — says "ClaudeForge", names workflows this repo lacks. |
+| `specs/branching-strategy.md` | Branching policy. §1 says what is enforced and what is only convention; §8 lists workflows not yet built. |
 
 `Docs/` — **capital D, a different directory** that an agent will conflate with `docs/` on a case-sensitive filesystem. It holds first-run planning material as a tier-4 `HISTORICAL` signpost; its task tracker and 3D references are superseded.
 
@@ -158,7 +158,7 @@ Adapt a plugin from inside `.claude/skills/`, never by editing the plugin. Plugi
 
 ## Branching
 
-`feature/* | fix/* | hotfix/* → dev → main`, Conventional Commits (`type(scope): subject` — lowercase, imperative, no trailing period), **merge commits — squash and rebase are disabled deliberately (`D-023`)**, so reverting needs `git revert -m 1`. New work targets `dev`; `dev` → `main` on release. `CONTRIBUTING.md` has the everyday flow, the commit/push cadence, and the rule that a PR stays yours until it merges. `specs/branching-strategy.md` has branch protection, required checks and CODEOWNERS gating — but it says "ClaudeForge" throughout and names workflows this repo doesn't have, so it is intended policy, not active rules. `feature/TO-1-prototype-initialization` is a long-lived branch carrying shell/Python tooling under `scripts/` — check it before adding a new `scripts/` file, the equivalent may already exist there.
+`feature/* | fix/* | hotfix/* → dev → main`, Conventional Commits (`type(scope): subject` — lowercase, imperative, no trailing period), **merge commits — squash and rebase are disabled deliberately (`D-023`)**, so reverting needs `git revert -m 1`. New work targets `dev`; `dev` → `main` on release. `CONTRIBUTING.md` has the everyday flow, the commit/push cadence, and the rule that a PR stays yours until it merges. `specs/branching-strategy.md` covers branch protection, required checks and CODEOWNERS; its §1 says which are enforced and which are convention, and its §8 workflows are intended, not active. `feature/TO-1-prototype-initialization` is a long-lived branch carrying shell/Python tooling under `scripts/` — check it before adding a new `scripts/` file, the equivalent may already exist there.
 
 ## Working a PR — instructions for you, not for contributors
 
