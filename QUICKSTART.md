@@ -190,6 +190,43 @@ Readiness notices clear when refreshed state confirms recovery. Unconfirmed clea
 requires operator inspection with ownership evidence retained, as described below;
 refreshing or restarting alone does not prove safe reuse.
 
+### Setup: failed
+
+`Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
+bootstrap the configured project. The NPC and domain transcripts carry a
+**Readiness** notice with the same code and the next step. The bridge bootstraps
+only when it starts: fix the cause, then restart the bridge; **Refresh status**
+only reads the result again. `Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. **Prepare this project** at the
+Chief Architect initializes only a directory without commits and cannot repair an
+existing repository. The bridge console does not log a failed bootstrap yet, so
+the code and these checks are the evidence. Run them as the user that starts the
+bridge:
+
+```bash
+P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
+git --version                                     # 2.44 or newer (--no-lazy-fetch)
+git -C "$P" rev-parse --is-bare-repository        # must print false
+git -C "$P" rev-parse --show-toplevel             # must print $P itself, not a parent
+git -C "$P" status --short >/dev/null             # "dubious ownership": owned by another user
+namei -l "$P"                                     # every directory readable by you
+COMMON=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir)
+test -w "$COMMON" && echo writable                # a read-only .git fails memory setup
+ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once setup succeeds
+```
+
+| Code | Usual cause |
+|---|---|
+| `workspace_invalid` | One of the Git checks above fails, or a directory on the path is unreadable |
+| `memory_unavailable` | The Git directory is read-only or out of space, so project notes could not be written |
+| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
+| `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
+
+On a healthy repository with commits, the bridge onboards it automatically:
+`Setup: ready · Memory: saved`, with the three note files created under
+`<git-common-dir>/plaza/session-memory`. The department worktree is created on
+the first Start.
+
 These blocked-state/recovery messages have provider-free UI regression coverage.
 Earlier live and clipboard evidence remains bound to its recorded sources and
 does not certify the updated display code. The owner subsequently accepted the

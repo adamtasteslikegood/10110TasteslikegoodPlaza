@@ -6,6 +6,40 @@ static func department_status(character: Dictionary) -> String:
 	var stage: Variant = character.get("workspace", {}).get("stage")
 	return stage if stage in ["unprepared", "migration_pending", "preparing", "initializing", "ready", "failed"] else "unknown"
 
+## Project bootstrap and Chief setup failures. Restarting the bridge is the only
+## retry of bootstrap; the Chief can initialize only a directory without commits.
+const PROJECT_FAILURES := {
+	"workspace_invalid": "the configured path cannot be used as this project's Git checkout (for example Git older than 2.44, a bare repository, a subdirectory of another repository, a repository owned by another user, or an unreadable directory). The Chief Architect cannot repair an existing repository. Run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge.",
+	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be created or saved. Check that the repository's .git directory is writable and has free space, then restart the bridge.",
+	"memory_capacity": "project notes reached their storage limit. Have the operator inspect the repository's plaza/session-memory folder, then restart the bridge.",
+	"memory_deadline": "project notes could not be created within the storage time limit, usually a slow disk on the first run. Restart the bridge; if it repeats, run the \"Setup: failed\" checks in QUICKSTART.",
+	"timeout": "setup did not finish in time. Existing files were preserved. Restart the bridge, then Refresh status.",
+	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project and restart the bridge.",
+	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
+	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then restart the bridge.",
+}
+
+## A reason is shown only as a bridge code; anything else is never echoed.
+static func reason_code(value: Variant) -> String:
+	if not value is String: return "unknown"
+	var pattern := RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}$")
+	return value if pattern.search(value) != null else "unknown"
+
+## One HUD line. A failed setup names its code, and memory that was never
+## loaded is not reported as a memory fault unless the failure was in memory.
+static func setup_status(project: Dictionary) -> String:
+	var stage: Variant = project.get("stage", "unknown")
+	var memory: Dictionary = project.get("memory", {})
+	var memory_status: Variant = memory.get("status", "unavailable")
+	if stage != "failed": return "Setup: %s · Memory: %s" % [stage, memory_status]
+	var code := reason_code(project.get("reason"))
+	if memory_status == "unavailable" and memory.get("error_type") == null and not code.begins_with("memory_"): memory_status = "not loaded"
+	return "Setup: failed (%s) · Memory: %s" % [code, memory_status]
+
+static func project_failure(project: Dictionary) -> String:
+	var code := reason_code(project.get("reason"))
+	return "Project setup failed (%s): %s" % [code, PROJECT_FAILURES.get(code, "the bridge could not finish project setup. Run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge.")]
+
 ## Observation-only guidance. Project setup and department readiness are
 ## separate; reason codes select fixed prose, never arbitrary service messages.
 static func readiness(project: Dictionary, character: Dictionary) -> String:
@@ -13,17 +47,18 @@ static func readiness(project: Dictionary, character: Dictionary) -> String:
 	if stage == "unconfigured": return "Project is not configured. Configure a project path, then ask the Chief Architect to review setup; Refresh status."
 	if stage == "needs_architect": return "Project needs Chief Architect review. Ask the Chief Architect to review the configured project, then Refresh status."
 	if stage == "reviewing": return "Project review is in progress. Wait for the Chief Architect decision, then Refresh status."
+	if stage == "failed": return project_failure(project)
 	var department: Dictionary = character.get("workspace", {})
 	if stage in ["initializing", "preparing"] or department.get("stage") in ["initializing", "preparing"]:
 		return "Project/workspace preparation is in progress. Wait for it to finish, then Refresh status."
 	var capabilities: Dictionary = character.get("capabilities", {})
-	var reason: Variant = project.get("reason") if stage == "failed" else department.get("reason")
+	var reason: Variant = department.get("reason")
 	if not reason is String or reason.is_empty(): reason = capabilities.get("reason")
 	var reservation: Variant = department.get("reservation")
 	if not reason is String or reason.is_empty():
 		if reservation is Dictionary and reservation.get("cleanup_failed", false): reason = "cleanup_failed"
 		elif reservation is Dictionary and not capabilities.get("can_start", false) and not capabilities.get("can_run", false): reason = "workspace_busy"
-		elif stage == "failed" or department.get("stage") == "failed": reason = "workspace_not_ready"
+		elif department.get("stage") == "failed": reason = "workspace_not_ready"
 		else: return ""
 	return {
 		"workspace_invalid": "Department workspace needs inspection. Ask the Chief Architect to review the workspace and ownership; Refresh status after recovery.",
