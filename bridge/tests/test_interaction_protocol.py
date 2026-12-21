@@ -424,7 +424,57 @@ async def test_prepare_on_failed_committed_project_retries_bootstrap(tmp_path):
         assert fixed["status"] == "ok" and fixed["project"]["stage"] == "ready"
         after = await status("after")
         assert not after["capabilities"]["can_prepare_project"]
+        assert after["capabilities"]["state_store"]["error_type"] is None
+        assert after["capabilities"]["can_start"]
         assert reviewer.await_count == 0
+    finally:
+        await server.domains.shutdown()
+        if server.application_state is not None:
+            await server.application_state.close()
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retry_gives_replacement_notes_their_recovery_policy(tmp_path):
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza" / "session-memory"
+    blocker.parent.mkdir()
+    blocker.write_text("not a directory")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="retry",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    server = BridgeServer(config=service._config, project_service=service)
+    request = dict(type="agent_status", agent_id="systems-architect")
+    try:
+        before = (await server.dispatch(dict(request, request_id="before")))[0]
+        assert before["project"]["reason"] == "memory_unavailable"
+        assert before["capabilities"]["state_store"]["error_type"] is None
+        opened = server.application_state
+
+        blocker.unlink()
+        await server.dispatch(
+            dict(
+                type="project_setup",
+                agent_id="systems-architect",
+                request_id="fixed",
+                intent="prepare",
+            )
+        )
+        after = (await server.dispatch(dict(request, request_id="after")))[0]
+        assert after["project"]["stage"] == "ready"
+        assert server.application_state is opened
+        assert service._memory._recovery_exclusions is not None
+        assert after["capabilities"]["can_start"]
     finally:
         await server.domains.shutdown()
         if server.application_state is not None:

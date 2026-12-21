@@ -1033,6 +1033,7 @@ async def test_failed_chief_review_is_named_and_retried_by_prepare(tmp_path, fai
     assert not (root / ".git").exists()
 
     await service.interact_setup("systems-architect", "again")
+    await service._setup_task
     assert len(calls) == 2
     assert service.snapshot()["stage"] == "ready"
     assert "Approved retry" in service.require_memory().load().progress
@@ -1069,6 +1070,73 @@ async def test_prepare_retries_after_a_partial_run_attachment(tmp_path, monkeypa
     assert not list(failures[0].parent.iterdir())
 
     await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "ready"
+    assert reviewer.await_count == 0
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_bootstrap_retry_never_binds_a_swapped_git_directory(tmp_path):
+    import shutil
+
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    (root / ".git" / "plaza").write_text("not a directory")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    original = service._project
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    other = repository(tmp_path, "other")
+    (root / ".git").rename(tmp_path / "aside.git")
+    shutil.copytree(other / ".git", root / ".git")
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "workspace_invalid"
+    assert service._project is original
+    assert not (root / ".git" / "plaza").exists()
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_slow_bootstrap_retry_reports_preparation_not_review(
+    tmp_path, monkeypatch
+):
+    import time
+
+    from bridge import project_service as module
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    blocker.unlink()
+    inspect = module.inspect_project
+
+    def slow(path):
+        time.sleep(0.3)
+        return inspect(path)
+
+    monkeypatch.setattr(module, "inspect_project", slow)
+    deadline = asyncio.get_running_loop().time() + 0.05
+    output = await service.interact_setup(
+        "systems-architect", "retry", deadline=deadline
+    )
+    assert output == "Project preparation is in progress."
+    await service._setup_task
     assert service.snapshot()["stage"] == "ready"
     assert reviewer.await_count == 0
     await service.close()

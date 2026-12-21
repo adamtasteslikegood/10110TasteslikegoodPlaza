@@ -128,6 +128,7 @@ class ProjectService:
         )
         self._reviewer = reviewer
         self._on_ready = on_ready
+        self._generation = 0
         self._project = None
         self._project_common_identity = None
         self._workspaces = {}
@@ -166,6 +167,11 @@ class ProjectService:
     def owner_run_id(self):
         return self._owner_run_id
 
+    @property
+    def generation(self):
+        """Count of explicit bootstrap retries; storage may be retried after one."""
+        return self._generation
+
     def note_cleanup_failure(self):
         """Latch SDK cleanup uncertainty beyond request/connection retirement."""
         self._cleanup_failed = True
@@ -192,19 +198,25 @@ class ProjectService:
     async def _bootstrap(self):
         if self._config.workspace_root_dir is None:
             return
-        try:
-            project = await owned_io(inspect_project, self._config.workspace_root_dir)
+
+        def inspect():
+            project = inspect_project(self._config.workspace_root_dir)
             if self._project is not None and (
                 project.head_commit is None
                 or any(
                     getattr(project, key) != getattr(self._project, key)
                     for key in ("root", "root_identity", "common_git_dir", "project_id")
                 )
+                or _identity(project.common_git_dir) != self._project_common_identity
             ):
                 # A retry may not rebind state opened by an earlier attempt.
                 raise WorkspaceError(
                     "workspace_invalid", "Configured project identity changed"
                 )
+            return project
+
+        try:
+            project = await owned_io(inspect)
             self._snapshot["project_id"] = project.project_id
             if project.head_commit is None:
                 self._snapshot.update(
@@ -454,6 +466,8 @@ class ProjectService:
         )
         if done:
             return self._setup_task.result()
+        if self._snapshot["stage"] == "preparing":
+            return "Project preparation is in progress."
         decision = self._snapshot["architect_decision"]
         if decision is not None and decision["approved"]:
             state = self._snapshot["stage"]
@@ -473,6 +487,7 @@ class ProjectService:
 
     async def _setup(self, deadline, intent="", *, retry=False):
         if retry:
+            self._generation += 1
             await self._bootstrap()
             stage = self._snapshot["stage"]
             if stage == "ready":
