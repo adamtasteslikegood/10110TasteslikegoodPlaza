@@ -20,11 +20,12 @@ weakest_claim: The board had 114 non-Done items at the start of 2026-10-05
 > captured then and are expected to fail now: `t2` (open board items against that
 > day's triage rows), `t3` (the governed-document count against the limit of 19)
 > and `t4` (each governed document's blob hash against the hash reviewed that
-> day). `t6` runs `t1` to `t4`, so it fails with them. Owner ruling, `PLZG-268`,
-> 2026-10-07 — a closed sprint's gate is a record, not a live check; that evidence
-> is not re-stamped. `t1` (the plan's stale items are still Done in Jira) and `t5`
-> (the Jira sprint holds its task tickets) are not frozen: they ask Jira about
-> facts that should still hold, so a failure there is a finding.
+> day). `t6` runs `t1` to `t4` and the flow-snapshot check, so it fails with them.
+> Owner ruling, `PLZG-268`, 2026-10-07 — a closed sprint's gate is a record, not a
+> live check; that evidence is not re-stamped. `t1` (the plan's stale items are
+> still Done in Jira), `t5` (the Jira sprint holds its task tickets) and the
+> flow-snapshot check inside `t6` are not frozen: they check facts that should
+> still hold, so a failure there is a finding.
 
 > **HISTORICAL.** Sprint 5 is closed (Jira `completeDate` 2026-10-06T20:50Z, the
 > afternoon of 2026-10-06 PDT), with both gates green and all seven tickets in the

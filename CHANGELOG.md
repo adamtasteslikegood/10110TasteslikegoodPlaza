@@ -23,8 +23,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `scripts/sprint_5_gate.py` "is expected to fail now". The `PLZG-268` freeze
   covers close-time evidence only, as `.claude/pr-workflow.md` and the script's
   own docstring already say. The note now names `t2`, `t3` and `t4` (and `t6`,
-  which runs them) as frozen, and `t1` and `t5` as live Jira checks whose
-  failure is a finding. Both passed against Jira on 2026-12-22; `t3` failed as
+  which runs them) as frozen, and `t1`, `t5` and `t6`'s flow-snapshot check as
+  live checks whose failure is a finding. Both passed against Jira on 2026-12-22; `t3` failed as
   expected (26 governed documents, limit 19).
 
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
