@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — CLAUDE.md keeps its version citations on the right axis (PLZG-120, OFFICE-46)
+
+- `CLAUDE.md` § CI workflows said the smoke test "passed vacuously until v0.2.8",
+  dating a CI behaviour change with a doc-set number; the two-axis note above says
+  that conflates the axes. It now names the change itself: `ec6d9d3` (2026-07-26),
+  where the test began adding the scene to the tree instead of only calling
+  `instantiate()`.
+- The two decision-register moves in § Which document wins ("fixed v0.2.7",
+  "fixed v0.2.9") were doc-set changes all along and now say "doc set" explicitly.
+  The other `v0.2.x` citations the ticket listed were already gone from `CLAUDE.md`.
+  `CLAUDE.md` keeps its line count.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
