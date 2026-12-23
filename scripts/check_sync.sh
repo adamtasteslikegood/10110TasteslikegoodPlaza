@@ -106,8 +106,8 @@ resolve_ref() {
         return 0
     fi
     [ "$FETCH" = "1" ] || return 1
-    # `--` ends option parsing, so a name like --upload-pack=<cmd> is a refspec
-    # git rejects, not an option it obeys (PLZG-127).
+    # `--` ends option parsing, so a name like --upload-pack=<cmd> is read as a
+    # refspec, not an option git obeys (PLZG-127).
     if git fetch origin --quiet -- "${candidate#origin/}" 2>/dev/null &&
         git rev-parse --verify --quiet FETCH_HEAD >/dev/null 2>&1; then
         printf 'FETCH_HEAD'
@@ -135,8 +135,9 @@ CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 # differ when a ref had to be fetched by name into FETCH_HEAD, and reporting
 # "FETCH_HEAD" would be useless.
 if [ -n "${PLZG_BASE_REF:-}" ]; then
-    # No git ref name can start with '-', so such a value is an option, not a
-    # ref. Refuse it here instead of falling back to another branch (PLZG-127).
+    # git rejects a branch name starting with '-', and git would read such a
+    # value as an option. Refuse it here instead of falling back to another
+    # branch (PLZG-127).
     case "$PLZG_BASE_REF" in
         -*|origin/-*)
             echo "check_sync: PLZG_BASE_REF='$PLZG_BASE_REF' starts with '-', which git" >&2
