@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Added — a test for `serve()` with relay claims on (PLZG-302, OFFICE-224)
+
+- `test_serve_builds_claims_from_the_environment_and_a_domain_holds_one` in
+  `bridge/tests/test_relay_claims.py` sets the relay variables, runs the real
+  `serve()` with a fake relay in place of `RelayWork`, and starts and stops a
+  domain through the server it builds. It checks that `RelayClaims.from_env`
+  read the environment and that the domain holds its claim and releases it as
+  `paused`. Before this, no test covered `serve()` → `BridgeServer` →
+  `DomainManager` with claims on. The test fails if `serve()` drops the claims
+  or `BridgeServer` stops passing them on. Test-only change. The owner-played
+  Godot run with claims on is still open on PLZG-302.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:

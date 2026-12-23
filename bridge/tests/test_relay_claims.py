@@ -964,3 +964,64 @@ async def test_an_older_generations_replay_never_carries_the_live_claim(
         await manager.shutdown()
         await coordinator.close()
         service.close()
+
+
+@pytest.mark.asyncio
+async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
+    tmp_path, monkeypatch
+):
+    """The composition root, with claims on: environment → serve() → session."""
+    from unittest.mock import MagicMock
+
+    from bridge import server as server_module
+    from bridge.tests.test_domain_lifecycle_v2 import send
+
+    monkeypatch.setenv("RELAY_WORK_REPO", "owner/name")
+    monkeypatch.setenv("RELAY_WORK_HOLDER", "bridge@laptop")
+    monkeypatch.setenv("RELAY_WORK_SECRET_FILE", str(tmp_path / "secret"))
+    for name, value in CREDENTIAL.items():
+        monkeypatch.setenv(name, value)
+    works = []
+
+    def relay(*args):
+        work = FakeWork()
+        work.args = args
+        works.append(work)
+        return work
+
+    monkeypatch.setattr("bridge.relay_claims.RelayWork", relay)
+    monkeypatch.setattr(server_module, "load_config", lambda: default_config())
+    monkeypatch.setattr(server_module, "BridgeRecorder", MagicMock())
+    service = FakeProjectService(tmp_path)
+    monkeypatch.setattr(server_module, "ProjectService", lambda *a, **k: service)
+    monkeypatch.setattr("bridge.domain_session.DomainSDKOwner", FakeOwner)
+    seen = {}
+
+    async def drive(self, *, stop_event=None):
+        # In place of the listener: the same server, driven through its manager.
+        await self._ensure_application_state()
+        seen["start"] = await send(self.domains, "activate_domain")
+        seen["stop"] = await send(self.domains, "deactivate_domain")
+        await self.domains.shutdown()
+        await self.application_state.close()
+
+    monkeypatch.setattr(server_module.BridgeServer, "serve", drive)
+    try:
+        await server_module.serve()
+    finally:
+        service.close()
+    (work,) = works
+    url, headers, repo, runtime, holder, secret = work.args
+    assert (url, repo, runtime, holder) == (
+        "https://relay.test",
+        "owner/name",
+        "bridge",
+        "bridge@laptop",
+    )
+    assert headers["cf-access-token"] == "t"
+    assert secret == (tmp_path / "secret").read_text().strip()
+    assert seen["start"]["work_claim"] == "held"
+    assert work.calls[0][:2] == ("claim", REF_PREFIX + "engineering")
+    assert ("release", REF_PREFIX + "engineering", dict(outcome="paused")) in (
+        work.calls
+    )
