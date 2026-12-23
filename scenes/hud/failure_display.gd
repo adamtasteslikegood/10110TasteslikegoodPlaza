@@ -17,7 +17,7 @@ const PROJECT_FAILURES := {
 	"timeout": "setup did not finish in time. Existing files were preserved. If it followed Prepare this project, ask the Chief Architect again; otherwise restart the bridge.",
 	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project and restart the bridge.",
 	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
-	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then restart the bridge.",
+	"repository_setup_invalid": "the Chief Architect could not initialize this project. Existing files were preserved. If the project already has commits there is nothing to initialize: fix the earlier failure with the \"Setup: failed\" checks in QUICKSTART, then restart the bridge. If it has no commits, the setup proposal could not be used, most often because it is too large: narrow what would be seeded with the project's .gitignore, then ask the Chief Architect again with Prepare this project.",
 }
 
 ## A reason is shown only as a bridge code; anything else is never echoed.

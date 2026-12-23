@@ -558,6 +558,27 @@ func runs_on_regression() -> void:
 		var text: String = display.notice({"error_type": code, "message": "copy"})
 		check(text.begins_with("copy\n") and text.length() > 6, "a next step after the message for " + code)
 	check(display.notice({"error_type": "workspace_invalid", "message": "copy"}) == "copy", "other codes keep only their message")
+	# PLZG-374: a refused proposal on a project without commits can be retried in place.
+	var seed_refused: String = display.readiness({"stage": "failed", "reason": "repository_setup_invalid"}, {})
+	check(seed_refused.contains("Project setup failed (repository_setup_invalid)") and seed_refused.contains("no commits") and seed_refused.contains(".gitignore") and seed_refused.contains("Prepare this project"), "a refused proposal on a new project says to narrow the seed and ask again")
+	check(seed_refused.contains("already has commits") and seed_refused.contains("restart the bridge"), "a committed project sent to Prepare is told to fix the earlier failure")
+	# A restarted bridge can fail on a project this client saw ready. Mutation:
+	# merging across the reconnect keeps the old "saved" beside the new failure.
+	var seen = Store.new()
+	var saved := {"stage": "ready", "reason": null, "project_id": "P", "workspace_id": null, "architect_decision": null, "project_path": "/project", "worktree_path": null, "branch": null, "changed_files": null, "reservation": null, "memory": {"path": "/memory", "status": "saved", "revision": 8, "error_type": null}}
+	check(not seen.observe_project(saved).is_empty() and seen.workspace_snapshot().memory.status == "saved", "ready project observed with saved memory")
+	var stale := saved.duplicate(true)
+	stale.memory = {"path": "/memory", "status": "saved", "revision": 7, "error_type": null}
+	seen.observe_project(stale)
+	check(seen.workspace_snapshot().memory.revision == 8, "within one connection an older revision still cannot regress memory")
+	seen.disconnect_connection()
+	var broken := saved.duplicate(true)
+	broken.merge({"stage": "failed", "reason": "memory_unavailable", "memory": {"path": "/memory", "status": "unavailable", "revision": null, "error_type": null}}, true)
+	check(not seen.observe_project(broken).is_empty(), "failed project observed after reconnect")
+	check(display.setup_status(seen.workspace_snapshot()) == "Setup: failed (memory_unavailable) · Memory: unavailable", "a new connection's first observation sets current memory availability")
+	seen.observe_project(saved)
+	seen.observe_project(stale)
+	check(seen.workspace_snapshot().memory.revision == 8, "replay protection resumes inside the new connection")
 
 func persistence_v2_regressions() -> void:
 	# Old execution A has a retained terminal; B owns the same application now.
