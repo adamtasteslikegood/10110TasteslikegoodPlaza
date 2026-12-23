@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
+
+- `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached
+  `git fetch` as an option, and with a local-path or file remote git ran that
+  program. The script then fell back to `origin/HEAD` and reported "in sync" with
+  a branch nobody asked about. A `PLZG_BASE_REF` starting with `-` is now
+  refused as UNKNOWN (exit 0 in warn mode, 1 with `--strict`), and the by-name
+  fetch ends option parsing with `--`. `tests/check_sync_matrix.sh` covers both
+  spellings and checks that the injected program never runs.
+
 ### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
 
 - After a bridge restart the game could keep the previous bridge's
