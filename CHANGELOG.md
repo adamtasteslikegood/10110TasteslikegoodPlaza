@@ -29,6 +29,22 @@ spec-set versions, and no application release existed before `v0.1.22`.
   fail at 1 s. `bridge/project_memory.py` is a guarded source, so the tool-guard
   evidence must be re-run in both permission modes before a real domain session
   can start on this source. D-039's bounds are unchanged.
+### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
+
+- After a bridge restart the game could keep the previous bridge's
+  `Memory: saved` beside a new failure (`Setup: failed (memory_unavailable) ·
+  Memory: saved`), because the client store merged memory status across the
+  reconnect. A new connection's first workspace observation now sets current
+  memory status; within a connection an older revision still cannot regress it.
+- `repository_setup_invalid` no longer tells every project to narrow its
+  contents and restart. A project with commits has nothing to initialize; a
+  project without commits whose proposal was too large can narrow the seed with
+  `.gitignore` and ask the Chief Architect again on the same bridge.
+- QUICKSTART's "Setup: failed" section gains a row for that code and a second
+  check that runs the bridge's own inspection and note creation and prints the
+  underlying error the bridge keeps private. It defers recovery as bridge start
+  does, so pending work in existing notes is left alone.
+  `tests/test_quickstart_setup_check.py` runs it.
 
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 

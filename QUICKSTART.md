@@ -222,6 +222,43 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 | `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; restart the bridge to retry |
 | `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
+| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review and Git metadata the project does not own; asking again covers the first |
+
+When those checks pass and setup still fails, run this from the Plaza checkout
+in the bridge's Python environment. It performs the bridge's project inspection
+and note creation and nothing after them, so it does not cover a fault in
+`plaza/runs/`, where the bridge records its own run. Like bridge start it
+creates only missing note files and leaves pending work in existing notes
+alone. It prints the underlying error the bridge keeps private. Stop the bridge
+first: the storage limit (5 s while creating missing notes, 1 s otherwise)
+also covers waiting for the notes lock, so a `memory_deadline` with no bridge
+running points at slow storage:
+
+<!-- setup-check:start -->
+```bash
+python3 - /absolute/path/to/project <<'EOF'
+import sys
+from pathlib import Path
+from bridge.workspace import inspect_project
+from bridge.project_memory import ProjectMemoryStore
+try:
+    project = inspect_project(Path(sys.argv[1]))
+    print("inspection ok:", project.root, "commit", project.head_commit)
+    if project.head_commit:
+        store = ProjectMemoryStore(project, defer_recovery=True)
+        print("memory ok: revision", store.initialize().revision)
+    else:
+        print("no commits yet: ask the Chief Architect to Prepare this project")
+except Exception as error:
+    print("FAILED:", getattr(error, "code", type(error).__name__), "-", error)
+    cause = error.__context__
+    while cause is not None:
+        detail = (getattr(cause, "stderr", None) or b"").decode(errors="replace")
+        print("  caused by:", repr(cause), detail.strip())
+        cause = cause.__context__
+EOF
+```
+<!-- setup-check:end -->
 
 On a healthy repository with commits, the bridge onboards it automatically:
 `Setup: ready · Memory: saved`, with the three note files created under
