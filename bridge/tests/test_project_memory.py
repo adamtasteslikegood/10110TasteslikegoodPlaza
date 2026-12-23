@@ -461,6 +461,24 @@ def test_later_starts_and_operations_keep_the_operation_deadline(memory, monkeyp
         assert error.value.code == "memory_deadline"
 
 
+def test_a_later_start_counts_the_notes_probe_against_its_deadline(memory, monkeypatch):
+    module, store = memory
+    store.initialize()
+    original, stalls = os.stat, []
+
+    def stat(*args, **kwargs):
+        if not stalls:
+            stalls.append(args[0])
+            time.sleep(module.OPERATION_SECONDS + 0.05)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat)
+    with pytest.raises(module.MemoryError) as error:
+        store.initialize()
+    assert stalls == ["TODO.md"]
+    assert error.value.code == "memory_deadline"
+
+
 def test_bounded_admission_and_late_write_failure(memory, monkeypatch):
     module, store = memory
     turn = start(module, store)

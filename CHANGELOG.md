@@ -23,15 +23,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   one-second memory deadline; at roughly 125 ms per fsync the first start failed
   with `memory_deadline` and only a restart succeeded. `ProjectMemoryStore.initialize()`
   now allows 5 s while any note is missing. A start that finds all three notes,
-  and every other memory operation, keeps the 1 s deadline.
+  and every other memory operation, keeps the 1 s deadline, which also covers
+  the check for missing notes.
 - Tests inject 125 ms fsync latency into a first start, which reaches
   `stage: ready` with memory `saved`, and check that later starts and loads still
   fail at 1 s. D-039's bounds are unchanged.
 - `bridge/project_memory.py` is a guarded source, so with owner approval the
-  guard probe was run again on this source (2c0ed9b) in both permission modes on
-  2026-12-23 (33 cases each, all accepted, no errors) and
-  `bridge/tool_guard_acceptance.json` is replaced from the two unchanged
-  reports. That run used OAuth (`CLAUDE_CODE_0AUTH_TOKEN`), not an API key.
+  guard probe was run on 2c0ed9b in both permission modes on 2026-12-23 (33
+  cases each, all accepted, no errors). A later review fix changed the source
+  again, so the evidence must be re-run before merge.
 ### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
 
 - After a bridge restart the game could keep the previous bridge's

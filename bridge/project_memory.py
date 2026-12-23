@@ -274,8 +274,8 @@ class ProjectMemoryStore:
             self._recovery_exclusions = set(turn_ids)
 
     @contextmanager
-    def _operation(self, *, create=False, seconds=OPERATION_SECONDS):
-        deadline = time.monotonic() + seconds
+    def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
+        deadline = (time.monotonic() if started is None else started) + seconds
 
         def check():
             if time.monotonic() >= deadline:
@@ -529,8 +529,12 @@ class ProjectMemoryStore:
         return True
 
     def initialize(self) -> MemorySnapshot:
+        started = time.monotonic()
         seconds = OPERATION_SECONDS if self._complete() else CREATE_SECONDS
-        with self._operation(create=True, seconds=seconds) as (check, stack):
+        with self._operation(create=True, seconds=seconds, started=started) as (
+            check,
+            stack,
+        ):
             state, revision, documents, repaired = self._read(check, repair=True)
             # Missing-neighbor repair promises byte-for-byte survivor preservation.
             if not repaired and self._reconcile(state, check, stack):
