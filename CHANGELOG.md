@@ -25,10 +25,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
   3.14 a reply whose `memory_delta` was nested 10,000 deep decoded as a structured
   reply, and memory files nested 16,000 deep passed the decoder: five bridge tests
   failed. `_decode` now checks nesting against its own `MAX_JSON_DEPTH` (256) and
-  raises `RecursionError` beyond it, so every existing handler keeps the same
-  public failure on 3.11, 3.14 and 3.15. `test_workspace.py` pins the bound.
-- `bridge/workspace.py` is a guarded source: the tool-guard evidence must be
-  refreshed before real domain sessions start on this code.
+  raises `RecursionError` beyond it, so the callers that already handled it keep
+  the same public failure on 3.11, 3.14 and 3.15. `test_workspace.py` pins the bound.
+- The lease reader in `bridge/workspace_lease.py` handled only `OSError` and
+  `ValueError`, so the lower bound turned a `plaza-unclean.json` nested 256 to
+  about 1,000 deep from `cleanup_failed` into an uncaught `RecursionError` (a
+  review finding on #541; beyond about 1,000 levels Python 3.11 already leaked
+  it). Every marker read now goes through one helper that reports
+  over-nesting as an invalid marker: the owner's `validate()` and `release()`
+  and an observer get `cleanup_failed`, and a second process still gets
+  `workspace_busy`. An unreadable marker with no lock file beside it, which
+  escaped `observe_reservation` as a raw `ValueError`, is `cleanup_failed`
+  too. `test_workspace_lease.py` covers each path at 256 and 1,000 levels.
+- `bridge/workspace.py` and `bridge/workspace_lease.py` are guarded sources: the
+  tool-guard evidence must be refreshed before real domain sessions start on
+  this code.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
