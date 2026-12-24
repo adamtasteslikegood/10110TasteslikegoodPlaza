@@ -87,7 +87,25 @@ class ClaimRefused(Exception):
         self.code = code
 
 
-def _read_settings(path: Path) -> dict[str, str] | None:
+class _FileSettings(dict):
+    """Settings read from a file, with the line each one came from."""
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.path = path
+        self.lines: dict[str, int] = {}
+
+
+def _located(settings: Mapping[str, str], error: ValueError) -> ValueError:
+    """The error with its setting's file and line, if the setting came from a file."""
+    message = str(error)
+    line = getattr(settings, "lines", {}).get(message.partition(" ")[0])
+    if line is None:
+        return error
+    return ValueError(f"{message} ({settings.path} line {line})")
+
+
+def _read_settings(path: Path) -> _FileSettings | None:
     """The relay names in a shell-style env file, or None when there is no file.
 
     The relay's own ``export NAME=value`` files work as they are. Nothing is run or
@@ -105,7 +123,7 @@ def _read_settings(path: Path) -> dict[str, str] | None:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         raise ValueError(f"{path} could not be read") from None
-    values = {}
+    values = _FileSettings(path)
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith(("#", "unset ")):
@@ -117,8 +135,14 @@ def _read_settings(path: Path) -> dict[str, str] | None:
             words = None
         if not equals or words is None or len(words) > 1:
             raise ValueError(f"{path} line {number} must be NAME=value")
+        value = words[0] if words else ""
+        # A lost newline joins the next setting, perhaps a credential, to this
+        # value; it must stop here, before the value is used or shown anywhere.
+        if any(f"{key}=" in value for key in _FILE_KEYS):
+            raise ValueError(f"{path} line {number} holds more than one setting")
         if name.strip() in _FILE_KEYS:
-            values[name.strip()] = words[0] if words else ""
+            values[name.strip()] = value
+            values.lines[name.strip()] = number
     return values
 
 
@@ -144,10 +168,16 @@ def relay_settings(
         raise ValueError(f"{path} must set RELAY_WORK_REPO")
     if mode == "local":
         url = values.get("PR_GATE_RELAY_URL", "").strip()
-        _check_url(url)
+        try:
+            _check_url(url)
+        except ValueError as error:
+            raise _located(values, error) from None
         if urlsplit(url).hostname not in _LOCAL_HOSTS:
             raise ValueError(f'RELAY is "local", but {path} names another machine')
-    values.update({name: environ[name] for name in _OPTIONS if environ.get(name)})
+    for name in _OPTIONS:
+        if environ.get(name):
+            values[name] = environ[name]
+            values.lines.pop(name, None)
     return values, ""
 
 
@@ -156,7 +186,7 @@ def _trust(work: RelayWork, cafile: str) -> None:
     try:
         context = ssl.create_default_context(cafile=cafile)
     except OSError:
-        raise ValueError(f"SSL_CERT_FILE {cafile} could not be used") from None
+        raise ValueError("SSL_CERT_FILE could not be used") from None
     work.context = context
     work.opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=context), _NoRedirect()
@@ -235,13 +265,26 @@ def _headers(environ: Mapping[str, str]) -> dict[str, str]:
 class RelayClaims:
     """The bridge's relay settings; makes one DomainClaim per domain generation."""
 
-    def __init__(self, work: RelayWork, *, every: float = 30.0):
+    def __init__(self, work: RelayWork, *, every: float = 30.0, board: str = ""):
         self.work, self.every = work, every
+        # The repo and relay claims go to, for the startup line; no credential.
+        self.board = board
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None):
-        """None unless RELAY_WORK_REPO is set; a half-made setting is a ValueError."""
+        """None unless RELAY_WORK_REPO is set; a half-made setting is a ValueError.
+
+        The error names the setting, and its file and line when it came from
+        one, and never shows a value: a value may be, or hold, a credential.
+        """
         environ = os.environ if environ is None else environ
+        try:
+            return cls._from_settings(environ)
+        except ValueError as error:
+            raise _located(environ, error) from None
+
+    @classmethod
+    def _from_settings(cls, environ: Mapping[str, str]):
         repo = environ.get("RELAY_WORK_REPO", "").strip()
         if not repo:
             return None
@@ -252,7 +295,10 @@ class RelayClaims:
         if not url:
             raise ValueError("RELAY_WORK_REPO needs PR_GATE_RELAY_URL")
         _check_url(url)
-        every = float(environ.get("RELAY_WORK_BEAT_SECONDS") or 30)
+        try:
+            every = float(environ.get("RELAY_WORK_BEAT_SECONDS") or 30)
+        except ValueError:
+            every = math.nan
         # Beats must land well inside the relay's 120 s lease, or it lapses.
         if not (math.isfinite(every) and 5 <= every <= MAX_BEAT_SECONDS):
             raise ValueError(
@@ -265,18 +311,18 @@ class RelayClaims:
             raise ValueError("RELAY_WORK_HOLDER must be printable ASCII")
         if len(holder) > HOLDER_MAX:
             raise ValueError(f"RELAY_WORK_HOLDER is at most {HOLDER_MAX} characters")
+        headers = _headers(environ)
+        runtime = environ.get("RELAY_RUNTIME") or "bridge"
         secret_file = environ.get("RELAY_WORK_SECRET_FILE")
-        work = RelayWork(
-            url,
-            _headers(environ),
-            repo,
-            environ.get("RELAY_RUNTIME") or "bridge",
-            holder,
-            _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE),
-        )
+        secret = _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE)
+        try:
+            work = RelayWork(url, headers, repo, runtime, holder, secret)
+        except OSError:
+            # The client loads the process's CA before a file's can replace it.
+            raise ValueError("The process's SSL_CERT_FILE could not be used") from None
         if environ is not os.environ and environ.get("SSL_CERT_FILE"):
             _trust(work, environ["SSL_CERT_FILE"])
-        return cls(work, every=every)
+        return cls(work, every=every, board=f"{repo} at {url.rstrip('/')}")
 
     def for_domain(self, domain_id: str, recorder=None) -> "DomainClaim":
         return DomainClaim(self.work, REF_PREFIX + domain_id, self.every, recorder)

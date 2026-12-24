@@ -494,7 +494,7 @@ without one it runs as before and prints why at startup:
 ```bash
 # PR_GATE is your pr-gate checkout, which keeps the relay's git-ignored credentials.
 install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/cf-relay-dev/plaza-bridge.env" ~/.config/plaza/relay.env
-python3 bridge/bridge.py   # prints: Relay claims: on (https://...)
+python3 bridge/bridge.py   # prints: Relay claims: on (<owner>/<repo> at https://...)
 ```
 
 Set `"RELAY": "off"` in `bridge/config.json` (or `PLAZA_RELAY=off` for one run) to
@@ -508,6 +508,12 @@ PLAZA_RELAY=local python3 bridge/bridge.py
 
 An `SSL_CERT_FILE` in either file is the certificate authority for the relay
 client only; without one it uses the process's `SSL_CERT_FILE`, or the system's.
+The client loads the process's one first, so a process `SSL_CERT_FILE` that
+cannot be read stops startup even when the file names its own.
+
+A mistake in either file stops startup with the file, the line and the setting's
+name, never a value, since a value may be a credential. A line that holds a
+second setting, as when a newline is lost, is refused before anything reads it.
 
 With claims on, Start is refused if another bridge or agent holds the domain, or if
 the relay refuses the credential. A relay that does not answer never stops local work.

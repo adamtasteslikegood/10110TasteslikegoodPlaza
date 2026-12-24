@@ -26,6 +26,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   before. Starting it from a shell that sets `RELAY_WORK_REPO` still works.
 - The bridge now prints which relay it uses at startup, or why claims are off.
   Before, a bridge started without the variables skipped the relay silently.
+  The line names the repo and the relay from the validated settings, not from
+  the relay client, so a test's stand-in client needs no `endpoint`.
+- A mistake in a relay file never prints a value (a review finding on #531,
+  reproduced with a placeholder credential): a lost newline joined the token to
+  `RELAY_WORK_BEAT_SECONDS`, and startup printed both in Python's float error;
+  the same joined to `PR_GATE_RELAY_URL` reached the startup line, and joined
+  to `RELAY_WORK_HOLDER` it would have been sent as the holder's name. A line
+  that holds a second setting is now refused when the file is read, a bad
+  number or `SSL_CERT_FILE` is reported by name only, and each error names the
+  file and line. A bad `RELAY_WORK_BEAT_SECONDS` in the environment is no
+  longer echoed either. An unreadable process-level `SSL_CERT_FILE` still
+  stops startup before a file's own can apply; the error now says so.
 
 ### Fixed — domain chat controls work before the first editor import (PLZG-365)
 

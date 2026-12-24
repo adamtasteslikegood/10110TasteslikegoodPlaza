@@ -394,9 +394,10 @@ The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
 - `off`: never connect, whatever the environment or the files hold.
 
 With no file, the bridge runs without claims. At startup it prints `Relay claims:`
-and either the board's address or why claims are off. Each file holds
+and either the board's repo and relay or why claims are off. Each file holds
 `NAME=value` lines, `export` allowed; the bridge makes it mode 0600 and runs
-nothing in it. If the environment sets `RELAY_WORK_REPO`, `on` takes every setting
+nothing in it. A configuration error names the file, line and setting and never
+shows a value, and a line holding a second setting is refused. If the environment sets `RELAY_WORK_REPO`, `on` takes every setting
 from the environment instead; the two are never mixed, apart from the
 `RELAY_WORK_*` options below. [Quick start](../QUICKSTART.md#relay-claims) has the setup.
 

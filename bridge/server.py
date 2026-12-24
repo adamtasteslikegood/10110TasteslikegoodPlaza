@@ -922,7 +922,7 @@ async def serve(*, stop_event: asyncio.Event | None = None):
         (
             f"Relay claims: off ({relay_off})"
             if claims is None
-            else f"Relay claims: {config.relay} ({claims.work.endpoint})"
+            else f"Relay claims: {config.relay} ({claims.board})"
         ),
         file=sys.stderr,
     )

@@ -1,6 +1,10 @@
 """The RELAY setting: which relay, if any, and where its credential comes from."""
 
 from dataclasses import replace
+import os
+from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import MagicMock
 
 import pytest
@@ -125,9 +129,28 @@ def test_local_uses_only_its_own_file_and_this_machine(machine, tmp_path):
 
 
 def test_a_settings_files_ca_is_trusted_by_this_client_or_refused(machine, tmp_path):
-    machine(f"{LOCAL}SSL_CERT_FILE={tmp_path}/missing.pem\n", "relay-local.env")
-    with pytest.raises(ValueError, match="SSL_CERT_FILE"):
+    path = machine(f"{LOCAL}SSL_CERT_FILE={tmp_path}/missing.pem\n", "relay-local.env")
+    with pytest.raises(ValueError, match="SSL_CERT_FILE") as error:
         claims("local", tmp_path)
+    assert "missing.pem" not in str(error.value)
+    assert f"({path} line 9)" in str(error.value)
+
+
+def test_an_unreadable_process_ca_stops_startup_and_says_which(
+    machine, tmp_path, monkeypatch
+):
+    machine(FILE)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))
+    with pytest.raises(ValueError, match="process's SSL_CERT_FILE") as error:
+        claims("on", tmp_path)
+    assert "missing.pem" not in str(error.value)
+
+
+def test_a_local_address_that_is_not_https_names_its_line(machine, tmp_path):
+    path = machine(LOCAL.replace("https://", "http://"), "relay-local.env")
+    with pytest.raises(ValueError, match="PR_GATE_RELAY_URL") as error:
+        claims("local", tmp_path)
+    assert f"({path} line 3)" in str(error.value)
 
 
 @pytest.mark.parametrize(
@@ -180,6 +203,117 @@ async def test_the_bridge_says_which_relay_and_redacts_the_files_secret(
     if mode == "off":
         assert 'Relay claims: off (RELAY is "off")' in err
         return
-    assert "Relay claims: on (https://relay.test/v1/owner/name/work)" in err
+    assert "Relay claims: on (owner/name at https://relay.test)" in err
     redactions = recorder.call_args.kwargs["redactions"]
     assert {SECRET, "0123456789abcdef.access"} <= set(redactions)
+
+
+@pytest.mark.asyncio
+async def test_the_startup_line_needs_nothing_from_the_relay_client(
+    tmp_path, monkeypatch, capsys
+):
+    """serve() names the board from the settings, so any client can stand in."""
+    from bridge import server as server_module
+
+    monkeypatch.setenv("RELAY_WORK_REPO", "owner/name")
+    monkeypatch.setenv("PR_GATE_RELAY_URL", "https://relay.test/")
+    monkeypatch.setenv("PR_GATE_RELAY_TOKEN", "t")
+    monkeypatch.setenv("RELAY_WORK_SECRET_FILE", str(tmp_path / "secret"))
+    monkeypatch.setattr("bridge.relay_claims.RelayWork", lambda *args: object())
+    monkeypatch.setattr(
+        server_module, "load_config", MagicMock(return_value=default_config())
+    )
+
+    class Built(Exception):
+        pass
+
+    monkeypatch.setattr(server_module, "BridgeRecorder", MagicMock(side_effect=Built))
+    with pytest.raises(Built):
+        await server_module.serve()
+    assert "Relay claims: on (owner/name at https://relay.test)" in (
+        capsys.readouterr().err
+    )
+
+
+SENTINEL = "TEST_SENTINEL_0123456789abcdef"
+# A newline lost before the credential's line: the two become one value.
+MERGED = f"PR_GATE_RELAY_TOKEN={SENTINEL}"
+
+
+@pytest.mark.parametrize(
+    "mode, line",
+    [
+        ("on", f"RELAY_WORK_BEAT_SECONDS=30{MERGED}"),
+        ("on", f"export PR_GATE_RELAY_URL=https://relay.test{MERGED}"),
+        ("on", f"RELAY_WORK_HOLDER='desk{MERGED}'"),
+        ("on", f"RELAY_WORK_SECRET_FILE=/proc/none{MERGED}"),
+        ("on", f"RELAY_RUNTIME=bridge{MERGED}"),
+        ("local", f"SSL_CERT_FILE=/missing/ca.pem{MERGED}"),
+        ("on", f"NODE_EXTRA_CA_CERTS=/ignored{MERGED}"),
+    ],
+    ids=["beat", "url", "holder", "secret-file", "runtime", "ca", "ignored-name"],
+)
+def test_the_real_bridge_names_a_merged_line_and_never_prints_it(tmp_path, mode, line):
+    """The bridge as a user starts it: exit 2, the file and line, no credential."""
+    folder = tmp_path / "home" / ".config" / "plaza"
+    folder.mkdir(parents=True)
+    address = "https://relay.test" if mode == "on" else "https://127.0.0.1:8443"
+    path = folder / ("relay.env" if mode == "on" else "relay-local.env")
+    path.write_text(
+        f"PR_GATE_RELAY_URL={address}\nRELAY_WORK_REPO=owner/name\n"
+        f"PR_GATE_RELAY_CLIENT_ID=0123456789abcdef.access\n{line}\n"
+    )
+    path.chmod(0o600)
+    environ = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("RELAY_", "PR_GATE_", "PLAZA_", "SSL_CERT"))
+    }
+    environ.update(HOME=str(tmp_path / "home"), PLAZA_RELAY=mode)
+    bridge = Path(__file__).resolve().parents[1] / "bridge.py"
+    try:
+        result = subprocess.run(
+            [sys.executable, str(bridge)],
+            cwd=tmp_path,
+            env=environ,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        code, output = result.returncode, result.stdout + result.stderr
+    except subprocess.TimeoutExpired as running:
+        code = None
+        output = "".join(
+            part.decode() if isinstance(part, bytes) else part or ""
+            for part in (running.stdout, running.stderr)
+        )
+    assert SENTINEL not in output
+    assert code == 2, "a merged line must stop startup"
+    assert f"{path} line 4" in output
+
+
+@pytest.mark.parametrize(
+    "line, named",
+    [
+        ("RELAY_WORK_BEAT_SECONDS=soon", "RELAY_WORK_BEAT_SECONDS"),
+        ("RELAY_WORK_HOLDER=d\u00e9sk", "RELAY_WORK_HOLDER"),
+    ],
+)
+def test_a_bad_value_in_the_file_is_named_by_setting_and_line(
+    machine, tmp_path, line, named
+):
+    path = machine(FILE + line + "\n")
+    with pytest.raises(ValueError) as error:
+        claims("on", tmp_path)
+    message = str(error.value)
+    assert message.startswith(named) and f"({path} line 9)" in message
+    assert line.partition("=")[2] not in message
+
+
+def test_a_bad_value_from_the_environment_is_named_but_never_shown(machine, tmp_path):
+    machine(FILE)
+    with pytest.raises(ValueError) as error:
+        claims("on", tmp_path, RELAY_WORK_BEAT_SECONDS="soon-enough")
+    message = str(error.value)
+    assert message.startswith("RELAY_WORK_BEAT_SECONDS")
+    assert "soon-enough" not in message and "line" not in message
