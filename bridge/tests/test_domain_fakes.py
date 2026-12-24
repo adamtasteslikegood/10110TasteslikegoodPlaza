@@ -1,6 +1,6 @@
 """Failure messages of the shared domain-test helpers."""
 
-import re
+import ast
 
 import pytest
 
@@ -19,10 +19,8 @@ async def test_collect_until_timeout_reports_count_and_every_packet_in_full():
     with pytest.raises(AssertionError) as raised:
         await collect_until(None, packets, 2, timeout=0)
 
-    message = str(raised.value)
-    assert "2 domain_result packet(s) not received within 0 s" in message
-    assert "received 3 packet(s)" in message
-    assert "'domain_ack'" in message
-    assert "'first'" in message
-    assert "'run-2'" in message
-    assert long_message in re.sub(r"'\s+'", "", message)
+    summary, _, dump = str(raised.value).partition("\n")
+    assert summary == (
+        "2 domain_result packet(s) not received within 0 s; received 3 packet(s):"
+    )
+    assert ast.literal_eval(dump) == packets
