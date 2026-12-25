@@ -25,10 +25,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
   The header now names main `08b9108` and lists one local change, the error
   contract in the docstring; the `User-Agent` comment is upstream's wording. No
   code changes in the client, so the next re-vendor keeps the fix.
-- That contract now states the order `_send` works in: any 5xx is `RelayDown`
-  whatever its body, and below 500 a body that isn't JSON is `RelayRefused`. A
-  test through the real client holds it: one HTML page is `RelayRefused` on 403
-  and `RelayDown` on 502, so a re-vendor that parses before reading the status
+- That contract now says how `_send` sorts an answer once its body has been
+  read and decoded: a 5xx is `RelayDown` without being parsed as JSON, and below
+  500 a body that isn't JSON is `RelayRefused`. It claims nothing past that
+  step: an error raised while an error answer's body is read, or while a
+  successful answer's is decoded, still reaches the caller as it is. A test
+  through the real client sorts one HTML page by status, `RelayRefused` on 403
+  and `RelayDown` on 502, so a re-vendor that takes an HTML 5xx for a refusal
   fails.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
