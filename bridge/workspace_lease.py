@@ -26,6 +26,13 @@ def _cleanup_error():
     )
 
 
+def _read_marker(path: Path) -> dict:
+    try:
+        return _decode(files.read_regular(path, max_bytes=4096))
+    except RecursionError:
+        raise ValueError("marker nesting exceeds the bridge's bound") from None
+
+
 class WorkspaceLease:
     """Keep ownership through idle/completion/disconnect until confirmed teardown."""
 
@@ -90,11 +97,7 @@ class WorkspaceLease:
             except BlockingIOError:
                 domain = None
                 try:
-                    marker = _decode(
-                        files.read_regular(
-                            workspace.git_dir / "plaza-unclean.json", max_bytes=4096
-                        )
-                    )
+                    marker = _read_marker(workspace.git_dir / "plaza-unclean.json")
                     candidate = marker.get("domain_id")
                     if (
                         isinstance(candidate, str)
@@ -135,10 +138,7 @@ class WorkspaceLease:
             raise _cleanup_error()
         try:
             self._lock.validate()
-            if (
-                _decode(files.read_regular(self._marker, max_bytes=4096))
-                != self._record
-            ):
+            if _read_marker(self._marker) != self._record:
                 raise _cleanup_error()
         except (OSError, ValueError):
             raise _cleanup_error() from None
@@ -154,10 +154,7 @@ class WorkspaceLease:
                 raise _cleanup_error()
             try:
                 self._lock.validate()
-                if (
-                    _decode(files.read_regular(self._marker, max_bytes=4096))
-                    != self._record
-                ):
+                if _read_marker(self._marker) != self._record:
                     raise _cleanup_error()
                 files.durable_unlink(self._marker)
             except (OSError, ValueError):
@@ -204,16 +201,17 @@ def observe_reservation(workspace: ExecutionWorkspace) -> dict | None:
                 os.close(fd)
             return marker
     except FileNotFoundError:
-        return _observe_marker(workspace, False)
+        try:
+            return _observe_marker(workspace, False)
+        except (OSError, ValueError):
+            raise _cleanup_error() from None
     except (OSError, ValueError):
         raise _cleanup_error() from None
 
 
 def _observe_marker(workspace, busy):
     try:
-        marker = _decode(
-            files.read_regular(workspace.git_dir / "plaza-unclean.json", max_bytes=4096)
-        )
+        marker = _read_marker(workspace.git_dir / "plaza-unclean.json")
     except FileNotFoundError:
         if busy:
             raise _cleanup_error()
