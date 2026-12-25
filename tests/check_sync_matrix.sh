@@ -137,6 +137,28 @@ expect_output "PLZG_BASE_REF overrides the base"  "origin/main"            "$FUL
 unset PLZG_BASE_REF
 
 echo
+echo "a base ref that looks like an option (PLZG-127)"
+# The fixture origin is a local path, so git runs --upload-pack's program on
+# this machine. A marker file proves whether it ran.
+EVIL="$WORK/evil-upload-pack.sh"
+PWNED="$WORK/pwned"
+printf '#!/bin/sh\necho ran >> "%s"\nexit 1\n' "$PWNED" > "$EVIL"
+chmod +x "$EVIL"
+for ref in "--upload-pack=$EVIL" "origin/--upload-pack=$EVIL"; do
+    PLZG_BASE_REF=$ref
+    export PLZG_BASE_REF
+    expect_output "refuses ${ref%%=*}=..."          "Refusing it" "$FULL"
+    expect_exit   "  strict exits 1"               1 "$FULL" --strict
+    expect_exit   "  warn exits 0"                 0 "$FULL"
+    unset PLZG_BASE_REF
+done
+if [ -e "$PWNED" ]; then
+    FAIL=$((FAIL + 1)); printf '  FAIL %-46s the injected program ran\n' "--upload-pack is never obeyed"
+else
+    PASS=$((PASS + 1)); printf '  ok   %-46s marker absent\n' "--upload-pack is never obeyed"
+fi
+
+echo
 echo "unreachable remote must not be mistaken for a successful look"
 # The reviewer's scenario for PR #77: origin/main is cached, origin/dev is not,
 # and the remote cannot be reached. A guard on "was a fetch requested?" rather
