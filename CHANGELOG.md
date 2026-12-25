@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the cloud runner's run start says whether it resumed (PLZG-318, OFFICE-239 item 3)
+
+- `POST /workspaces/:name/runs` answers 202 `{run, resumed}`. `resumed` says
+  how the run was launched, not that Claude Code recalled the conversation:
+  `true` with `--resume` on the stored session, `false` with a new session
+  id. It is `false` when the run started a new conversation, including when
+  the instance that held it was replaced at the start (a clone, or a snapshot
+  that did not restore), which the status read before the start cannot show.
+- The bridge logs `the runner started a new conversation; this Run has no
+  recap` when a Run it sent without the recap did not resume. A runner deployed
+  before this change sends no `resumed`, and the bridge reads that as unknown.
+
 ### Fixed — cloud runner reads `GITHUB_TOKENS` keys in any case and logs a malformed map (PLZG-316, OFFICE-237)
 
 - `cloud-runner/src/tokens.ts` compared the requested repository in lower case

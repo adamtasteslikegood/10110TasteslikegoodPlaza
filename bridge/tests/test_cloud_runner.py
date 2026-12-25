@@ -14,7 +14,13 @@ from email.message import Message
 import pytest
 
 from bridge import cloud_log
-from bridge.cloud_runner import CloudRunner, RunnerDown, RunnerRefused, _NoRedirect
+from bridge.cloud_runner import (
+    CloudRunner,
+    RunnerDown,
+    RunnerRefused,
+    RunStarted,
+    _NoRedirect,
+)
 from bridge.config import default_config
 from bridge.tests.cloud_fakes import FakeRunner
 
@@ -181,7 +187,8 @@ def test_a_2xx_that_is_not_json_is_refused_in_fixed_words():
 
 def test_start_run_returns_the_run_number():
     runner = client((202, '{"run": 4}'))
-    assert runner.start_run("w", "do it", conversation="abc-1", max_turns=7) == 4
+    started = runner.start_run("w", "do it", conversation="abc-1", max_turns=7)
+    assert started == RunStarted(4, None)  # a runner from before PLZG-318
     body = json.loads(runner.opener.requests[0].data)
     assert body == {"prompt": "do it", "conversation": "abc-1", "maxTurns": 7}
     assert runner.opener.requests[0].full_url == f"{URL}/workspaces/w/runs"
@@ -189,10 +196,25 @@ def test_start_run_returns_the_run_number():
         client((202, '{"run": "4"}')).start_run("w", "p", conversation="c", max_turns=1)
 
 
+@pytest.mark.parametrize(
+    "body, resumed",
+    [
+        ('{"run": 4, "resumed": true}', True),
+        ('{"run": 4, "resumed": false}', False),
+        ('{"run": 4, "resumed": "false"}', None),
+        ('{"run": 4, "resumed": 0}', None),
+    ],
+)
+def test_start_run_says_whether_the_run_resumed(body, resumed):
+    started = client((202, body)).start_run("w", "p", conversation="c", max_turns=1)
+    assert started == RunStarted(4, resumed)
+
+
 def test_start_run_sends_sync_false_only_when_asked():
     runner = client((202, '{"run": 5}'))
-    assert runner.start_run("w", "p", conversation="c", max_turns=1, sync=False) == 5
-    assert runner.start_run("w", "p", conversation="c", max_turns=1, sync=True) == 5
+    unsynced_run = runner.start_run("w", "p", conversation="c", max_turns=1, sync=False)
+    assert unsynced_run.run == 5
+    assert runner.start_run("w", "p", conversation="c", max_turns=1, sync=True).run == 5
     unsynced, synced = (json.loads(r.data) for r in runner.opener.requests)
     assert unsynced == {
         "prompt": "p",
@@ -336,7 +358,9 @@ def test_the_fake_records_calls_and_plays_a_script():
     fake.script("events", ([{"seq": 1}], 1))
     with pytest.raises(RunnerRefused):
         fake.start_run("w", "p", conversation="c", max_turns=2)
-    assert fake.start_run("w", "p", conversation="c", max_turns=2) == 9
+    assert fake.start_run("w", "p", conversation="c", max_turns=2) == RunStarted(
+        9, None
+    )
     assert fake.events("w", 0) == ([{"seq": 1}], 1)
     assert fake.create("w", "o/r", "b")["state"] == "idle"
     assert fake.calls[0] == ("start_run", "w", "p", "c", 2)
