@@ -36,6 +36,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   rebase out of a 412, started with `sync: false` and a
   prompt to fetch and rebase, pushes both commits. Model cost was
   $0.14. The bridge checks of Task 11 are still not run.
+- `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md` and the roadmap's
+  2026-12-06 state check now carry that status instead of "not deployed".
+  Cloudflare's deployment list, read on 2026-12-25, showed version `d19de094`
+  (deployed 2026-12-11) still serving.
 
 ### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
 
