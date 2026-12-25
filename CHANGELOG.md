@@ -66,12 +66,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
   earlier attempt opened state under no longer changes: a `.git` swapped in
   between the retry's inspection and its preparation is `workspace_invalid`.
   A run attachment also removes its files when the run lock was created but not
-  confirmed, and when the operation fails as it ends. While a retry's storage
+  confirmed, and when the operation fails as it ends, and never those of a run
+  an earlier call attached. While a retry's storage
   callback is still running, a second Prepare is answered "in progress" rather
   than starting another, and a caller whose deadline passes is told preparation
   is in progress, not that a review expired. QUICKSTART names the one failure
   Prepare does not retry (notes that failed to save after the Chief Architect
-  initialized the project in this run).
+  initialized the project in this run), and the HUD offers Prepare "if it is
+  offered" for the same reason.
 - `bridge/project_service.py`, `bridge/project_memory.py` and
   `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
   session can start.

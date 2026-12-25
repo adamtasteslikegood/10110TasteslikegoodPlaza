@@ -246,20 +246,16 @@ class ProjectService:
                 await self._ready(retry)
 
     async def _prepare(self, project, setup=None, *, retry=False):
-        def bound():
+        def prepare():
             # The binding an earlier attempt opened state under never changes:
             # a Git directory swapped in at the same path, even between the
-            # retry's inspection and this step, is refused here and by every
-            # later validation.
+            # retry's inspection and this step, is refused here, before
+            # anything is written, and by every later validation.
             identity = _identity(project.common_git_dir)
             if self._project_common_identity not in (None, identity):
                 raise WorkspaceError(
                     "workspace_invalid", "Configured project identity changed"
                 )
-            return identity
-
-        def prepare():
-            identity = bound()
             self._project = project
             self._project_common_identity = identity
             self._memory = ProjectMemoryStore(project, defer_recovery=True)
@@ -277,7 +273,6 @@ class ProjectService:
                     raise WorkspaceError(
                         "memory_unavailable", "Setup checkpoint was not saved"
                     )
-            bound()
 
         await owned_io(prepare)
         # Observe persisted departments without provisioning or migrating them.
@@ -460,15 +455,18 @@ class ProjectService:
 
     async def interact_setup(self, agent_id, request_id, *, deadline=None, intent=""):
         stage = self._snapshot["stage"]
-        if stage in ("ready", "unconfigured"):
+        # A retry publishes its stage, ready included, before its storage
+        # callback settles; until then the Chief has one operation in progress.
+        pending = (
+            agent_id == "systems-architect"
+            and self._setup_task is not None
+            and not self._setup_task.done()
+        )
+        if stage in ("ready", "unconfigured") and not pending:
             return None
         if agent_id != "systems-architect":
             return REFERRAL
-        if stage in ("preparing", "reviewing", "initializing") or (
-            # A retry publishes its stage before its storage callback settles.
-            self._setup_task is not None
-            and not self._setup_task.done()
-        ):
+        if pending or stage in ("preparing", "reviewing", "initializing"):
             return "Project preparation or Chief Architect review is in progress."
         if self._closing or self._initialized:
             return "Project setup needs operator inspection; initialized files were preserved."
