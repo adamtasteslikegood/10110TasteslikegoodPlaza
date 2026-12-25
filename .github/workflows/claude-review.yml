@@ -170,7 +170,9 @@ jobs:
                       # Keep paths this PR changes against either merge base: its
                       # work after the push, and its work the push dropped. Check
                       # every producer: a failed diff or sort must not read as a
-                      # verified empty intersection and skip the review.
+                      # verified empty intersection and skip the review. jq would
+                      # turn a byte that is not UTF-8 into U+FFFD, which can name a
+                      # different file, so iconv rejects such a name first.
                       if LISTS=$(mktemp -d) &&
                         git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" > "$LISTS/push" &&
                         git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" > "$LISTS/pr" &&
@@ -178,6 +180,7 @@ jobs:
                         LC_ALL=C sort -zu -o "$LISTS/push" "$LISTS/push" &&
                         LC_ALL=C sort -zu -o "$LISTS/pr" "$LISTS/pr" &&
                         PR_PATHS=$(LC_ALL=C comm -z -12 "$LISTS/push" "$LISTS/pr" |
+                          iconv -f UTF-8 -t UTF-8 |
                           jq -Rsc 'split("\u0000") | map(select(length > 0))'); then
                         FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
                         if [ "$PR_PATHS" = "[]" ]; then
@@ -187,7 +190,7 @@ jobs:
                         fi
                       else
                         PR_PATHS="[]"
-                        echo '::warning::Could not compare PR paths for this push; keeping the unscoped latest-push delta.'
+                        echo '::warning::Could not compare or encode PR paths for this push; keeping the unscoped latest-push delta.'
                       fi
                       rm -rf -- "$LISTS"
                     fi

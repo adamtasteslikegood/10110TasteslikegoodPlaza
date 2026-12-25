@@ -38,9 +38,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Merge-from-base pushes and rebases use the same rule, so a conflict
   resolution or rebase that drops the PR's own change to a file now keeps that
   file in scope rather than skipping it.
-- If a path comparison fails (a diff or sort error), the push stays an
-  unscoped `latest_push_only` delta with a warning. It is never reported as a
-  verified `base_sync_only` or `base_rewind_only` skip.
+- If a path comparison fails (a diff or sort error), or a selected filename
+  is not valid UTF-8 and so cannot be passed on as JSON without changing it,
+  the push stays an unscoped `latest_push_only` delta with a warning. It is
+  never reported as a verified `base_sync_only` or `base_rewind_only` skip.
 - The reviewer prompt passes the selected paths as untrusted filenames and
   uses `git --literal-pathspecs` for every path-scoped command, so pathspec
   magic or a glob in a filename cannot select other files. The status comment

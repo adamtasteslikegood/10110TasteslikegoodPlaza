@@ -322,6 +322,25 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
 
+    def test_selected_path_that_is_not_utf8_keeps_the_unscoped_delta(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("bad-\ufffd", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        blob = self.git("rev-parse", "HEAD:pr-file")
+        name = os.fsdecode(b"bad-\xff")
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+        self.git("commit", "-qm", "byte name")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
     def test_rewind_past_an_earlier_base_merge_keeps_only_pr_paths(self):
         self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))
