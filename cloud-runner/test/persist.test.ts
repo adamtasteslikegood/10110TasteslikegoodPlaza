@@ -210,6 +210,8 @@ describe("startFromSnapshot", () => {
 describe("push, when git refuses it (PLZG-312)", () => {
 	const bytes = (text: string) => new TextEncoder().encode(text)
 	const [first, later, tip, side, none] = ["a", "b", "c", "d", "0"].map((digit) => digit.repeat(40))
+	// Ids of another width than the clone's: SHA-256's, and one that is neither.
+	const [first50, tip50, tip64] = ["a".repeat(50), "c".repeat(50), "c".repeat(64)]
 	const rejected = " ! [rejected]        HEAD -> main (fetch first)\nerror: failed to push some refs to "
 	const refusal = `${rejected}'${withUserinfo("x-access-token", FAKE_TOKEN)}'`
 	const refusalStored = `${rejected}'https://github.com/o/r'`
@@ -220,13 +222,26 @@ describe("push, when git refuses it (PLZG-312)", () => {
 	// What each tip on the remote holds: main is at `tip`, which lacks `later`;
 	// another branch is at `side`, which holds it. merge-base takes main's name too.
 	const mainRef = "refs/remotes/origin/main"
-	const holds: Record<string, string[]> = { [tip]: [first, tip], [mainRef]: [first, tip], [side]: [first, later, side] }
+	const holds: Record<string, string[]> = {
+		[tip]: [first, first50, tip],
+		[mainRef]: [first, tip],
+		[side]: [first, later, side],
+		[tip50]: [first],
+		[tip64]: [first],
+	}
 
-	// A clone whose push git refuses. HEAD is clone.head; a fetch of the branch
-	// answers `tip` as git's --porcelain does and leaves it in FETCH_HEAD.
-	// rev-parse and merge-base answer as git does, for the names or the commits
-	// they are given. `instead` answers a subcommand itself, and `after` runs
-	// once one has answered.
+	// origin's one URL, for fetch and push alike, and another repository's.
+	const originUrl = withUserinfo("x-access-token", FAKE_TOKEN)
+	const mirrorUrl = "/tmp/mirror.git"
+	const urls = (fetch: string[], push: string[]) => ({
+		remote: (args: string[]): Answer => ({ exitCode: 0, stdout: (args.includes("--push") ? push : fetch).map((url) => `${url}\n`).join("") }),
+	})
+
+	// A clone whose push git refuses. HEAD is clone.head; origin has one URL; a
+	// fetch of the branch answers `tip` as git's --porcelain does and leaves it
+	// in FETCH_HEAD. rev-parse and merge-base answer as git does, for the names
+	// or the commits they are given. `instead` answers a subcommand itself, and
+	// `after` runs once one has answered.
 	const refused = (head: string, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, (clone: Clone) => void> = {}) => {
 		const clone: Clone = { head, fetchHead: none }
 		const sent: string[][] = []
@@ -238,6 +253,7 @@ describe("push, when git refuses it (PLZG-312)", () => {
 				return { exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n  ${first} ${tip} refs/remotes/origin/main\n` }
 			},
 			"rev-parse": (args) => ({ exitCode: 0, stdout: `${commitOf(args.at(-1) ?? "")}\n` }),
+			...urls([originUrl], [originUrl]),
 			"merge-base": (args) => ({ exitCode: (holds[commitOf(args[2])] ?? []).includes(commitOf(args[1])) ? 0 : 1 }),
 		}
 		const container = {
@@ -304,10 +320,47 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		["the fetch names no tip of its own", { fetch: () => ({ exitCode: 0, stdout: `  ${first} ${tip} refs/remotes/origin/main\n` }) }],
 		["the fetch names two tips", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n* ${none} ${side} FETCH_HEAD\n` }) }],
 		["the fetch's tip is a name, not a commit id", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${mainRef} FETCH_HEAD\n` }) }],
+		["the fetch's record has another flag and no old id", { fetch: () => ({ exitCode: 0, stdout: `? junk ${tip} FETCH_HEAD\n` }) }],
+		["the fetch's record is not a new ref's", { fetch: () => ({ exitCode: 0, stdout: `= ${none} ${tip} FETCH_HEAD\n` }) }],
+		["the fetch's record has an old id", { fetch: () => ({ exitCode: 0, stdout: `* ${first} ${tip} FETCH_HEAD\n` }) }],
+		["the fetch's output has a line that is no record", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\nFrom somewhere\n` }) }],
+		["the fetch's output has a second, malformed FETCH_HEAD record", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n* ${none} FETCH_HEAD\n` }) }],
+		["the fetch's ids are SHA-256's and HEAD's is not", { fetch: () => ({ exitCode: 0, stdout: `* ${"0".repeat(64)} ${tip64} FETCH_HEAD\n` }) }],
+		["the fetch's ids are of no id's width", { fetch: () => ({ exitCode: 0, stdout: `* ${"0".repeat(50)} ${tip50} FETCH_HEAD\n` }) }],
+		["HEAD's id is of no id's width", { "rev-parse": () => ({ exitCode: 0, stdout: `${first50}\n` }) }],
 		["the branch lacks the commit", { "merge-base": () => ({ exitCode: 1 }) }],
 		["the check itself fails", { "merge-base": () => ({ exitCode: 128, stderr: "fatal: Not a valid object name" }) }],
+		["origin pushes to another repository than it fetches from", urls([mirrorUrl], [originUrl])],
+		["origin fetches from another repository than it pushes to", urls([originUrl], [mirrorUrl])],
+		["origin has a second push URL", urls([originUrl], [originUrl, mirrorUrl])],
+		["origin has a second fetch URL", urls([originUrl, mirrorUrl], [originUrl, mirrorUrl])],
+		["origin has no URL", urls([], [])],
+		["origin's URLs cannot be read", { remote: () => ({ exitCode: 2, stderr: "error: No such remote 'origin'" }) }],
 	])("keeps the push's own error when %s", async (_why, instead) => {
 		const { container } = refused(first, instead)
 		expect(await push(container, "main")).toEqual({ error: refusalStored })
+	})
+
+	it("keeps the push's own error when reading origin's URLs throws", async () => {
+		const timedOut = {
+			remote: (): Answer => {
+				throw new Error("git remote timed out after 30 s")
+			},
+		}
+		const { container } = refused(first, timedOut)
+		expect(await push(container, "main")).toEqual({ error: refusalStored })
+	})
+
+	it("fetches only once origin's one URL is the same for fetch and push, and never answers it", async () => {
+		const { container, sent } = refused(first)
+		const answer = await push(container, "main")
+		expect(answer).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(JSON.stringify(answer)).not.toContain(FAKE_TOKEN)
+		const order = sent.map(([subcommand]) => subcommand)
+		expect(order.indexOf("fetch")).toBeGreaterThan(order.lastIndexOf("remote"))
+		expect(sent.filter(([subcommand]) => subcommand === "remote")).toEqual([
+			["remote", "get-url", "--all", "origin"],
+			["remote", "get-url", "--push", "--all", "origin"],
+		])
 	})
 })

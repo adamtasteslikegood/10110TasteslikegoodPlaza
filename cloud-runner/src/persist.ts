@@ -132,9 +132,10 @@ type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) =>
 // when the branch on the remote already holds HEAD, as its tip or an ancestor
 // of it: another writer moved it past a commit that was already there
 // (PLZG-312). That is checked only after git exits with a refusal (a push that
-// times out throws, and is an error), with a fetch through the same remote and
-// proxy, each command under its own timeout. The commit answered is the one
-// that was checked; it need not be the branch's tip. Never throws.
+// times out throws, and is an error), with a fetch from the one URL the push
+// went to, through the same proxy, each command under its own timeout. The
+// commit answered is the one that was checked; it need not be the branch's tip.
+// Never throws.
 export async function push(container: Container, branch: string): Promise<Pushed> {
 	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
 
@@ -154,21 +155,31 @@ export async function push(container: Container, branch: string): Promise<Pushed
 	}
 }
 
-const objectId = /^[0-9a-f]{40,64}$/
+const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
 // HEAD's commit, when the branch on the remote holds it as its tip or an
 // ancestor of it; else undefined. Both sides of the check are commit ids read
 // once: HEAD's, and the branch's tip as this fetch's own output names it. The
 // clone can change meanwhile (a process a push hook started can move HEAD, or
-// fetch something else into FETCH_HEAD), so neither name is read again. Any
-// failure counts as no, so the push's own error is the one kept.
+// fetch something else into FETCH_HEAD), so neither name is read again. The
+// fetch must ask the repository that refused the push: origin, which is the
+// agent's to configure, must have one URL, the same for fetch and push as git
+// itself resolves them (a pushurl or a rewrite can part them). The URLs are
+// only compared, never kept. Any failure counts as no, so the push's own error
+// is the one kept.
 async function headOnBranch(git: Git, branch: string): Promise<string | undefined> {
 	try {
-		const head = await git(["rev-parse", "--verify", "HEAD"])
+		const [head, fetchUrls, pushUrls] = await Promise.all([
+			git(["rev-parse", "--verify", "HEAD"]),
+			git(["remote", "get-url", "--all", "origin"]),
+			git(["remote", "get-url", "--push", "--all", "origin"]),
+		])
 		const commit = head.stdout.trim()
 		if (head.exitCode !== 0 || !objectId.test(commit)) return undefined
+		const url = onlyLine(fetchUrls)
+		if (url === undefined || url !== onlyLine(pushUrls)) return undefined
 		const fetched = await git(["fetch", "--porcelain", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
-		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout) : undefined
+		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout, commit.length) : undefined
 		if (tip === undefined) return undefined
 		const contained = await git(["merge-base", "--is-ancestor", commit, tip])
 		return contained.exitCode === 0 ? commit : undefined
@@ -177,16 +188,26 @@ async function headOnBranch(git: Git, branch: string): Promise<string | undefine
 	}
 }
 
-// The commit a `git fetch --porcelain` of one ref answers for it: the new
-// object id of its FETCH_HEAD line ("<flag> <old id> <new id> FETCH_HEAD", git
-// 2.41 on; an older git refuses the option). undefined unless there is exactly
-// one such line.
-function fetchedTip(stdout: string): string | undefined {
-	const tips = stdout.split("\n").flatMap((line) => {
-		const fields = /^. (\S+) (\S+) FETCH_HEAD$/.exec(line)
-		return fields === null ? [] : [fields[2]]
-	})
-	return tips.length === 1 && objectId.test(tips[0]) ? tips[0] : undefined
+// The one line a command that succeeded wrote, or undefined for none or several.
+function onlyLine(result: { exitCode: number; stdout: string }): string | undefined {
+	const lines = result.stdout.split("\n").filter((line) => line !== "")
+	return result.exitCode === 0 && lines.length === 1 ? lines[0] : undefined
+}
+
+// The commit a `git fetch --porcelain` of one ref answers for it (git 2.41 on;
+// an older git refuses the option). Every line must be a record, "<flag> <old
+// id> <new id> <ref>" with ids as wide as HEAD's, and exactly one must be the
+// fetched ref's own: "* <zero id> <new id> FETCH_HEAD". Lines for the
+// remote-tracking ref the fetch also moves are records too. Anything else is
+// undefined.
+function fetchedTip(stdout: string, width: number): string | undefined {
+	const id = `[0-9a-f]{${width}}`
+	const record = new RegExp(`^([ +\\-t*!=]) (${id}) (${id}) (\\S+)$`)
+	const records = stdout.replace(/\n$/, "").split("\n").map((line) => record.exec(line))
+	const fetched = records.filter((fields) => fields?.[4] === "FETCH_HEAD")
+	if (records.includes(null) || fetched.length !== 1) return undefined
+	const [, flag, old, tip] = fetched[0] as RegExpExecArray
+	return flag === "*" && /^0+$/.test(old) ? tip : undefined
 }
 
 // reason says why, for the runner's event only: a fixed text, with the end of

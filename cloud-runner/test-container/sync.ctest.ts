@@ -208,6 +208,43 @@ describe("push", () => {
 		expect(await remoteTip()).toBe(moved)
 	})
 
+	// origin made to fetch from a mirror that holds the clone's HEAD while it
+	// still pushes to the remote, which lacks it; `undo` puts origin back.
+	it.each([
+		[
+			"a push URL of its own",
+			"pushurl",
+			(mirror: string) => `git config remote.origin.pushurl ${origin} && git remote set-url origin ${mirror}`,
+			() => `git remote set-url origin ${origin} && git config --unset remote.origin.pushurl`,
+		],
+		[
+			"URL rewrites",
+			"rewrites",
+			(mirror: string) => `git config url.${mirror}.insteadOf ${origin} && git config url.${origin}.pushInsteadOf ${origin}`,
+			(mirror: string) => `git config --unset url.${mirror}.insteadOf && git config --unset url.${origin}.pushInsteadOf`,
+		],
+	])("keeps the refusal when origin fetches from another repository, which holds HEAD, through %s (PLZG-312)", async (_how, name, split, undo) => {
+		const mirror = `/tmp/sync-mirror-${name}.git`
+		await levelled()
+		const local = await committed(`mirrored-${name}`)
+		expect((await inClone(`git init -q --bare -b main ${mirror} && git push -q ${mirror} HEAD:refs/heads/main`)).exitCode).toBe(0)
+		const moved = await pushedFromOutside(`past-the-mirror-${name}`)
+		expect((await inClone(split(mirror))).exitCode).toBe(0)
+
+		try {
+			expect((await inClone("git remote get-url origin")).stdout.trim()).toBe(mirror)
+			expect((await inClone("git remote get-url --push origin")).stdout.trim()).toBe(origin)
+			const answer = await push(container, "main")
+			expect((await agentSh(`git --git-dir=${mirror} merge-base --is-ancestor ${local} refs/heads/main`)).exitCode).toBe(0)
+			expect((await agentSh(`git --git-dir=${origin} cat-file -e ${local}^{commit}`)).exitCode).not.toBe(0)
+			expect(answer).not.toHaveProperty("commit")
+			expect((answer as { error: string }).error).toMatch(/rejected|fetch first/)
+			expect(await remoteTip()).toBe(moved)
+		} finally {
+			expect((await inClone(undo(mirror))).exitCode).toBe(0)
+		}
+	})
+
 	it("still answers git's refusal when the clone has a commit the moved branch lacks", async () => {
 		await levelled()
 		await committed("mine")
