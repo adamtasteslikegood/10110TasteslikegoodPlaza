@@ -42,6 +42,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   recovery no longer lets Prepare publish a false ready state. If the run
   already attached, restoring the original directory lets Prepare validate
   and reuse that attachment rather than creating another one.
+- SQLite now opens and recovers history under the Git directory validated by
+  Prepare, not a replacement at the same path. Failed run attachment removes
+  only the files it created in the original directory, so restoring that
+  directory permits a retry without touching the replacement.
 - After a retry, application state whose open failed with the project is
   closed and opened again, so Start works without a restart; a store that
   opened keeps its coordinator and gives the replacement notes store its

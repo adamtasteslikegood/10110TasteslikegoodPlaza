@@ -20,6 +20,13 @@ from bridge.application_state import MAX_IMAGE_BYTES, StateError
 MANIFEST_MAX_BYTES = 4096
 
 
+class StateBindingError(StateError):
+    """The storage worker did not find the Git directory validated at setup."""
+
+    def __init__(self):
+        super().__init__("state_store_invalid")
+
+
 def _identity(info):
     return info.st_dev, info.st_ino
 
@@ -44,12 +51,20 @@ def _runtime_supported():
 class StateImage:
     """Own a stable OS lock and directory anchor until explicitly closed."""
 
-    def __init__(self, path: Path, project_id: str, stack: ExitStack, parent: int):
+    def __init__(
+        self,
+        path: Path,
+        project_id: str,
+        stack: ExitStack,
+        parent: int,
+        common_identity=None,
+    ):
         self.path = path
         self.project_id = project_id
         self.instance_id = ""
         self._stack = stack
         self._parent = parent
+        self._common_identity = common_identity
         self._directory_identity = _identity(os.fstat(parent))
         self._lock = None
         self._ready = False
@@ -62,26 +77,38 @@ class StateImage:
         *,
         initialize: bool = False,
         initial_image: Callable[[str], bytes] | None = None,
+        common_identity: tuple[int, int] | None = None,
     ) -> "StateImage | None":
         """Open existing state or explicitly initialize a genuinely absent store."""
         stack = ExitStack()
         owner = None
         path = Path(common_git_dir) / "plaza/application-state"
         try:
+            try:
+                git = stack.enter_context(files.directory(common_git_dir))
+            except OSError:
+                if common_identity is not None:
+                    raise StateBindingError() from None
+                raise
+            if (
+                common_identity is not None
+                and _identity(os.fstat(git)) != common_identity
+            ):
+                raise StateBindingError()
+            anchor = (common_git_dir, git)
             # Probe without creating even a lock or directory for missing status.
             try:
-                parent = stack.enter_context(files.directory(path))
+                parent = stack.enter_context(files.directory(path, anchor=anchor))
             except FileNotFoundError:
-                # The configured common Git directory itself must already exist.
-                with files.directory(Path(common_git_dir)):
-                    pass
                 if not initialize:
                     return None
                 _runtime_supported()
                 if not callable(initial_image):
                     raise StateError("state_store_invalid")
-                parent = stack.enter_context(files.directory(path, create=True))
-            owner = cls(path, project_id, stack, parent)
+                parent = stack.enter_context(
+                    files.directory(path, create=True, anchor=anchor)
+                )
+            owner = cls(path, project_id, stack, parent, common_identity)
             owner._validate_directory()
             manifest, image = owner._artifacts()
             if manifest is None and image is None:
@@ -94,7 +121,7 @@ class StateImage:
                 raise StateError("state_store_invalid")
             else:
                 _runtime_supported()
-            owner._lock = files.FileLock.acquire(path / "writer.lock")
+            owner._lock = files.FileLock.acquire(path / "writer.lock", parent_fd=parent)
             owner._validate()
             # Recheck under writer exclusion: another initializer may have won.
             manifest, image = owner._artifacts()
@@ -138,6 +165,13 @@ class StateImage:
     def _validate_directory(self):
         if self._parent is None:
             raise StateError("state_store_invalid")
+        if self._common_identity is not None:
+            try:
+                with files.directory(self.path.parent.parent) as git:
+                    if _identity(os.fstat(git)) != self._common_identity:
+                        raise StateBindingError()
+            except OSError:
+                raise StateBindingError() from None
         # Both metadata directories are private; do not chmod existing evidence.
         with files.directory(self.path.parent) as plaza:
             _private(os.fstat(plaza), 0o700)

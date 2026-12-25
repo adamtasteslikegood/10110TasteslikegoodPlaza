@@ -41,6 +41,7 @@ from bridge.workspace import WorkspaceError
 from bridge.readiness import owned_io
 from bridge.relay_claims import RelayClaims, relay_settings
 from bridge.application_state import StateError
+from bridge.state_image import StateBindingError
 from bridge.state_coordinator import (
     StateCoordinator,
     LazySQLiteStateRepository,
@@ -168,8 +169,13 @@ class BridgeServer:
             if binding is None:
                 return
             common_git_dir, project_id = binding
+            common_identity = getattr(self.project, "common_git_identity", None)
             factory = (
-                (lambda: LazySQLiteStateRepository(common_git_dir, project_id))
+                (
+                    lambda: LazySQLiteStateRepository(
+                        common_git_dir, project_id, common_identity=common_identity
+                    )
+                )
                 if self._config.domain_state_backend == "sqlite"
                 else (lambda: VolatileStateRepository(project_id))
             )
@@ -180,9 +186,7 @@ class BridgeServer:
             observer = getattr(self.project, "observe_application_state", None)
             if observer is not None:
                 await observer(self.application_state.snapshot())
-        except StateError as error:
-            self._state_error = error.code
-        except WorkspaceError:
+        except (WorkspaceError, StateBindingError):
             self._state_binding_invalid = True
             self._state_error = "state_store_invalid"
             if self.application_state is not None:
@@ -191,6 +195,8 @@ class BridgeServer:
                 except Exception:
                     return
                 self.application_state = None
+        except StateError as error:
+            self._state_error = error.code
         except Exception:
             # Invalidated project facts cannot become guessed storage paths.
             self._state_error = "state_store_invalid"

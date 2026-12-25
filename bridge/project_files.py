@@ -5,7 +5,7 @@ Their files are never replaced or removed. Callers
 must keep the returned lock alive for the whole protected operation/session.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 import stat
@@ -21,15 +21,21 @@ def _supported() -> None:
 
 
 @contextmanager
-def directory(path: Path, *, create: bool = False):
+def directory(path: Path, *, create: bool = False, anchor=None):
     """Anchor an absolute directory, refusing symlinks in every component."""
     _supported()
     path = Path(path)
     if not path.is_absolute() or ".." in path.parts:
         raise OSError("project metadata path must be absolute")
-    fd = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    if anchor is None:
+        parts = path.parts[1:]
+        fd = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    else:
+        base, parent = anchor
+        parts = path.relative_to(base).parts
+        fd = os.dup(parent)
     try:
-        for part in path.parts[1:]:
+        for part in parts:
             if create:
                 try:
                     os.mkdir(part, 0o700, dir_fd=fd)
@@ -88,13 +94,54 @@ def read_regular(path: Path, *, max_bytes: int) -> bytes:
             return result
 
 
-def atomic_replace(path: Path, data: bytes) -> None:
+class NewFile:
+    """Retain an exclusive creation's directory and inode through rollback."""
+
+    def __init__(self, path, parent_fd):
+        self.path, self.parent_fd = path, parent_fd
+        self.parent, self.name = path.parent, path.name
+        self._fd = None
+
+    def __enter__(self):
+        if _check(self.parent_fd, self.name, missing=True) is not None:
+            raise FileExistsError()
+        return self
+
+    def remember(self, fd):
+        try:
+            self._fd = os.dup(fd)
+        except OSError:
+            self._discard(fd)
+            raise
+
+    def _discard(self, fd):
+        try:
+            if os.path.samestat(os.fstat(fd), _check(self.parent_fd, self.name)):
+                os.unlink(self.name, dir_fd=self.parent_fd)
+                os.fsync(self.parent_fd)
+        except OSError:
+            pass
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._fd is None:
+            return
+        try:
+            if exc_type is not None:
+                self._discard(self._fd)
+        finally:
+            os.close(self._fd)
+
+
+def atomic_replace(path: Path | NewFile, data: bytes) -> None:
     """Fsync new bytes, rename within the anchored parent, then fsync parent."""
-    with directory(path.parent) as parent:
+    new = isinstance(path, NewFile)
+    with nullcontext(path.parent_fd) if new else directory(path.parent) as parent:
         _check(parent, path.name, missing=True)
         temporary = f".{path.name}.{uuid4().hex}.tmp"
         fd = _open(parent, temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
         try:
+            if new:
+                path.remember(fd)
             view = memoryview(data)
             while view:
                 written = os.write(fd, view)
@@ -105,7 +152,8 @@ def atomic_replace(path: Path, data: bytes) -> None:
         finally:
             os.close(fd)
         # Failed writes intentionally leave their temporary for operator inspection.
-        _check(parent, path.name, missing=True)
+        if _check(parent, path.name, missing=True) is not None and new:
+            raise FileExistsError()
         os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)
         os.fsync(parent)
 
@@ -156,14 +204,25 @@ class FileLock:
         self._fd = fd
 
     @classmethod
-    def acquire(cls, path: Path, *, deadline=None, stop_waiting=None) -> "FileLock":
+    def acquire(
+        cls, path: Path | NewFile, *, deadline=None, stop_waiting=None, parent_fd=None
+    ) -> "FileLock":
         _supported()
-        with directory(path.parent) as parent:
-            fd = _open(parent, path.name, os.O_RDWR | os.O_CREAT)
+        new = isinstance(path, NewFile)
+        if new:
+            parent_fd = path.parent_fd
+        with (
+            directory(path.parent) if parent_fd is None else nullcontext(parent_fd)
+        ) as parent:
+            fd = _open(
+                parent, path.name, os.O_RDWR | os.O_CREAT | (os.O_EXCL if new else 0)
+            )
             try:
+                if new:
+                    path.remember(fd)
                 lock_exclusive(fd, deadline=deadline, stop_waiting=stop_waiting)
                 os.fsync(parent)
-                result = cls(path, fd)
+                result = cls(path.path if new else path, fd)
                 result.validate()
                 return result
             except BaseException:

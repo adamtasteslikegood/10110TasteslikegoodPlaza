@@ -34,8 +34,9 @@ class LazySQLiteStateRepository:
     interrupted initialization cannot be silently adopted or recreated.
     """
 
-    def __init__(self, common_git_dir: Path, project_id: str):
+    def __init__(self, common_git_dir: Path, project_id: str, *, common_identity=None):
         self._common_git_dir = common_git_dir
+        self._common_identity = common_identity
         self._project_id = project_id
         self._image = None
         self._repository = None
@@ -52,6 +53,7 @@ class LazySQLiteStateRepository:
             image = StateImage.open(
                 self._common_git_dir,
                 self._project_id,
+                common_identity=self._common_identity,
                 initialize=initialize,
                 initial_image=lambda instance: initial_image(
                     self._project_id, instance

@@ -595,48 +595,36 @@ class ProjectMemoryStore:
         A run that never attached leaves no files, so a retry of project setup
         can attach the same run ID.
         """
-        path = marker = attached = None
+        lock = None
         try:
-            with self._operation() as (check, _):
-                path, marker = self._run_paths(owner_run_id)
-                with files.directory(path.parent, create=True):
-                    pass
-                check()
-                if os.path.lexists(path) or os.path.lexists(marker):
-                    raise _error()
-                # From here both files are this attachment's own: the ID is
-                # never reused and the memory lock is held.
-                lock = None
-                try:
-                    lock = files.FileLock.acquire(path)
+            with ExitStack() as rollback:
+                with self._operation() as (check, _):
+                    path, marker = self._run_paths(owner_run_id)
+                    common = self.workspace.common_git_dir
+                    git = rollback.enter_context(files.directory(common))
+                    if self._common_identity is not None:
+                        info = os.fstat(git)
+                        if (info.st_dev, info.st_ino) != self._common_identity:
+                            raise _error()
+                    parent = rollback.enter_context(
+                        files.directory(path.parent, create=True, anchor=(common, git))
+                    )
+                    entry = rollback.enter_context(files.NewFile(path, parent))
+                    note = rollback.enter_context(files.NewFile(marker, parent))
+                    check()
+                    lock = files.FileLock.acquire(entry)
                     check()
                     files.atomic_replace(
-                        marker, _json(self._marker(owner_run_id)).encode("utf-8")
+                        note, _json(self._marker(owner_run_id)).encode("utf-8")
                     )
                     check()
-                    self._runs[owner_run_id] = attached = lock
-                    return lock
-                except BaseException:
-                    self._discard_run(path, marker, lock)
-                    raise
+                    lock.validate()
+            self._runs[owner_run_id] = lock
+            return lock
         except BaseException:
-            # This call attached, then the operation itself failed as it ended.
-            # A run some earlier call attached is never this call's to remove.
-            if attached is not None and self._runs.get(owner_run_id) is attached:
-                del self._runs[owner_run_id]
-                self._discard_run(path, marker, attached)
+            if lock is not None:
+                lock.close()
             raise
-
-    @staticmethod
-    def _discard_run(path, marker, lock):
-        for leftover in (marker, path):
-            try:
-                if os.path.lexists(leftover):
-                    files.durable_unlink(leftover)
-            except OSError:
-                pass
-        if lock is not None:
-            lock.close()
 
     def _owned(self, owner):
         lock = self._runs.get(owner)

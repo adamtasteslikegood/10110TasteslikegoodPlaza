@@ -892,6 +892,76 @@ def test_a_run_attachment_that_fails_as_its_operation_ends_leaves_nothing(
     store.detach_run("run")
 
 
+def test_attachment_exit_failure_rolls_back_only_in_the_original_directory(
+    tmp_path, monkeypatch
+):
+    from contextlib import contextmanager
+    import shutil
+    from bridge import project_memory
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project, _identity
+
+    root = repository(tmp_path)
+    git_dir, original = root / ".git", tmp_path / "original"
+    store = project_memory.ProjectMemoryStore(
+        inspect_project(root), common_identity=_identity(git_dir)
+    )
+    store.initialize()
+    operation = store._operation
+    runs = git_dir / "plaza/runs"
+    before = {}
+
+    @contextmanager
+    def expiring(**kwargs):
+        with operation(**kwargs) as result:
+            yield result
+        git_dir.rename(original)
+        shutil.copytree(original, git_dir)
+        before.update({p.name: p.read_bytes() for p in runs.iterdir()})
+        raise project_memory._error("memory_deadline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_operation", expiring)
+        with pytest.raises(project_memory.MemoryError) as error:
+            store.attach_run("retry")
+        assert error.value.code == "memory_deadline"
+    assert (
+        len(before) == 2 and {p.name: p.read_bytes() for p in runs.iterdir()} == before
+    )
+    git_dir.rename(tmp_path / "backup")
+    original.rename(git_dir)
+    assert not list(runs.iterdir()) and not store._runs
+    store.attach_run("retry")
+    store.detach_run("retry")
+    assert not list(runs.glob("*.json"))
+
+
+@pytest.mark.parametrize("suffix", [".json", ".lock"])
+def test_attachment_rollback_preserves_a_replaced_entry(memory, monkeypatch, suffix):
+    from contextlib import contextmanager
+
+    project_memory, store = memory
+    store.initialize()
+    operation = store._operation
+    paths = store._run_paths("incomplete")
+    (replaced,) = (p for p in paths if p.suffix == suffix)
+
+    @contextmanager
+    def expiring(**kwargs):
+        with operation(**kwargs) as result:
+            yield result
+        replaced.unlink()
+        replaced.write_bytes(b"other owner")
+        raise project_memory._error("memory_deadline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_operation", expiring)
+        with pytest.raises(project_memory.MemoryError):
+            store.attach_run("incomplete")
+    assert replaced.read_bytes() == b"other owner"
+    assert not any(path.exists() for path in paths if path != replaced)
+
+
 def test_a_refused_second_attachment_leaves_the_first_one_whole(tmp_path):
     """The cleanup of a failed attachment is only ever for its own files."""
     from bridge import project_memory

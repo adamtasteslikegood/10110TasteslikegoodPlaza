@@ -483,6 +483,75 @@ async def test_prepare_retry_gives_replacement_notes_their_recovery_policy(tmp_p
 
 
 @pytest.mark.asyncio
+async def test_prepare_never_recovers_a_backup_swapped_in_around_worker_open(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+    import shutil
+    from bridge.config import default_config
+    from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_state_coordinator import start
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    git_dir = root / ".git"
+    facts = inspect_project(root)
+    seed = StateCoordinator(
+        lambda: LazySQLiteStateRepository(git_dir, facts.project_id)
+    )
+    await seed.open()
+    try:
+        saved = await seed.commit(start())
+        assert saved.view.executions[0].stopped_at is None
+    finally:
+        await seed.close()
+    backup, original = tmp_path / "backup", tmp_path / "original"
+    shutil.copytree(git_dir, backup, ignore=shutil.ignore_patterns("*.lock"))
+    state = backup / "plaza/application-state"
+    before = {p.name: p.read_bytes() for p in state.iterdir()}
+    shutil.rmtree(git_dir / "plaza")
+    blocker = git_dir / "plaza"
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    await settled(server.project)
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+    open_state = StateCoordinator.open
+
+    async def swapped_open(coordinator):
+        git_dir.rename(original)
+        backup.rename(git_dir)
+        try:
+            return await open_state(coordinator)
+        finally:
+            git_dir.rename(backup)
+            original.rename(git_dir)
+
+    try:
+        assert server.application_state_status()["error_type"]
+        blocker.unlink()
+        with monkeypatch.context() as patch:
+            patch.setattr(StateCoordinator, "open", swapped_open)
+            (refused,) = await server.dispatch(dict(request, request_id="swap"))
+        assert {p.name: p.read_bytes() for p in state.iterdir()} == before
+        assert refused["project"]["stage"] == "failed"
+        assert refused["error_type"] == "workspace_invalid"
+        assert server.application_state is None
+        (status,) = await server.dispatch(
+            dict(type="agent_status", agent_id="systems-architect", request_id="status")
+        )
+        assert not status["capabilities"]["can_start"]
+        (recovered,) = await server.dispatch(dict(request, request_id="restore"))
+        assert recovered["project"]["stage"] == "ready"
+        assert server.application_state.admission_open
+        assert server.application_state.snapshot() is None
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 async def test_prepare_waits_for_initial_failure_to_finish_publishing(tmp_path):
     import asyncio
     from dataclasses import replace

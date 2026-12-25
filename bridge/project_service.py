@@ -173,6 +173,10 @@ class ProjectService:
         return self._owner_run_id
 
     @property
+    def common_git_identity(self):
+        return self._project_common_identity
+
+    @property
     def generation(self):
         """Count of explicit bootstrap retries; storage may be retried after one."""
         return self._generation
