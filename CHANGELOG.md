@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the cloud runner's unit tests no longer time out on a slow CI runner (PLZG-382)
+
+- `cloud-runner/vitest.config.ts` set no `testTimeout`, so Vitest's 5 s default
+  applied. On a stalled runner (2026-12-23, the whole suite 31.6 s instead of
+  about 7.6 s) the EventLog read-budget test and a workspace unsynced-start test
+  timed out, and the next push passed. Each test now has 30 s, which still
+  fails a test that hangs.
+
 ### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
 
 - `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached
