@@ -24,9 +24,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
   create answered 422. Keys are now compared in lower case too; two keys that
   differ only in case and hold different tokens give that repository no token,
   with a log line naming the repository.
-- A `GITHUB_TOKENS` that is not valid JSON, or not a JSON object, still refuses
-  every repository, and now logs which of the two it is. The parse error itself
-  is not logged, since its message can quote the secret.
+- A non-empty `GITHUB_TOKENS` that is not valid JSON, or not a JSON object,
+  still refuses every repository, and now logs which of the two it is. The parse
+  error itself is not logged, since its message can quote the secret. Unchanged,
+  and now spelled out in `cloud-runner/README.md`: an absent or zero-length
+  `GITHUB_TOKENS` uses `GITHUB_TOKEN` for every repository, and the empty
+  object `{}` refuses every repository with no log line.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 

@@ -3,13 +3,15 @@ import type { Env } from "./types"
 // The GitHub token for a repository ("https://github.com/OWNER/REPO" or a
 // bare path "/OWNER/REPO"). GITHUB_TOKENS, a JSON object from "owner/repo" to a
 // token, wins when set; its keys and the repository are compared in lower case,
-// so "Owner/Repo" and "owner/repo" name the same entry. An unset or empty map
-// means stage 1: GITHUB_TOKEN, which may be "" (no credential, a public
-// repository). Once the map is set there is no fallback: a repository it does
-// not list, a map that is not a JSON object, two keys differing only in case
-// with different tokens, and a value that is not a non-empty string all find no
-// token (undefined). A map that cannot be read is logged by name and problem,
-// never by value. The token is returned to the caller and goes nowhere else.
+// so "Owner/Repo" and "owner/repo" name the same entry. GITHUB_TOKENS absent or
+// the zero-length string means stage 1: GITHUB_TOKEN, which may be "" (no
+// credential, a public repository). Any other value is the map and there is no
+// fallback: a repository it does not list (every repository for "{}", which
+// logs nothing), a map that is not valid JSON or not a JSON object, two keys
+// differing only in case with different tokens, and a value that is not a
+// non-empty string all find no token (undefined). A map that cannot be read is
+// logged by name and problem, never by value. The token is returned to the
+// caller and goes nowhere else.
 export function tokenFor(env: Pick<Env, "GITHUB_TOKEN" | "GITHUB_TOKENS">, repo: string): string | undefined {
 	const raw = env.GITHUB_TOKENS
 
