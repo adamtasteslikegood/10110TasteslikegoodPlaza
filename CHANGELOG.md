@@ -17,6 +17,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Documentation — cloud sessions skip the Git-backed bridge tests (PLZG-370, OFFICE-315)
+
+- Claude Code cloud sessions ship Git 2.43, so `python -m pytest bridge/tests`
+  there gave 1359 passed and 788 skipped at `901dc7d`, 781 of the skips for
+  missing `--no-lazy-fetch` and 7 for missing Godot. `CLAUDE.md`'s command
+  table and QUICKSTART's M12 Git requirements now say that the Git-backed
+  tests skip there, so a green run there has not exercised them. Other tests
+  still run. Git 2.44+ removes the Git skip; some integration tests also need
+  Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1`, and its Godot
+  job requires both for those tests. The counts stay out of both documents:
+  they change with every test added.
+- `CLAUDE.md` stays under its ~200-line budget: two hard-wrapped paragraphs are
+  reflowed to one line each, with no wording changed.
+
 ### Fixed — CLAUDE.md keeps its version citations on the right axis (PLZG-120, OFFICE-46)
 
 - `CLAUDE.md` § CI workflows said the smoke test "passed vacuously until v0.2.8",

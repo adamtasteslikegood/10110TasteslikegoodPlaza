@@ -35,6 +35,7 @@ Every row below was executed against a real checkout. The rule this table exists
 | `python3 scripts/generate_agents_json.py --check` | Fails if `data/agents.json` drifted from the submodule. Drop `--check` to regenerate. Needs `pyyaml`. |
 | `black --check .` | Formatting gate. **Hard-fails CI** — run `black .` before pushing Python. |
 | `flake8 . --select=E9,F63,F7,F82` | Syntax errors and undefined names. Also hard-fails; the wider `--max-complexity` pass is advisory. |
+| `python3 -m pytest bridge/tests` | Offline bridge tests. The bridge's Git calls need `--no-lazy-fetch` (Git 2.44+); on older Git those tests skip and the run stays green. **Claude Code cloud sessions ship Git 2.43, so the Git-backed tests skip there** (PLZG-370): a green run there has not exercised them. Other tests still run, so run them. Git 2.44+ removes the Git skip; some integration tests also need Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1` to fail instead of skipping, and its Godot job requires both. Set it yourself to see the gap. |
 
 `npm test` is real too, but **the root has no JavaScript** — the root `package.json` is a task-runner facade over the same gates (`npm start` → `godot .`; `npm test` → validate → import → smoke → M11 scenes → real-client/fake-provider integration, also required by CI; `npm run agents:check` left out of `npm test` so a fresh checkout without the submodule or `pyyaml` still goes green). No npm dependencies or `node_modules`; activate the Python venv for integration. Treat a failure as a failure of the underlying Python or Godot gate and debug it there. CI calls those tools directly, so the facade can never become the only path to a gate.
 
@@ -162,13 +163,7 @@ Adapt a plugin from inside `.claude/skills/`, never by editing the plugin. Plugi
 
 ## Working a PR — instructions for you, not for contributors
 
-**`.claude/pr-workflow.md` is the full procedure. Read it before touching a PR.** The
-rules that are non-negotiable and most often skipped: every PR title carries a
-`PLZG-###` key or the board never sees it — file an issue first, never invent a key;
-every review comment gets a fix commit or a concrete technical rebuttal, verified
-against the file rather than the comment; replies posted on Adam's behalf are signed
-with model and `${CLAUDE_CODE_SESSION_ID:0:7}`; and a PR stays yours until it merges.
-Keep a PR to one concern.
+**`.claude/pr-workflow.md` is the full procedure. Read it before touching a PR.** The rules that are non-negotiable and most often skipped: every PR title carries a `PLZG-###` key or the board never sees it — file an issue first, never invent a key; every review comment gets a fix commit or a concrete technical rebuttal, verified against the file rather than the comment; replies posted on Adam's behalf are signed with model and `${CLAUDE_CODE_SESSION_ID:0:7}`; and a PR stays yours until it merges. Keep a PR to one concern.
 
 ## Atlassian coordinates
 
@@ -176,12 +171,7 @@ Keep a PR to one concern.
 
 ## When you're asked to add Godot code
 
-**`.claude/godot-conventions.md` has the tree layout, the autoload wiring and the
-`bridge/` plan.** Two rules that outrank convenience: `data/agents.json` is generated —
-never hand-edit it, and an NPC scene stores an `agent_id` and nothing else (`D-016`).
-`D-005` is the hard gate on the bridge: it must not learn that Godot, scenes or dialogue
-panels exist. Swap test — if replacing the frontend with a CLI harness would require a
-bridge change, the boundary is broken.
+**`.claude/godot-conventions.md` has the tree layout, the autoload wiring and the `bridge/` plan.** Two rules that outrank convenience: `data/agents.json` is generated — never hand-edit it, and an NPC scene stores an `agent_id` and nothing else (`D-016`). `D-005` is the hard gate on the bridge: it must not learn that Godot, scenes or dialogue panels exist. Swap test — if replacing the frontend with a CLI harness would require a bridge change, the boundary is broken.
 
 ## Behavioral Guidelines
 

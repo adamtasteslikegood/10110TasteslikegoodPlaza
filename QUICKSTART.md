@@ -160,7 +160,11 @@ M12 requires Git with linked worktrees, `--no-lazy-fetch`,
 `--no-optional-locks`, `rev-parse --path-format=absolute` and `show-ref --exists`.
 Unsupported Git fails closed; do not remove those flags. On Git without
 `--no-lazy-fetch` (before 2.44), bridge tests that need the bridge's Git skip
-with the found version; `PLAZA_REQUIRE_GIT=1` makes them fail instead, as CI does. Safe project files and
+with the found version; `PLAZA_REQUIRE_GIT=1` makes them fail instead, as CI does.
+Claude Code cloud sessions ship Git 2.43, so there `bridge/tests` passes green
+with the Git-backed tests skipped (PLZG-370). Other tests still run there.
+Git 2.44+ removes the Git skip; some integration tests also need Godot and an
+imported project, and CI's Godot job requires both for those. Safe project files and
 stable locks require POSIX `O_NOFOLLOW`, `O_DIRECTORY`, directory fsync and
 `fcntl.flock`. Native Windows support is not established by the venv example.
 A worktree and readiness hook provide cooperative isolation, not a host/network
