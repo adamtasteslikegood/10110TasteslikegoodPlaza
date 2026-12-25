@@ -51,11 +51,18 @@ and its limits separately from the historical direct API proof below.
 | **M14** | Independent execution workspaces beyond M12's minimum | In Progress; owner chose Cloudflare first on 2026-11-14 ([design](../docs/superpowers/specs/2026-11-14-m14-cloudflare-runner-design.md), stage 1 built in `cloud-runner/` with a development deploy and [evidence](../docs/research/cloudflare-durable-objects/spike-c.md) recorded 2026-11-15); stage 2 merged in PRs #431 (runner contract) and #435 (bridge side); the runner was redeployed from `dev` on 2026-12-10, and on 2026-12-11 its own acceptance passed eleven of twelve checks (H as before), plus the redeploy check and the 412 recovery ([evidence](evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)); the seven bridge checks of Task 11 are not run; it closes on its gates under `D-043`; sequencing with M13 to be reviewed |
 | **M15** | Authenticated hosted durable state; hosted provider remains unselected | Planned after M14 |
 
-> **State check, 2026-12-06 (`PLZG-320`).** The M13 and M14 rows above were
-> corrected on this date, after the owner's `D-043` ruling: a milestone closes
-> on its machine-checkable gates and waits for the owner only for changes to
-> permission modes, credentials or tool-guard policy. `PLZG-290` is In
-> Progress; M14 stage 2 has no live acceptance; PR #439 is open.
+> **State check, 2026-12-06 (`PLZG-320`): a dated snapshot, kept as history.**
+> The M13 and M14 rows above were corrected on that date, after the owner's
+> `D-043` ruling: a milestone closes on its machine-checkable gates and waits
+> for the owner only for changes to permission modes, credentials or
+> tool-guard policy. The check recorded that `PLZG-290` was In Progress, that
+> M14 stage 2 had no live acceptance and that PR #439 was open. Those three
+> statements are superseded, and the rows above carry the later state: PR #439
+> merged on 2026-12-06, the M13 gate evidence merged in PR #493 on 2026-12-11,
+> and the M14 stage 2 runner was redeployed on 2026-12-10 with its acceptance
+> recorded on 2026-12-11
+> ([evidence](evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)). The
+> seven bridge checks of Task 11 are not run.
 >
 > **A successor is drafted, not adopted.** The owner's direction of 2026-12-06
 > is recorded in [`OPERATING-COMPANY-DIRECTION`](../docs/designs/2026-12-06-operating-company-direction.md)
