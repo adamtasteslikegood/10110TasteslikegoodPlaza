@@ -4,7 +4,7 @@ title: The Plaza as a self-building agent company — owner direction, 2026-12-0
 tier: 2
 authority: implementation
 status: DRAFT
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [STORYBOARD-W1, PLATFORM-DECISIONS, BRIDGE-PLATFORM-DESIGN, AGENT-DIRECTORY]
