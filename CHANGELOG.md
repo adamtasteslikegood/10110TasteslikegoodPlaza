@@ -142,6 +142,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   checks confirm that the reveal does not move while no panel time passes and
   that it is partway through before eviction. Test-only change.
 
+### Added — a test pins the `collect_until` timeout message (PLZG-360, OFFICE-305)
+
+- `bridge/tests/test_domain_fakes.py` calls `collect_until` with a count it
+  cannot reach and checks the `AssertionError`, the summary line with both
+  counts, and the printed packet list, which it parses back with
+  `ast.literal_eval` and compares with its own copy of the packets, including
+  a 2,020-character payload. Line wrapping does not matter. Reverting to a
+  bare `TimeoutError`, dropping a packet, dropping one field of a packet,
+  truncating the repr or shortening a packet in place each fails it.
+- `collect_until` takes a `timeout` argument, default 3 s as before, so the
+  test passes `timeout=0` and adds no wait to the bridge suite.
+
 ### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
 
 - `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
