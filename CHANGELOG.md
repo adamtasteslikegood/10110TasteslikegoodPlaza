@@ -32,9 +32,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   were not run. Evidence:
   `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
 - Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
-  checks pass (H as before), the redeploy check passes, and Claude Code's
-  rebase out of a 412, started with `sync: false` and a
-  prompt to fetch and rebase, pushes both commits. Model cost was
+  checks pass (H as before), the redeploy check passes, and Claude Code,
+  started with `sync: false` and a prompt to fetch and rebase, recovers from
+  a 412 and pushes both commits. The pushed history is linear: the local
+  commit sits on top of the remote one, with no merge commit. Model cost was
   $0.14. The bridge checks of Task 11 are still not run.
 - `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md` and the roadmap's
   2026-12-06 state check now carry that status instead of "not deployed".

@@ -126,7 +126,8 @@
         "run ended succeeded ('Done.', 2 turns, total_cost_usd 0.0138); pushed 0e4fffa5, equal to the clone's HEAD, with no pushError; d9fcc14f is an ancestor of HEAD and both files are present",
         "git ls-remote: cloud-runner/acceptance at 0e4fffa5; main still 80f5ccb"
       ],
-      "result": "PASS: the recovery from a 412 by Claude Code following a prompt (fetch, rebase, push of both commits) is shown on the deploy"
+      "result": "PASS: the recovery from a 412 by Claude Code following a prompt (fetch, rebase, push of both commits) is shown on the deploy",
+      "history_read_2026_12_25": "GitHub's commit API for the test repository, read on 2026-12-25: 0e4fffa5 (subject local-b09570, committed 2026-12-11T02:04:26Z, changes only the file local-b09570) has one parent, d9fcc14f; d9fcc14f (remote-b09570) has one parent, 4a61d349; 9e4a43c3, the local commit before the run, is not on GitHub. The local commit was rewritten on top of the remote one with no merge commit, which is what a rebase leaves. The agent's own git command is not recorded here."
     },
     "cost": {
       "gateway_total_usd": 0.1367,
