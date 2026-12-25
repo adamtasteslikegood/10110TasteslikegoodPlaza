@@ -120,25 +120,34 @@ func _ready() -> void:
 	BridgeClient.domain_status("core")
 	await frames(25)
 	check(body.get_parsed_text().contains("Memory backend") and pane.get_node("Panel/Scroll/Rows/ResultsLabel").text.contains("history lasts only"), "both surfaces explain memory backend discontinuity")
-	work_claim = "lost"
-	BridgeClient.domain_status("core")
-	await frames(25)
-	check(BridgeClient.domain_snapshot("core").get("work_claim") == "lost", "lost relay claim reaches the domain store")
-	for label in [body, pane.get_node("Panel/Scroll/Rows/ResultsLabel")]:
-		check(label.get_parsed_text().contains("Relay work claim lost") and label.get_parsed_text().contains("claims it again"), "both surfaces show a lost relay work claim")
-		check(label.get_parsed_text().contains("If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check."), "a lost claim's notice says Runs go unclaimed for 30 seconds after no answer")
+	var claim_labels: Array = [body, pane.get_node("Panel/Scroll/Rows/ResultsLabel")]
 	work_claim = "unclaimed"
 	BridgeClient.domain_status("core")
 	await frames(25)
 	check(BridgeClient.domain_snapshot("core").get("work_claim") == "unclaimed", "unclaimed relay claim reaches the domain store")
-	for label in [body, pane.get_node("Panel/Scroll/Rows/ResultsLabel")]:
+	for label in claim_labels:
 		check(label.get_parsed_text().contains("this session runs unclaimed") and not label.get_parsed_text().contains("Relay work claim lost"), "both surfaces show an unclaimed session, not a lost claim")
 		check(label.get_parsed_text().contains("if the relay still gives no answer, Runs continue unclaimed for 30 seconds before the next check."), "an unclaimed session's notice says Runs go unclaimed for 30 seconds after no answer")
 		check(not label.get_parsed_text().contains("Each Run tries to claim"), "an unclaimed session's notice does not promise a claim check before every Run")
 	work_claim = "held"
 	BridgeClient.domain_status("core")
 	await frames(25)
-	for label in [body, pane.get_node("Panel/Scroll/Rows/ResultsLabel")]:
+	check(BridgeClient.domain_snapshot("core").get("work_claim") == "held", "a claim obtained after no answer reaches the domain store")
+	for label in claim_labels:
+		check(not label.get_parsed_text().contains("runs unclaimed") and not label.get_parsed_text().contains("Relay work claim lost"), "a claim obtained after no answer clears the unclaimed notice on both surfaces")
+	work_claim = "lost"
+	BridgeClient.domain_status("core")
+	await frames(25)
+	check(BridgeClient.domain_snapshot("core").get("work_claim") == "lost", "lost relay claim reaches the domain store")
+	for label in claim_labels:
+		check(label.get_parsed_text().contains("Relay work claim lost") and label.get_parsed_text().contains("claims it again"), "both surfaces show a lost relay work claim")
+		check(label.get_parsed_text().contains("If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check."), "a lost claim's notice says Runs go unclaimed for 30 seconds after no answer")
+		check(not label.get_parsed_text().contains("this session runs unclaimed"), "a lost claim is not shown as an unclaimed session")
+	work_claim = "held"
+	BridgeClient.domain_status("core")
+	await frames(25)
+	check(BridgeClient.domain_snapshot("core").get("work_claim") == "held", "a renewed claim reaches the domain store")
+	for label in claim_labels:
 		check(not label.get_parsed_text().contains("Relay work claim lost"), "a renewed claim clears the notice on both surfaces")
 		check(not label.get_parsed_text().contains("runs unclaimed"), "a renewed claim clears the unclaimed notice on both surfaces")
 	work_claim = null
