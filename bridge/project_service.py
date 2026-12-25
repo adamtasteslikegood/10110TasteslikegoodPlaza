@@ -625,6 +625,10 @@ class ProjectService:
     def _validated_project(self):
         try:
             project = inspect_project(self._project.root)
+            if project.common_git_dir is None:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured repository missing"
+                )
             identity = _identity(project.common_git_dir)
         except OSError:
             raise WorkspaceError(

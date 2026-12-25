@@ -737,7 +737,18 @@ async def test_prepare_requires_active_notes_after_storage_observation(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fault", ["directory", "revision", "binding", "observation"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "directory",
+        "revision",
+        "divergent",
+        "binding",
+        "observation",
+        "missing",
+        "worker",
+    ],
+)
 async def test_prepare_revalidates_existing_history_and_binding(
     tmp_path, monkeypatch, fault
 ):
@@ -745,7 +756,7 @@ async def test_prepare_revalidates_existing_history_and_binding(
     import shutil
     from unittest.mock import Mock
     from bridge import project_service
-    from bridge.application_state import StateError
+    from bridge.application_state import StateCommand, StateError
     from bridge.config import default_config
     from bridge.sqlite_state import initial_image
     from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
@@ -776,15 +787,36 @@ async def test_prepare_revalidates_existing_history_and_binding(
         finally:
             await other.close()
 
-    if fault != "binding":
+    absent = fault in ("binding", "worker")
+    if not absent:
         instance = await seed()
+    if fault == "divergent":
+        shutil.copytree(git / "plaza", held / "plaza")
+        alternate = StateCoordinator(
+            lambda: LazySQLiteStateRepository(held, facts.project_id)
+        )
+        try:
+            await alternate.open()
+            await alternate.commit(
+                StateCommand(
+                    "stop",
+                    dict(
+                        execution_id=alternate.snapshot().executions[0].execution_id,
+                        outcome="stopped",
+                        timestamp="alternate",
+                    ),
+                )
+            )
+            divergent = alternate.snapshot()
+        finally:
+            await alternate.close()
     server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
     request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
     try:
         await settled(server.project)
         blocker.unlink()
         owner = server.application_state
-        if fault == "binding":
+        if absent:
             assert owner.instance_id is None
             instance = await seed()
         else:
@@ -795,6 +827,33 @@ async def test_prepare_revalidates_existing_history_and_binding(
             shutil.copytree(held, state)
         elif fault == "revision":
             database.write_bytes(initial_image(facts.project_id, instance))
+        elif fault == "divergent":
+            assert (
+                divergent.instance_id == instance
+                and divergent.revision == owner.snapshot().revision
+            )
+            assert divergent != owner.snapshot()
+            database.write_bytes(
+                (held / "plaza/application-state/state.sqlite3").read_bytes()
+            )
+        elif fault == "worker":
+            import os
+            import threading
+
+            fstat = os.fstat
+            injected = []
+
+            def fail_once(fd):
+                info = fstat(fd)
+                if (
+                    not injected
+                    and threading.current_thread().name.startswith("plaza-state")
+                    and os.path.samestat(info, git.stat())
+                ):
+                    injected.append(True)
+                    raise OSError("binding stat failed")
+                return info
+
         else:
             method = (
                 "application_state_binding"
@@ -804,6 +863,12 @@ async def test_prepare_revalidates_existing_history_and_binding(
             original_method = getattr(server.project, method)
 
             async def transient(*args):
+                if fault == "missing":
+                    git.rename(held)
+                    try:
+                        return await original_method(*args)
+                    finally:
+                        held.rename(git)
                 with monkeypatch.context() as patch:
                     patch.setattr(
                         project_service,
@@ -814,12 +879,16 @@ async def test_prepare_revalidates_existing_history_and_binding(
 
         before = {p.name: p.read_bytes() for p in state.iterdir()}
         with monkeypatch.context() as patch:
-            if fault in ("binding", "observation"):
+            if fault in ("binding", "observation", "missing"):
                 patch.setattr(server.project, method, transient)
+            elif fault == "worker":
+                patch.setattr(os, "fstat", fail_once)
             (failed,) = await server.dispatch(dict(request, request_id="refuse"))
+        if fault == "worker":
+            assert injected
         assert failed["project"]["stage"] == "failed"
         assert {p.name: p.read_bytes() for p in state.iterdir()} == before
-        if fault in ("binding", "observation"):
+        if fault in ("binding", "observation", "missing", "worker"):
             assert failed["error_type"] == "workspace_invalid"
         else:
             assert failed["error_type"] == "state_store_invalid"
@@ -829,12 +898,12 @@ async def test_prepare_revalidates_existing_history_and_binding(
                 held.rename(state)
             else:
                 database.write_bytes(original)
-        if fault != "binding":
+        if not absent:
             with pytest.raises(StateError, match="state_store_busy"):
                 StateImage.open(git, facts.project_id)
         (restored,) = await server.dispatch(dict(request, request_id="restore"))
         assert restored["project"]["stage"] == "ready"
-        if fault != "binding":
+        if not absent:
             assert server.application_state is owner
         assert server.application_state.instance_id == instance
         assert (
@@ -974,6 +1043,35 @@ async def test_uncertain_open_recovery_retains_private_writer_until_shutdown(
                     StateImage.open(git_dir, facts.project_id)
             finally:
                 (tmp_path / "held-notes").rename(notes)
+            binding = server.project.application_state_binding
+
+            async def missing():
+                git_dir.rename(tmp_path / "held-git")
+                try:
+                    return await binding()
+                finally:
+                    (tmp_path / "held-git").rename(git_dir)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(server.project, "application_state_binding", missing)
+                (lost,) = await server.dispatch(
+                    dict(
+                        type="project_setup",
+                        agent_id="systems-architect",
+                        intent="prepare",
+                        request_id="missing",
+                    )
+                )
+            (status,) = await server.dispatch(
+                dict(
+                    type="agent_status",
+                    agent_id="systems-architect",
+                    request_id="again",
+                )
+            )
+            assert lost["error_type"] == "workspace_invalid"
+            assert not status["capabilities"]["can_start"]
+            assert server._uncertain_owner is owner
             (recovered,) = await server.dispatch(
                 dict(
                     type="project_setup",

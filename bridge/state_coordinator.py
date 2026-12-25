@@ -357,6 +357,7 @@ class StateCoordinator:
                     or view.project_id != prior.project_id
                     or view.instance_id != prior.instance_id
                     or view.revision not in revisions
+                    or (view.revision == prior.revision and view != prior)
                 ):
                     raise StateError("state_store_invalid")
             elif view is not None:

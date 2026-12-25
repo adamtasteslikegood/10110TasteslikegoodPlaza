@@ -89,15 +89,15 @@ class StateImage:
         try:
             try:
                 git = stack.enter_context(files.directory(common_git_dir))
+                if (
+                    common_identity is not None
+                    and _identity(os.fstat(git)) != common_identity
+                ):
+                    raise StateBindingError()
             except OSError:
                 if common_identity is not None:
                     raise StateBindingError() from None
                 raise
-            if (
-                common_identity is not None
-                and _identity(os.fstat(git)) != common_identity
-            ):
-                raise StateBindingError()
             anchor = (common_git_dir, git)
             # Probe without creating even a lock or directory for missing status.
             try:
