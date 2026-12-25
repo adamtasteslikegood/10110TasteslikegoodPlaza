@@ -475,6 +475,35 @@ p.write_text(json.dumps(s, indent=2) + '\n')
 expect_fail "schema publishes a value with no semantics" "publishes enforcement values" "$d"
 
 echo
+echo "meta files — a hand-edit typo is reported, not a traceback (PLZG-153)"
+# Each needle names the file, and the syntax cases the decoder's own detail as
+# well: a report that dropped the parse error, or blamed the other file, must
+# not pass. The trailing comma alone stops at the prefix, because Python 3.13
+# reworded and relocated that one error; the stray brace beside it pins the
+# detail for the same file.
+d=$(new_case); printf '{ "broken": ' > "$d/specs/meta/doc-registry.json"
+expect_fail "registry is not valid JSON" "specs/meta/doc-registry.json: is not valid JSON -- Expecting value: line 1 column 13 (char 12)" "$d"
+d=$(new_case); printf '{ "type": "object", }\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is not valid JSON" "specs/meta/spec-frontmatter.schema.json: is not valid JSON -- " "$d"
+d=$(new_case); printf '{ "type": "object" } }\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema has a stray closing brace" "specs/meta/spec-frontmatter.schema.json: is not valid JSON -- Extra data: line 1 column 22 (char 21)" "$d"
+d=$(new_case); printf '{ "doc_set_version": "\377" }\n' > "$d/specs/meta/doc-registry.json"
+expect_fail "registry is not UTF-8 (must not UnicodeDecodeError)" "specs/meta/doc-registry.json: cannot be read as UTF-8 text -- 'utf-8' codec can't decode byte 0xff" "$d"
+d=$(new_case); printf '[]\n' > "$d/specs/meta/doc-registry.json"
+expect_fail "registry is a list (must not AttributeError)" "specs/meta/doc-registry.json: must be a JSON object at the top level, not list" "$d"
+d=$(new_case); printf '"schema"\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is a string (must not AttributeError)" "specs/meta/spec-frontmatter.schema.json: must be a JSON object at the top level, not str" "$d"
+# Two failures json.loads can raise that are not JSONDecodeError. Whether 100000
+# brackets overflow the decoder depends on the Python build: some raise
+# RecursionError, others decode to the end and report a syntax error. Either is
+# a reported problem, so this needle stops at the file name; the RecursionError
+# branch itself is pinned in tests/test_validate_specs_read_error.py.
+d=$(new_case); python3 -c "print('[' * 100000)" > "$d/specs/meta/doc-registry.json"
+expect_fail "registry nested 100000 deep (must not RecursionError)" "specs/meta/doc-registry.json: " "$d"
+d=$(new_case); python3 -c "print('1' * 5000)" > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is a 5000-digit integer (must not ValueError)" "specs/meta/spec-frontmatter.schema.json: exceeds a JSON decoder limit -- Exceeds the limit (4300 digits)" "$d"
+
+echo
 echo "clause (b) — snapshot freshness and honesty (T5/PLZG-130)"
 d=$(new_coord_case); coord_expect "fresh snapshot, wip=1" 0 "" "$d"
 # The point of the owner ruling: an honest zero is not a failure. A gate that
