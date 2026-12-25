@@ -10,10 +10,14 @@
 # in the chain. File order == priority order:
 #
 # 1. GH PR VIEW REDIRECT (deny): fires before a `gh pr view --comments`
-#    that is itself a command, in the spellings gh accepts (`-c`, `-wc`,
-#    `--comments=true`), not on text that only mentions it. DENIES the
-#    call — it misses review-body comments and suppressed co-pilot
-#    reviews. Redirects to the `gh api` method.
+#    in the spellings gh accepts (`-c`, `-wc`, `--comments=true`). DENIES
+#    the call — it misses review-body comments and suppressed co-pilot
+#    reviews. Redirects to the `gh api` method. Two tests decide. A pass
+#    that reads the command's words denies every such view it finds. The
+#    regex this hook used before PLZG-226 still denies whatever it
+#    matched, except in a command made only of words, quotes, `;`, `&&`,
+#    `||`, `|`, plain redirections and quoted here-documents: there the
+#    pass reads everything, so text that only mentions the call passes.
 #
 # 2. MERGE GUARD (deny / pass / ask): fires before `gh pr merge` and
 #    checks the PR's review threads itself (`D-031`, `PLZG-278`).
@@ -59,32 +63,44 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # ===================================================================
 
 # --- gh pr view --comments redirect (wrong tool) — DENY ---
-# One pass over the command string that evaluates nothing. It follows
-# single quotes, double quotes and backslash escapes, so a word keeps its
-# literal value after quote removal, and it ends a command only outside
-# quotes: at `;`, `&`, `|`, a newline, a subshell's parenthesis, or the
-# start or end of `$(...)`, backticks and `<(...)` — the first two also
-# inside double quotes, where the shell runs them. So a `gh pr comment
-# --body '...'` that only quotes the phrase "gh pr view --comments" is one
-# argument, not a view (PLZG-226), while `--comments="false"` is the value
-# `false` and `"--comments"` is the flag. Unquoted redirections (`>out`,
-# `2>&-`, `&>log`, `> >(cat)`) and here-document bodies are left out, and
-# a flag after one is still read. A parenthesis after text in its word
-# does not end the command: `name=(...)` is an array literal and so text,
-# while `+(...)` or `!(...)` is read as commands. Inside `${...}` it is
-# text.
+# Two verdicts. The pass below reads the command's words, evaluating
+# nothing, and denies a `gh pr view` it finds with --comments on.
+# PV_DEV_RE is the test this hook had before PLZG-226; it matches the
+# phrase anywhere on a line, quoted text included. The rule:
+#   - the pass denies                        -> deny
+#   - PV_DEV_RE matches, the pass allows     -> deny, unless the whole
+#                                               command is simple
+#   - neither                                -> no decision here
+# Simple is a positive list, and the pass clears pv_simple at anything
+# else: plain words, single and double quotes, backslash escapes, `;`,
+# `&&`, `||`, `|`, newlines, redirections to a file or descriptor (`<`,
+# `>`, `>>`, `>|`, `<>`, `<&`, `>&`, `&>`, `&>>`, with a descriptor
+# number), and on a `gh` command a here-document with a quoted delimiter,
+# one to a line, closed by its terminator. A plain word is ASCII letters,
+# digits and `_.,/:=+@%^~*?![]-`. Not simple: any `$`, a backtick,
+# `<(...)`, a parenthesis, a brace, a lone `&`, a comment, a here-string,
+# an unquoted here-document delimiter, a here-document on another
+# command, a `{name}` descriptor, an unclosed quote, a control or
+# non-ASCII byte outside quotes, a keyword first in a command (`if`,
+# `for`, `case`, `time`, `coproc`, `function`, `!`, `[[` and their kin),
+# and a command over PV_MAX characters, which the pass does not read.
+#
+# So in a simple command a `gh pr comment --body '...'` that only quotes
+# the phrase is one argument, not a view (PLZG-226), `--comments="false"`
+# is the value `false`, and a flag that is another flag's value is no
+# flag. Everything else PV_DEV_RE denied is still denied, and outside the
+# simple grammar the pass can only add a deny (`-wc`, `"--comments"`,
+# `$(gh pr view 5 -c)`). It follows quotes and escapes, so a word keeps
+# its literal value after quote removal, and ends a command at `;`, `&`,
+# `|`, a newline, a subshell's parenthesis, or the start or end of
+# `$(...)`, backticks and `<(...)`. Redirections and here-document bodies
+# are left out, and a flag after one is still read.
 #
 # Bounded on purpose — this is a nudge, not a parser. Only a command whose
 # own first word is `gh` is read, after VAR=value prefixes and shell
-# keywords such as `do` and `time -p`; the arguments of any other command
-# are never commands, so `echo`, `xargs`, `ssh`, `eval` and `bash -c` are
-# not read. Nothing is expanded, so a variable, a glob or `-{c,w}` is
-# never a flag, an array literal is never a command even when it is run
-# later, and `$'...'` is not decoded. A short bundle holding an expansion
-# (`-"$x"`, `-c$x`) is not read at all, since what it becomes is unknown.
-# Inside `${...}` only parentheses and `#` are followed: `;`, `&` or `|`
-# there still ends the command. A function body is read where it is
-# defined, called or not.
+# keywords; the arguments of any other command are never commands, so in
+# a simple command a view run through `echo`, `xargs`, `ssh`, `eval` or
+# `bash -c` is not denied. Nothing is expanded.
 
 # 0 for a pflag true spelling. A false spelling, a value gh rejects
 # (`maybe`) and a value this hook cannot read (`$FLAG`, `$'...'`) all
@@ -101,12 +117,13 @@ pv_true() {
 # before `--` wins: `-c --comments=false` is a plain view. -R, -q and -t
 # take a value, so a `c` after one of them in a bundle such as `-Rc` is
 # that value; -w and -c are booleans and bundle (`-wc`). A bundle is read
-# only when every character before a value is one of those five: gh
-# rejects any other, and an expansion there (`-"$x"`, `-c$x`) cannot be
-# read, so neither turns --comments on. Flags may stand before `pr` or
+# only when every letter before a value is one of those five. gh rejects
+# any other letter, and an expansion among the letters (`-"$x"`, `-c$x`)
+# cannot be read, so such a bundle turns nothing on; an expansion in a
+# value (`-cR"$repo"`) is only a value. Flags may stand before `pr` or
 # `view`, as in `gh -R owner/repo pr view`.
 pv_view() {
-  local tok rest ch on skip=0 want=0 n=0
+  local tok rest run on skip=0 want=0 n=0
   for tok in "$@"; do
     if [ "$skip" -eq 1 ]; then
       skip=0
@@ -123,28 +140,22 @@ pv_view() {
       --*) ;;
       -?*)
         rest="${tok#-}"
+        run="${rest%%[!cw]*}"
+        rest="${rest:${#run}}"
         on="$want"
-        while [ -n "$rest" ]; do
-          ch="${rest:0:1}"
-          rest="${rest:1}"
-          case "$ch" in
-            c)
-              on=1
-              if [ "${rest:0:1}" = "=" ]; then
-                pv_true "${rest:1}" || on=0
-                break
-              fi
-              ;;
-            w)
-              [ "${rest:0:1}" != "=" ] || break
-              ;;
-            R | q | t)
-              [ -n "$rest" ] || skip=1
-              break
-              ;;
-            *) continue 2 ;;
-          esac
-        done
+        [[ "$run" != *c* ]] || on=1
+        case "$rest" in
+          '') ;;
+          =*)
+            if [ "${run: -1}" = "c" ]; then
+              on=0
+              ! pv_true "${rest:1}" || on=1
+            fi
+            ;;
+          [Rqt]) skip=1 ;;
+          [Rqt]*) ;;
+          *) continue ;;
+        esac
         want="$on"
         ;;
       *)
@@ -162,13 +173,43 @@ pv_view() {
   return 0
 }
 
-PV_WORD_END=$'[ \t\n;|&()`#\\\\\'"$<>}]*'
+# A plain word character, and the rest of the text from the first one
+# that is not: a blank, an operator, a quote, a control or non-ASCII byte.
+PV_PLAIN='[]A-Za-z0-9_.,/:=+@%^~*?![-]'
+PV_WORD_END='[!]A-Za-z0-9_.,/:=+@%^~*?![-]*'
 PV_FD='^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$'
+PV_CHUNK=1024
+PV_MAX=65536
+# The deny test this hook had before PLZG-226, kept as the second verdict.
+PV_DEV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments|-c)([[:space:]]|$)'
+
+# Moves the next piece of the command into pv_s, the window the pass reads
+# from, so that no step copies more than the window. 1 at the end.
+pv_more() {
+  local piece="${pv_buf:pv_off:PV_CHUNK}"
+  [ -n "$piece" ] || return 1
+  pv_s+="$piece"
+  pv_off=$((pv_off + ${#piece}))
+}
+
+# Grows the window until it holds a character of the bracket pattern $1,
+# or the command ends.
+pv_need() {
+  # shellcheck disable=SC2295
+  while [[ "$pv_s" != *$1* ]]; do
+    pv_more || return 0
+  done
+}
 
 # Command position: VAR=value prefixes and shell keywords, then gh. Three
 # keywords bring words of their own: `time` its `-p` and `--`, `function`
-# a name, and `coproc` a name before `{`. Nothing else is stepped over.
+# a name, and `coproc` a name before `{`, `if`, `while` or `until`.
+# Nothing else is stepped over. A keyword first is not simple.
 pv_command() {
+  case "$1" in
+    if | then | elif | else | fi | for | select | while | until | do | done | \
+      case | esac | coproc | function | time | '!' | '[[') pv_simple=0 ;;
+  esac
   while [ "$#" -gt 0 ]; do
     case "$1" in
       [A-Za-z_]*=* | if | then | elif | else | do | while | until | '!' | '{') shift ;;
@@ -183,7 +224,9 @@ pv_command() {
         ;;
       coproc)
         shift
-        [ "${2:-}" != "{" ] || shift
+        case "${2:-}" in
+          '{' | if | while | until) shift ;;
+        esac
         ;;
       gh | */gh)
         shift
@@ -196,16 +239,20 @@ pv_command() {
   return 0
 }
 
-# Reads pv_s up to the terminator $1 — `)` or a backtick for a
+# Reads the command up to the terminator $1 — `)` or a backtick for a
 # substitution, empty for the whole text. A substitution is read as
 # commands of its own; the word it stands in keeps a `$` for it and goes
 # on after it. With $2 set the words are text and form no command, but a
-# substitution among them still does.
+# substitution among them still does. Whatever is outside the simple
+# grammar clears pv_simple.
 pv_scan() {
-  [ "$pv_depth" -lt 32 ] || return 0
+  if [ "$pv_depth" -ge 32 ]; then
+    pv_simple=0
+    return 0
+  fi
   local pv_depth=$((pv_depth + 1))
-  local end="$1" ch run rest word="" has=0 dq=0 act redir=0 next doc=""
-  local text="${2:-}" brace=0
+  local end="$1" ch run rest k word="" has=0 dq=0 act redir=0 next doc=""
+  local text="${2:-}" brace=0 fed=0
   local -a words=()
   while [ "$pv_deny" -eq 0 ]; do
     # act — 1: end of word · 2: end of command · 3: end of this scan
@@ -214,10 +261,12 @@ pv_scan() {
     next=""
     # Inside double quotes only `"`, `\`, `$` and a backtick are special.
     if [ "$dq" -eq 1 ]; then
+      pv_need '["\\$`]'
       run="${pv_s%%[\"\\\$\`]*}"
       word+="$run"
       pv_s="${pv_s:${#run}}"
     fi
+    [ "${#pv_s}" -ge 8 ] || pv_more || :
     ch="${pv_s:0:1}"
     pv_s="${pv_s:1}"
     # Inside an unquoted `${...}` a parenthesis or `#` is text.
@@ -227,22 +276,35 @@ pv_scan() {
       continue
     fi
     case "$ch" in
-      '') act=3 ;;
+      '')
+        act=3
+        [ "$dq" -eq 0 ] || pv_simple=0
+        ;;
       ' ' | $'\t') act=1 ;;
-      $'\n' | ';' | '|') act=2 ;;
+      $'\n' | ';') act=2 ;;
+      '|')
+        act=2
+        [ "${pv_s:0:1}" != "|" ] || pv_s="${pv_s:1}"
+        ;;
       '&')
         act=2
-        if [ "${pv_s:0:1}" = ">" ]; then
-          act=1
-          pv_s="${pv_s#>}"
-          pv_s="${pv_s#>}"
-          next=1
-        fi
+        case "${pv_s:0:1}" in
+          '&') pv_s="${pv_s:1}" ;;
+          '>')
+            act=1
+            pv_s="${pv_s#>}"
+            pv_s="${pv_s#>}"
+            next=1
+            ;;
+          *) pv_simple=0 ;;
+        esac
         ;;
       '(')
         # After text in its word `(` does not end the command, unless it
         # is the `()` of a function. `name=(...)` is an array literal, so
         # text; `!(...)` may be a pattern or a subshell, so it is read.
+        pv_simple=0
+        pv_need $'[! \t]'
         run="${pv_s%%[! $'\t']*}"
         if [ "$has" -eq 0 ] || [ "${pv_s:${#run}:1}" = ")" ]; then
           act=2
@@ -255,15 +317,18 @@ pv_scan() {
         fi
         ;;
       '}')
+        pv_simple=0
         [ "$has" -ne 0 ] || has=1
         word+="}"
         [ "$brace" -eq 0 ] || brace=$((brace - 1))
         ;;
       ')')
+        pv_simple=0
         act=2
         [ "$end" != ")" ] || act=3
         ;;
       '`')
+        pv_simple=0
         if [ "$end" = '`' ]; then
           act=3
         else
@@ -276,6 +341,8 @@ pv_scan() {
         if [ "$has" -ne 0 ]; then
           word+="#"
         else
+          pv_simple=0
+          pv_need $'[\n]'
           pv_s="${pv_s#"${pv_s%%$'\n'*}"}"
         fi
         ;;
@@ -285,6 +352,8 @@ pv_scan() {
         ;;
       "'")
         has=2
+        pv_need "[']"
+        [[ "$pv_s" == *\'* ]] || pv_simple=0
         run="${pv_s%%\'*}"
         word+="$run"
         pv_s="${pv_s:${#run}+1}"
@@ -304,6 +373,7 @@ pv_scan() {
       '$')
         # The word keeps the `$`, so what the shell would put there is
         # never read as a flag or as a boolean. `$'...'` is skipped whole.
+        pv_simple=0
         has=2
         word+="\$"
         if [ "${pv_s:0:1}" = "(" ]; then
@@ -314,8 +384,10 @@ pv_scan() {
         elif [ "$dq${pv_s:0:1}" = "0'" ]; then
           pv_s="${pv_s:1}"
           while :; do
+            pv_need "['\\\\]"
             pv_s="${pv_s#"${pv_s%%[\'\\]*}"}"
             [ "${pv_s:0:1}" = "\\" ] || break
+            [ "${#pv_s}" -ge 2 ] || pv_more || :
             pv_s="${pv_s:2}"
           done
           pv_s="${pv_s:1}"
@@ -324,6 +396,7 @@ pv_scan() {
       '<' | '>')
         if [ "${pv_s:0:1}" = "(" ]; then
           # A process substitution is part of its word, as `$(...)` is.
+          pv_simple=0
           has=2
           word+="\$"
           pv_s="${pv_s:1}"
@@ -339,7 +412,10 @@ pv_scan() {
           fi
           next=1
           case "$ch${pv_s:0:2}" in
-            '<<<') pv_s="${pv_s:2}" ;;
+            '<<<')
+              pv_simple=0
+              pv_s="${pv_s:2}"
+              ;;
             '<<-')
               pv_s="${pv_s:2}"
               next="-"
@@ -350,6 +426,7 @@ pv_scan() {
               ;;
             '<&'* | '>&'*)
               pv_s="${pv_s:1}"
+              pv_need $'[! \t]'
               run="${pv_s%%[! $'\t']*}"
               if [ "${pv_s:${#run}:1}" = "-" ]; then
                 pv_s="${pv_s:${#run}+1}"
@@ -362,7 +439,8 @@ pv_scan() {
         ;;
       *)
         [ "$has" -ne 0 ] || has=1
-        # shellcheck disable=SC2295
+        # shellcheck disable=SC2053,SC2295
+        [[ "$ch" == $PV_PLAIN ]] || pv_simple=0
         run="${pv_s%%$PV_WORD_END}"
         word+="$ch$run"
         pv_s="${pv_s:${#run}}"
@@ -373,7 +451,12 @@ pv_scan() {
         case "$redir" in
           0) words+=("$word") ;;
           1) ;;
-          *) doc="$redir$word" ;;
+          *)
+            # Simple only with a quoted delimiter, one to a line, on gh.
+            [ "$has" -eq 2 ] && [ -z "$doc" ] || pv_simple=0
+            [ "$pv_nodoc" -eq 1 ] || doc="$redir$word"
+            fed=1
+            ;;
         esac
         redir=0
       fi
@@ -383,21 +466,33 @@ pv_scan() {
     [ -z "$next" ] || redir="$next"
     [ "$act" -ge 2 ] || continue
     [ -n "$text" ] || [ "${#words[@]}" -eq 0 ] || pv_command "${words[@]}"
+    case "$fed:${words[0]:-}" in
+      1:gh | 1:*/gh | 0:*) ;;
+      *) pv_simple=0 ;;
+    esac
+    fed=0
     words=()
     redir=0
     [ "$act" -lt 3 ] || return 0
     # A here-document body starts on the next line and is text. Without
-    # its terminator line nothing is skipped, so no later command hides.
+    # its terminator line nothing is skipped, so no later command hides:
+    # the pass goes back to the body's start and follows no further
+    # here-document.
     if [ "$ch" = $'\n' ] && [ -n "$doc" ]; then
-      rest="$pv_s"
-      while [ -n "$rest" ]; do
-        run="${rest%%$'\n'*}"
-        rest="${rest:${#run}+1}"
-        [ "${doc:0:1}" != "-" ] || run="${run#"${run%%[!$'\t']*}"}"
-        if [ "$run" = "${doc:1}" ]; then
-          pv_s="$rest"
+      k=$((pv_off - ${#pv_s}))
+      while :; do
+        pv_need $'[\n]'
+        if [ -z "$pv_s" ]; then
+          pv_s=""
+          pv_off="$k"
+          pv_nodoc=1
+          pv_simple=0
           break
         fi
+        run="${pv_s%%$'\n'*}"
+        pv_s="${pv_s:${#run}+1}"
+        [ "${doc:0:1}" != "-" ] || run="${run#"${run%%[!$'\t']*}"}"
+        [ "$run" != "${doc:1}" ] || break
       done
       doc=""
     fi
@@ -405,11 +500,22 @@ pv_scan() {
   return 0
 }
 
-# Byte-wise: every character the pass acts on is ASCII.
+# Byte-wise: every character the pass acts on is ASCII. Past PV_MAX the
+# pass is skipped, so the old test alone decides.
 pv_deny=0
-pv_depth=0
-pv_s="$cmd"
-LC_ALL=C pv_scan ''
+pv_simple=0
+if [ "${#cmd}" -le "$PV_MAX" ]; then
+  pv_simple=1
+  pv_depth=0
+  pv_nodoc=0
+  pv_buf="$cmd"
+  pv_off=0
+  pv_s=""
+  LC_ALL=C pv_scan ''
+fi
+if [ "$pv_deny" -eq 0 ] && [ "$pv_simple" -eq 0 ] && grep -Eq "$PV_DEV_RE" <<<"$cmd"; then
+  pv_deny=1
+fi
 if [ "$pv_deny" -eq 1 ]; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use gh api instead -- gh pr view --comments misses review-body comments and suppressed co-pilot reviews","additionalContext":"WRONG TOOL: `gh pr view --comments` only shows issue-style comments, NOT inline review comments or suppressed co-pilot reviews. Use ALL THREE gh api endpoints (add `--paginate` to each so nothing past page 1 is missed): `gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments` (inline diff comments), `gh api --paginate repos/{owner}/{repo}/issues/{number}/comments` (top-level conversation comments), and `gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews` (submitted review summaries -- prose feedback in a review `.body` with no inline comments appears in NONE of the others; check both `.body` and `.state`)."}}

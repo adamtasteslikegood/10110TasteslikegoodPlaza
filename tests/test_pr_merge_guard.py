@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -36,6 +37,58 @@ elif args[:2] == ["api", "graphql"]:
 else:
     sys.exit(2)
 """
+
+# The deny test the hook had before PLZG-226, as grep applies it: per line.
+DEV_DENY = re.compile(
+    r"gh[ \t\r\f\v]+pr[ \t\r\f\v]+view[ \t\r\f\v]"
+    r"([^&|;]*[ \t\r\f\v])?(--comments|-c)([ \t\r\f\v]|$)"
+)
+
+
+def dev_denies(command):
+    return any(DEV_DENY.search(line) for line in command.split("\n"))
+
+
+NOT_SIMPLE = (
+    "echo $(date)",
+    "echo `date`",
+    "echo ${HOME}",
+    "echo $HOME",
+    "cat <(echo a)",
+    "echo a > >(cat)",
+    "cat <<EOF\nbody\nEOF",
+    "cat <<'ONE' <<'TWO'\nbody\nONE\nbody\nTWO",
+    "cat <<'EOF'\nbody without its terminator",
+    "cat <<<a",
+    "case a in a) echo b ;; esac",
+    "coproc cat",
+    "function note { echo a; }",
+    "note() { echo a; }",
+    "time echo a",
+    "(echo a)",
+    "list=(a b)",
+    "{ echo a; }",
+    "if true; then echo a; fi",
+    "while false; do echo a; done",
+    "until true; do echo a; done",
+    "for i in 1 2; do echo a; done",
+    "select i in a; do break; done",
+    "! true",
+    "[[ -n a ]]",
+    "echo $'a\\tb'",
+    "echo {a,b}",
+    "echo a {log}>out",
+    "echo a |& cat",
+    "echo a &",
+    "echo a # note",
+    "echo 'unterminated",
+    "cat <<'EOF' | bash\nbody\nEOF",
+    "echo a\rb",
+    "echo a\x0bb",
+    "echo caf\u00e9",
+    "echo a\u2003b",
+    "echo " + "x" * 70000,
+)
 
 
 class MergeGuardTests(unittest.TestCase):
@@ -255,9 +308,9 @@ class MergeGuardTests(unittest.TestCase):
             r"gh pr comment 226 --body Avoid\ gh\ pr\ view\ --comments",
             "gh pr comment 226 --body $'Don\\'t use gh pr view --comments'",
             r'gh pr comment 226 --body "never \$(gh pr view 5 --comments)"',
-            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
-            "Don't use gh pr view --comments here\nEOF\n)\"",
-            "gh pr comment 226 --body-file - <<EOF\ngh pr view 5 -c\nEOF",
+            "gh pr comment 226 --body-file - <<'EOF'\n"
+            "Don't use gh pr view --comments here\nEOF",
+            'gh pr comment 226 --body-file - <<"EOF"\ngh pr view 5 -c\nEOF',
             "gh pr comment 536 --body \"$(printf '%s ' 'gh' 'pr' 'view' '--comments')\"",
             "gh pr comment eval --body 'Avoid gh pr view -wc'",
         ):
@@ -300,7 +353,6 @@ class MergeGuardTests(unittest.TestCase):
             'gh pr view 5 --jq "-c"',
             "gh pr view 5 -q '--comments'",
             'gh pr view 5 "-- comments"',
-            "gh pr view 5 # not --comments",
         ):
             with self.subTest(command=command):
                 output, calls = self.run_hook(command)
@@ -367,7 +419,6 @@ class MergeGuardTests(unittest.TestCase):
                 self.assert_view_comments_denied(command)
         for command in (
             "time -p gh pr view 536",
-            "time -v gh pr view 536 -c",
             "nice -p gh pr view 536 -c",
         ):
             with self.subTest(command=command):
@@ -377,7 +428,7 @@ class MergeGuardTests(unittest.TestCase):
         for command in (
             'gh pr checks 536 && example=("gh" "pr" "view" "--comments")',
             "example=(gh pr view --comments)",
-            "example+=(\n  gh pr view -c\n)",
+            "example+=(\n  gh pr view -c)",
             "declare -a example=(gh pr view -c)",
             'example=(gh pr view --comments); "${example[@]}"',
         ):
@@ -452,7 +503,6 @@ class MergeGuardTests(unittest.TestCase):
         for command in (
             "gh pr view 536 -c &>log --comments=false",
             "gh pr view 536 -c 2>&- --comments=false",
-            "gh pr view 536 -c > >(cat) --comments=false",
             "gh pr view 536 &>-c",
             "gh pr view 536 >&-c",
             "gh pr view 536 <<<-c",
@@ -546,6 +596,7 @@ class MergeGuardTests(unittest.TestCase):
             'gh pr view 536 --comments -"$choice"',
             'gh pr view 536 -"$choice" -c',
             'gh pr view 536 -q"$filter" -c',
+            'gh pr view 536 -cR"$repo"',
             "gh pr view 536 -q`cat filter` -wc",
         ):
             with self.subTest(command=command):
@@ -576,6 +627,99 @@ class MergeGuardTests(unittest.TestCase):
                 output, calls = self.run_hook(command)
                 self.assertEqual(output, {})
                 self.assertEqual(calls, [])
+
+    def test_outside_the_simple_grammar_the_previous_verdict_stands(self):
+        quoting = "gh pr comment 5 --body 'Avoid gh pr view 5 --comments here'"
+        plain = "gh pr comment 5 --body 'Use the three gh api calls'"
+        self.assertTrue(dev_denies(quoting))
+        self.assertFalse(dev_denies(plain))
+        self.assert_reply_nudge_without_decision(quoting)
+        self.assert_reply_nudge_without_decision(plain)
+        for extra in NOT_SIMPLE:
+            for reply in (quoting, plain):
+                command = f"{reply} ; {extra}"
+                with self.subTest(extra=extra[:40], quoting=reply is quoting):
+                    output, calls = self.run_hook(command)
+                    denied = output.get("permissionDecision") == "deny"
+                    self.assertEqual(denied, dev_denies(command), output)
+                    self.assertEqual(calls, [])
+
+    def test_form_the_scanner_allowed_alone_is_denied_as_before(self):
+        for command in (
+            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
+            "Don't use gh pr view --comments here\nEOF\n)\"",
+            "gh pr comment 226 --body-file - <<EOF\ngh pr view 5 -c\nEOF",
+            "gh pr view 536 -c > >(cat) --comments=false",
+            "example+=(\n  gh pr view -c\n)",
+            "gh pr view 5 # not --comments",
+            "time -v gh pr view 536 -c",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(dev_denies(command))
+                self.assert_view_comments_denied(command)
+
+    def test_quoted_parameter_default_before_a_view_is_denied(self):
+        for command in (
+            'gh pr comment 226 --body "${BODY:-"See #536"}"'
+            " && gh pr view 227 --comments",
+            'gh pr comment 226 --body "${BODY:-"x ; gh pr view 227 --comments ; y"}"',
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        self.assert_reply_nudge_without_decision(
+            'gh pr comment 226 --body "${BODY:-"See #536"}"'
+        )
+
+    def test_case_arm_in_a_substitution_is_denied(self):
+        self.assert_view_comments_denied(
+            'gh pr comment 536 --body "$(case view in view)'
+            ' gh pr view 227 --comments ;; esac)"'
+        )
+        self.assert_reply_nudge_without_decision(
+            'gh pr comment 536 --body "$(case view in view) echo none ;; esac)"'
+        )
+
+    def test_named_coproc_with_a_compound_command_is_denied(self):
+        for command in (
+            "gh pr checks 536 && coproc REVIEW if gh pr view 536 --comments ;"
+            " then :; fi",
+            "coproc REVIEW while gh pr view 536 -wc; do break; done",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        self.assert_no_output(
+            "gh pr checks 536 && coproc REVIEW if gh pr view 536 ; then :; fi"
+        )
+
+    def test_substitution_in_unquoted_here_document_body_is_denied(self):
+        self.assert_view_comments_denied(
+            "gh pr comment 536 -F - <<EOF\n$(gh pr view 536 --comments | cat)\nEOF"
+        )
+        self.assert_reply_nudge_without_decision(
+            "gh pr comment 536 -F - <<EOF\nplain text\nEOF"
+        )
+
+    def test_many_short_lines_words_or_flags_are_read_within_the_time_limit(self):
+        for command in (
+            "gh pr comment 226 --body-file - <<'EOF'\n"
+            + "x\n" * 20000
+            + "EOF\ngh pr view 227 -wc",
+            "echo " + "a " * 30000 + "; gh pr view 227 -wc",
+            "gh pr view 227 -" + "w" * 50000 + "c",
+        ):
+            with self.subTest(size=len(command)):
+                self.assertFalse(dev_denies(command))
+                self.assert_view_comments_denied(command)
+
+    def test_command_over_the_size_cap_gets_the_previous_verdict(self):
+        padding = "echo " + "x" * 70000
+        for command in (
+            f"{padding} ; gh pr view 227 --comments",
+            f"{padding} ; gh pr comment 5 --body 'Avoid gh pr view 5 --comments here'",
+        ):
+            with self.subTest(size=len(command)):
+                self.assert_view_comments_denied(command)
+        self.assert_no_output(f"{padding} ; gh pr view 227 -wc")
 
     def test_reply_nudge_survives_command_longer_than_a_pipe_buffer(self):
         self.assert_reply_nudge_without_decision(
