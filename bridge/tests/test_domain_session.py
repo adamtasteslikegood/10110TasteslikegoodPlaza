@@ -11,9 +11,10 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 
+from bridge import project_files, project_memory
 from bridge.config import default_config
 from bridge.domain_session import DomainSession
-from bridge.project_memory import MemorySaveResult
+from bridge.project_memory import MemorySaveResult, TurnIntent
 from bridge.readiness import owned_io
 from bridge.tests.domain_fakes import (
     FakeProjectService,
@@ -72,6 +73,56 @@ def unhurried_memory(monkeypatch):
     )
     monkeypatch.setattr("bridge.project_memory.time", clock)
     monkeypatch.setattr("bridge.project_files.time", clock)
+
+
+def save_across_slow_writes(tmp_path, monkeypatch):
+    """Finish a turn while a hand-stepped real clock jumps 1.5 s in each write.
+
+    Returns the save result and, per write, how far the clock moved for the
+    store and for the lock wait in project_files.
+    """
+    service = FakeProjectService(tmp_path)
+    try:
+        turn = TurnIntent(
+            "turn", "request", service.owner_run_id, "builder", None, None, "task"
+        )
+        service.memory.begin_turn(turn)
+        real = [time.monotonic()]
+        monkeypatch.setattr(time, "monotonic", lambda: real[0])
+        write = project_files.atomic_replace
+        moved = []
+
+        def slow(path, data):
+            clocks = project_memory.time.monotonic, project_files.time.monotonic
+            before = [clock() for clock in clocks]
+            real[0] += 1.5
+            moved.append([clock() - was for clock, was in zip(clocks, before)])
+            write(path, data)
+
+        monkeypatch.setattr(project_files, "atomic_replace", slow)
+        result = service.memory.finish_turn(
+            turn.turn_id, outcome="success", output="ok", delta=None
+        )
+        return result, moved
+    finally:
+        service.close()
+
+
+def test_slow_write_misses_the_deadline_at_real_speed(tmp_path, monkeypatch):
+    """The failure the order tests are kept away from, without sleeping."""
+    result, moved = save_across_slow_writes(tmp_path, monkeypatch)
+    assert not result.saved and result.error_type == "memory_deadline"
+    assert moved == [pytest.approx([1.5, 1.5])]
+
+
+def test_unhurried_memory_lets_the_same_slow_writes_save(
+    unhurried_memory, tmp_path, monkeypatch
+):
+    """The store and its lock wait both see 1.5 s of real time as 1.5 / 60 s."""
+    result, moved = save_across_slow_writes(tmp_path, monkeypatch)
+    assert result.saved and result.error_type is None
+    assert len(moved) > 1
+    assert moved == [pytest.approx([1.5 / 60, 1.5 / 60])] * len(moved)
 
 
 @pytest.mark.asyncio

@@ -28,6 +28,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   fix is test-only: both modules are guarded sources, so changing them would
   stale the committed M12 guard evidence. The deadline itself stays covered by
   `test_project_memory.py` and `test_short_lock_contention.py`.
+- Two tests pin the fixture without sleeping. A hand-stepped clock jumps
+  1.5 s inside each memory write: at real speed the save ends
+  `memory_deadline`, and under the fixture the store and the lock wait each
+  see 1.5 / 60 s and the save succeeds.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
