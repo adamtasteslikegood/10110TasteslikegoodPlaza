@@ -4,7 +4,7 @@ title: Decision review and owner questions for the operating-company direction
 tier: 4
 authority: research
 status: DRAFT
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [OPERATING-COMPANY-DIRECTION, DECISION-REGISTER, SPEC-DRIVERS-025, ROADMAP]

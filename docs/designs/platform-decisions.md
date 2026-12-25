@@ -4,12 +4,12 @@ title: Platform Decisions — engine, transport, data layer, licence, repo polic
 tier: 2
 authority: implementation
 status: ACTIVE
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 supersedes: []
-decides: [D-003, D-005, D-015, D-016, D-018, D-021, D-022, D-023, D-024, D-029, D-030, D-031, D-032, D-034, D-035, D-036, D-037, D-038, D-039, D-041, D-042, D-043, D-044]
+decides: [D-003, D-005, D-015, D-016, D-018, D-021, D-022, D-023, D-024, D-029, D-030, D-031, D-032, D-034, D-035, D-036, D-037, D-038, D-039, D-041, D-042, D-043, D-044, D-045]
 enforcement: asserted
 gates: [Validate Specs:live]
 weakest_claim: Nine of these were already made, already evidenced,
@@ -17,7 +17,7 @@ weakest_claim: Nine of these were already made, already evidenced,
 
 # Platform Decisions
 
-> **One line:** the twenty-three project-level decisions (twenty-two not
+> **One line:** the twenty-four project-level decisions (twenty-three not
 > superseded; `D-030` is, and `D-044` is not yet in effect) that are neither concept nor
 > prototype design — engine, bridge boundary, transport, data layer, licence, and
 > repository policy — and the document entitled to originate them.
@@ -60,6 +60,10 @@ are now documented in [Quick start](../../QUICKSTART.md).
 approval, 2026-10-21. They extend the configuration/workspace and project-state
 contracts; the implementation plan is owner-approved for subagent-driven execution and runtime acceptance is not
 claimed by this ratification.
+
+`D-045` follows in doc set 0.2.20 on the owner's ruling of 2026-12-25
+(`PLZG-386`). It amends `D-035` for the relay's settings only and does not claim
+that the behaviour it allows has shipped.
 
 ### Approved M13 successor contract — October 26, 2026
 
@@ -402,6 +406,11 @@ D-009, preserving SB-08 arrival and SB-09 first delegation. Second-department
 playability and concurrent execution require separate evidence.
 
 ### `D-035` — Centralized non-secret bridge configuration (M10)
+
+**Amended by `D-045` (owner ruling 2026-12-25, doc set 0.2.20):** the relay's
+address and Access credential may also be read from a per-user file outside the
+repository. Everything else below holds, including that this config and the
+effective-settings manifest never carry a credential.
 
 **Approved policy, not a runtime completion claim.** Ratified from the
 owner-approved `BRIDGE-PLATFORM-DESIGN` §5 on 2026-10-18.
@@ -750,6 +759,39 @@ cross-platform disagreement be settled without a full investigation at every
 status check. The contract itself belongs to td2do; this decision records only
 what the Plaza will treat as the record.
 
+### `D-045` — Relay settings may come from a per-user file; the default is per user
+
+Owner ruling 2026-12-25 (`PLZG-386`), made on review of `PLZG-369`. **Authorizes
+the behaviour; not a claim that it has shipped.** Amends `D-035`.
+
+- **What is allowed.** The bridge may read the relay address and its Access
+  credential from a per-user file outside the repository:
+  `~/.config/plaza/relay.env`, or `relay-local.env` beside it for a local relay.
+- **When the file is in use.** In the default `on` mode, the board, address
+  and Access credential come together from the environment if it names a
+  board (nonblank `RELAY_WORK_REPO`), otherwise from `relay.env`. The bridge
+  does not fill gaps in those three settings from the other source. In `local`
+  mode it uses `relay-local.env` for all three.
+- **What does not change.** Credentials are still never accepted in
+  `bridge/config.json`, or in a file selected by `BRIDGE_CONFIG_PATH`, and are
+  never written into the effective-settings manifest. No other credential gains
+  a file by this decision; for everything else `D-035`'s "existing environment
+  credential bindings" stands.
+- **The default is per user, not per project.** Every bridge that user starts
+  with the file in use claims on the one board the file names. After each Run
+  it sends that board the workspace branch, its commit and a step line of at
+  most 300 characters: the Run's status and reason, then the start of its task.
+  A bridge started for a second project therefore appears on the same board.
+- **Opt-out.** `PLAZA_RELAY=off` turns claims off for that bridge.
+
+Why: with the environment as the only source, claims were on only when the
+bridge was started from a shell that already held the relay variables, and
+`PLZG-369` makes the relay the default. That needs a source that does not
+depend on the shell. A credential file is a source `D-035` did not allow, and
+a per-user file reaches every project the user works on; the owner accepted
+both, as built. Under `D-043` a change to credentials waits for the owner;
+this is that ruling.
+
 ## 4. Adding a decision here
 
 Same procedure as any entitled document —
@@ -761,4 +803,4 @@ not here. Add the `D-nnn` to this file's `decides:` list and to
 `scripts/validate_specs.py` fails the build if the two disagree, and now also fails
 if a document declares `decides:` without an authority licensed to originate.
 
-*Doc set version: 0.2.19 · Last updated: December 2026*
+*Doc set version: 0.2.20 · Last updated: December 2026*
