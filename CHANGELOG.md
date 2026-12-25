@@ -22,9 +22,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - The PLZG-303 `User-Agent` fix was already upstream in codex-pr-review-gate-cc
   (PR #63, `ae4db1d` and `08b9108`), but the vendored file's header still named
   PR #59 (`f10c59a`) and listed the fix as a local change "to be sent upstream".
-  The header now names main `08b9108` and lists one local change, the non-JSON
-  error contract in the docstring; the `User-Agent` comment is upstream's
-  wording. No code changes, so the next re-vendor keeps the fix.
+  The header now names main `08b9108` and lists one local change, the error
+  contract in the docstring; the `User-Agent` comment is upstream's wording. No
+  code changes in the client, so the next re-vendor keeps the fix.
+- That contract now states the order `_send` works in: any 5xx is `RelayDown`
+  whatever its body, and below 500 a body that isn't JSON is `RelayRefused`. A
+  test through the real client holds it: one HTML page is `RelayRefused` on 403
+  and `RelayDown` on 502, so a re-vendor that parses before reading the status
+  fails.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
