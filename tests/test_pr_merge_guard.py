@@ -287,9 +287,10 @@ class MergeGuardTests(unittest.TestCase):
         self.assert_reply_only(reply)
         self.assert_view_comments_denied(f"{reply}\ngh pr view 227 -wc")
         self.assert_view_comments_denied("gh pr view 536 " + " " * 62000 + "1 -wc")
-        self.assertEqual(
-            self.run_hook("gh pr view 536 2>&" + " " * 62000 + "1 -wc"), ({}, [])
+        self.assert_view_comments_denied(
+            "gh pr view 536 2>&" + " " * 62000 + "1 -wc\ngh pr view 227 --comments"
         )
+        self.assert_view_comments_denied("gh pr view 227 -c\n" + "x\n" * 200000)
 
 
 if __name__ == "__main__":
