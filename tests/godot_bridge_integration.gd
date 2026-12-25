@@ -13,7 +13,7 @@ var errors: Array[Dictionary] = []
 
 func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
-	get_tree().create_timer(20.0).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 20.0, func():
 		check(false, "integration watchdog expired")
 		finish()
 	)

@@ -103,9 +103,9 @@ async function created(fake?: FakeHost) {
 	return opened
 }
 
-async function started(fake?: FakeHost) {
+async function started(fake?: FakeHost, key?: string) {
 	const opened = await created(fake)
-	expect(await opened.stub.startRun("hello", false, 5)).toEqual({ run: 1 })
+	expect(await opened.stub.startRun("hello", false, 5, key)).toEqual({ run: 1, resumed: false })
 	return opened
 }
 
@@ -168,7 +168,7 @@ describe("Workspace start (I3)", () => {
 		fake.syncResult = { diverged: true, reason: "The clone and the branch on GitHub each have a commit the other lacks" }
 		expect(await stub.startRun("again", false, 5)).toBe("diverged")
 
-		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run: 1 })
+		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run: 1, resumed: false })
 		expect(fake.count("sync work")).toBe(1)
 		expect(fake.count("startTask")).toBe(1)
 		const read = await direct(stub, (w) => w.events(0))
@@ -201,7 +201,7 @@ describe("Workspace start (I3)", () => {
 		fake.startMode = "spawn-then-throw"
 		const { stub } = await created(fake)
 
-		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1, resumed: false })
 		expect((await stub.status()).state).toBe("running")
 		expect(await stub.startRun("again", false, 5)).toBe("busy")
 		expect(fake.count("startTask")).toBe(1)
@@ -391,7 +391,7 @@ describe("Workspace test-only routes", () => {
 		expect(fake.running).toBe(false)
 		expect(await stored(stub)).toMatchObject({ state: before.state, startedAt: before.startedAt })
 		expect(await stub.status()).toMatchObject({ state: "lost", error: "The container stopped before the run ended" })
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: false })
 		expect(fake.count("startFromImage")).toBe(2)
 	})
 
@@ -424,8 +424,8 @@ async function notices(stub: Stub): Promise<unknown[]> {
 }
 
 // A workspace whose first run ended and was pushed and snapshotted (snap-1).
-async function afterOneRun(fake = new FakeHost()) {
-	const opened = await started(fake)
+async function afterOneRun(fake = new FakeHost(), key?: string) {
+	const opened = await started(fake, key)
 	fake.finishTask(0, [resultLine])
 	expect(await opened.stub.status()).toMatchObject({ state: "succeeded" })
 	expect((await stored(opened.stub)).snapshot).toBe("snap-1")
@@ -447,7 +447,7 @@ describe("Workspace replaces an instance it cannot trust (Copilot C4)", () => {
 		expect((await stored(stub)).replaceInstance).toBeFalsy()
 
 		fake.startMode = "spawn"
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: false })
 		expect(fake.calls).toContain("startFromSnapshot snap-1")
 		expect(await stub.status()).toMatchObject({ state: "running", restored: "snapshot", uncommittedLost: false })
 	})
@@ -456,7 +456,7 @@ describe("Workspace replaces an instance it cannot trust (Copilot C4)", () => {
 		const { stub, fake } = await created()
 		fake.pidInvalid = true
 
-		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1, resumed: false })
 		expect(fake.calls.filter((c) => c.startsWith("signal"))).toEqual([])
 		const order = fake.calls.filter((c) => ["destroy", "startFromImage", "resetTask", "startTask"].includes(c))
 		expect(order).toEqual(["startFromImage", "destroy", "startFromImage", "resetTask", "startTask"])
@@ -469,7 +469,7 @@ describe("Workspace replaces an instance it cannot trust (Copilot C4)", () => {
 			record.task = { pid: 1, boot: fake.boot }
 		})
 
-		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1, resumed: false })
 		expect(fake.calls).not.toContain("signal 1 KILL")
 		expect(fake.count("destroy")).toBe(1)
 	})
@@ -489,7 +489,7 @@ describe("Workspace replaces an instance it cannot trust (Copilot C4)", () => {
 
 		fake.startMode = "spawn"
 		fake.snapshotDelayMs = 100
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: false })
 		expect(fake.count("destroy")).toBe(1)
 		expect(fake.count("clone work")).toBe(2)
 		expect(await stub.status()).toMatchObject({ restored: "branch", uncommittedLost: true })
@@ -525,14 +525,14 @@ describe("Workspace keeps an instance whose snapshot is pending for a read (PLZG
 describe("Workspace stale snapshot (Copilot C5)", () => {
 	it("restores the old snapshot after a run lost with its container, says the work was lost and starts a new conversation", async () => {
 		const { stub, fake } = await afterOneRun()
-		expect(await stub.startRun("second", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("second", false, 5)).toEqual({ run: 2, resumed: true })
 		expect((await stored(stub)).resumed).toBe(true)
 		fake.running = false
 
 		expect((await stub.status()).state).toBe("lost")
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotStale: true })
 
-		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3 })
+		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3, resumed: false })
 		expect(fake.calls).toContain("startFromSnapshot snap-1")
 		expect(await stub.status()).toMatchObject({ restored: "snapshot", uncommittedLost: true })
 		const record = await stored(stub)
@@ -558,7 +558,7 @@ describe("Workspace stale snapshot (Copilot C5)", () => {
 describe("Workspace conversation key", () => {
 	async function keyed(key: string, fake = new FakeHost()) {
 		const { stub } = await created(fake)
-		expect(await stub.startRun("hello", false, 5, key)).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5, key)).toEqual({ run: 1, resumed: false })
 		fake.finishTask(0, [resultLine])
 		return { stub, fake }
 	}
@@ -571,11 +571,11 @@ describe("Workspace conversation key", () => {
 	it("resumes the conversation for the same key and starts a new one for another", async () => {
 		const { stub, fake } = await keyed("a")
 		const first = (await stored(stub)).sessionId
-		expect(await stub.startRun("again", false, 5, "a")).toEqual({ run: 2 })
+		expect(await stub.startRun("again", false, 5, "a")).toEqual({ run: 2, resumed: true })
 		expect(await stored(stub)).toMatchObject({ resumed: true, sessionId: first, conversation: "a" })
 		fake.finishTask(0, [resultLine])
 
-		expect(await stub.startRun("other", false, 5, "b")).toEqual({ run: 3 })
+		expect(await stub.startRun("other", false, 5, "b")).toEqual({ run: 3, resumed: false })
 		const record = await stored(stub)
 		expect(record).toMatchObject({ resumed: false, conversation: "b" })
 		expect(record.sessionId).not.toBe(first)
@@ -585,7 +585,7 @@ describe("Workspace conversation key", () => {
 
 	it("keeps the stored key, and resumes, for a run with no key", async () => {
 		const { stub, fake } = await keyed("a")
-		expect(await stub.startRun("again", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("again", false, 5)).toEqual({ run: 2, resumed: true })
 		expect(await stored(stub)).toMatchObject({ resumed: true, conversation: "a" })
 		fake.finishTask(0, [resultLine])
 		expect(await stub.status()).toMatchObject({ conversation: "a" })
@@ -594,7 +594,7 @@ describe("Workspace conversation key", () => {
 	it("clears the stored key when a run starts a new conversation without one", async () => {
 		const { stub, fake } = await keyed("a")
 		const first = (await stored(stub)).sessionId
-		expect(await stub.startRun("new", true, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("new", true, 5)).toEqual({ run: 2, resumed: false })
 		const record = await stored(stub)
 		expect(record).toMatchObject({ resumed: false })
 		expect(record.sessionId).not.toBe(first)
@@ -605,11 +605,11 @@ describe("Workspace conversation key", () => {
 
 	it("does not resume the unkeyed conversation for the old key", async () => {
 		const { stub, fake } = await keyed("a")
-		expect(await stub.startRun("new", true, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("new", true, 5)).toEqual({ run: 2, resumed: false })
 		const unkeyed = (await stored(stub)).sessionId
 		fake.finishTask(0, [resultLine])
 
-		expect(await stub.startRun("again", false, 5, "a")).toEqual({ run: 3 })
+		expect(await stub.startRun("again", false, 5, "a")).toEqual({ run: 3, resumed: false })
 		const record = await stored(stub)
 		expect(record).toMatchObject({ resumed: false, conversation: "a" })
 		expect(record.sessionId).not.toBe(unkeyed)
@@ -618,7 +618,7 @@ describe("Workspace conversation key", () => {
 	it("starts a new conversation under the same key for a fresh run with that key", async () => {
 		const { stub, fake } = await keyed("a")
 		const first = (await stored(stub)).sessionId
-		expect(await stub.startRun("new", true, 5, "a")).toEqual({ run: 2 })
+		expect(await stub.startRun("new", true, 5, "a")).toEqual({ run: 2, resumed: false })
 		const record = await stored(stub)
 		expect(record).toMatchObject({ resumed: false, conversation: "a" })
 		expect(record.sessionId).not.toBe(first)
@@ -628,7 +628,7 @@ describe("Workspace conversation key", () => {
 
 	it("stores no key for a run refused as busy", async () => {
 		const { stub } = await created()
-		expect(await stub.startRun("hello", false, 5, "a")).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5, "a")).toEqual({ run: 1, resumed: false })
 		expect(await stub.startRun("again", false, 5, "b")).toBe("busy")
 		expect((await stored(stub)).conversation).toBe("a")
 	})
@@ -641,7 +641,7 @@ describe("Workspace conversation key", () => {
 			record.snapshot = undefined
 		})
 
-		expect(await stub.startRun("next", false, 5, "a")).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5, "a")).toEqual({ run: 2, resumed: false })
 		expect(await stub.status()).toMatchObject({ restored: "branch" })
 		expect((await stub.status()).conversation).toBeUndefined()
 		expect((await stored(stub)).resumed).toBe(false)
@@ -754,7 +754,7 @@ describe("Workspace ends every process of the agent's (PLZG-311)", () => {
 		expect(fake.calls.filter((c) => ["destroy", "resetTask", "startTask"].includes(c))).toEqual([])
 		expect(await stub.status()).toMatchObject({ state: "succeeded", run: 1 })
 
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		expect(fake.count("destroy")).toBe(0)
 	})
 
@@ -765,7 +765,7 @@ describe("Workspace ends every process of the agent's (PLZG-311)", () => {
 		fake.strays = 1
 		fake.calls.length = 0
 
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		expect(fake.calls.filter((c) => ["sweep", "sync work", "resetTask", "startTask", "destroy"].includes(c))).toEqual(["sweep", "sync work", "sweep", "resetTask", "startTask"])
 		expect(fake.strays).toBe(0)
 	})
@@ -777,7 +777,7 @@ describe("Workspace ends every process of the agent's (PLZG-311)", () => {
 		fake.sweepCleanNext = [false]
 		fake.calls.length = 0
 
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		const order = fake.calls.filter((c) => ["sweep", "destroy", "startFromSnapshot snap-1", "sync work", "resetTask", "startTask"].includes(c))
 		expect(order).toEqual(["sweep", "destroy", "startFromSnapshot snap-1", "sync work", "sweep", "resetTask", "startTask"])
 		expect((await stored(stub)).replaceInstance).toBeFalsy()
@@ -832,7 +832,7 @@ describe("Workspace ends every process of the agent's (PLZG-311)", () => {
 		expect(await stored(stub)).toMatchObject({ state: "succeeded", run: 1, replaceInstance: true })
 		expect(await notices(stub)).toContain("agent processes left")
 
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		expect(fake.count("destroy")).toBe(1)
 	})
 })
@@ -881,7 +881,7 @@ describe("Workspace snapshot timeout (Copilot C8)", () => {
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotPending: true })
 
 		// Only the alarm retries a snapshot; the new run drops the pending one.
-		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3 })
+		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3, resumed: true })
 		expect(await stored(stub)).toMatchObject({ snapshot: undefined, snapshotPending: false })
 	})
 
@@ -896,7 +896,7 @@ describe("Workspace snapshot timeout (Copilot C8)", () => {
 		fake.sweepCleanNext = [false]
 		fake.calls.length = 0
 
-		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3 })
+		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3, resumed: false })
 		expect(fake.calls).not.toContain("startFromSnapshot snap-1")
 		expect(await stub.status()).toMatchObject({ restored: "branch" })
 	})
@@ -945,23 +945,23 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 
 	// A start refused as diverged whose sweep after the sync leaves a process:
 	// the instance is marked for replacing and the run is not counted.
-	async function refusedAndMarked(stub: Stub, fake: FakeHost): Promise<void> {
+	async function refusedAndMarked(stub: Stub, fake: FakeHost, key?: string): Promise<void> {
 		fake.syncResult = diverged
 		fake.sweepCleanNext = [true, false]
-		expect(await stub.startRun("next", false, 5)).toBe("diverged")
+		expect(await stub.startRun("next", false, 5, key)).toBe("diverged")
 		expect(await stored(stub)).toMatchObject({ replaceInstance: true })
 		fake.calls.length = 0
 	}
 
-	async function unsyncedStart(stub: Stub, run: number): Promise<void> {
-		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run })
+	async function unsyncedStart(stub: Stub, run: number, resumed: boolean, key?: string): Promise<void> {
+		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, key, false)).toEqual({ run, resumed })
 	}
 
 	it("replaces the instance, restores the stored snapshot, skips the sync and starts one task", async () => {
 		const { stub, fake } = await afterOneRun()
 		await refusedAndMarked(stub, fake)
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, true)
 		const order = fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))
 		expect(order).toEqual(["destroy", "startFromSnapshot snap-1", "startTask"])
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1" })
@@ -989,7 +989,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-3", snapshotPending: false })
 		expect(fake.count("destroy")).toBe(1)
 
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, true)
 		expect(fake.calls).toContain("startFromSnapshot snap-3")
 		expect(fake.count("sync work")).toBe(0)
 		expect(fake.count("startTask")).toBe(1)
@@ -1005,7 +1005,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect(await stub.diff()).toMatchObject({ ok: true })
 		expect(fake.calls).toContain("startFromSnapshot snap-1")
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
 	})
 
@@ -1014,7 +1014,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		await refusedAndMarked(stub, fake)
 		fake.syncResult = "current"
 
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		expect(fake.calls).toContain("startFromSnapshot snap-1")
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2 })
 	})
@@ -1028,7 +1028,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect(await stub.status()).toMatchObject({ state: "failed", run: 2 })
 
 		fake.startMode = "spawn"
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
 	})
 
@@ -1037,12 +1037,12 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		await refusedAndMarked(stub, fake)
 		fake.syncResult = "current"
 		fake.startMode = "spawn-then-throw"
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		fake.finishTask(0, [resultLine])
 		expect(await stub.status()).toMatchObject({ state: "succeeded" })
 
 		fake.startMode = "spawn"
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
 	})
 
@@ -1056,7 +1056,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 			delete (record as { restoredUnrun?: boolean }).restoredUnrun
 		})
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
 	})
 
@@ -1066,7 +1066,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 			delete (record as { restoredUnrun?: boolean }).restoredUnrun
 		})
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false })
 	})
 
@@ -1074,12 +1074,12 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		const { stub, fake } = await afterOneRun()
 		await refusedAndMarked(stub, fake)
 		fake.syncResult = "current"
-		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("next", false, 5)).toEqual({ run: 2, resumed: true })
 		fake.finishTask(0, [resultLine])
 		expect(await stub.status()).toMatchObject({ state: "succeeded" })
 
 		fake.calls.length = 0
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, true)
 		expect(fake.count("destroy")).toBe(0)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
 	})
@@ -1088,13 +1088,13 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 	it("does not warn a second consecutive unsynced run on the restored instance", async () => {
 		const { stub, fake } = await afterOneRun()
 		await refusedAndMarked(stub, fake)
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, true)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 2, sync: false, warning: RESTORED_SNAPSHOT_WARNING })
 		fake.finishTask(0, [resultLine])
 		expect(await stub.status()).toMatchObject({ state: "succeeded" })
 
 		fake.calls.length = 0
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, true)
 		expect(fake.count("destroy")).toBe(0)
 		expect(fake.count("startTask")).toBe(1)
 		expect((await payloads(stub)).at(-1)).toEqual({ notice: "run started", run: 3, sync: false })
@@ -1104,13 +1104,13 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 	// unsynced run is warned as well as told the uncommitted work was lost.
 	it("warns the first unsynced run on an instance restored from a stale snapshot", async () => {
 		const { stub, fake } = await afterOneRun()
-		expect(await stub.startRun("second", false, 5)).toEqual({ run: 2 })
+		expect(await stub.startRun("second", false, 5)).toEqual({ run: 2, resumed: true })
 		fake.running = false
 		expect((await stub.status()).state).toBe("lost")
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotStale: true })
 
 		fake.calls.length = 0
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, false)
 		expect(fake.calls).toContain("startFromSnapshot snap-1")
 		expect(fake.count("sync work")).toBe(0)
 		expect(await stub.status()).toMatchObject({ state: "running", run: 3, restored: "snapshot", uncommittedLost: true })
@@ -1129,7 +1129,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect((await stored(stub)).snapshot).toBeUndefined()
 		await refusedAndMarked(stub, fake)
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, false)
 		expect(fake.calls.filter((c) => ["destroy", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual(["destroy", "startFromImage", "clone work", "startTask"])
 		expect(await stub.status()).toMatchObject({ state: "running", restored: "branch", uncommittedLost: true })
 		expect((await payloads(stub)).slice(-2)).toEqual([
@@ -1143,7 +1143,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		await refusedAndMarked(stub, fake)
 		fake.snapshotStartError = "The snapshot could not be restored"
 
-		await unsyncedStart(stub, 2)
+		await unsyncedStart(stub, 2, false)
 		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
 			"destroy",
 			"startFromSnapshot snap-1",
@@ -1159,6 +1159,28 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		])
 	})
 
+	// PLZG-318: the same failed restore with one conversation key throughout.
+	// The status read just before the start still names the conversation; only
+	// the start's answer says the run did not resume it.
+	it("answers resumed: false for a conversation the status named just before, when the stored snapshot does not start (PLZG-318)", async () => {
+		const { stub, fake } = await afterOneRun(new FakeHost(), "a")
+		await refusedAndMarked(stub, fake, "a")
+		fake.snapshotStartError = "The snapshot could not be restored"
+
+		expect(await stub.status()).toMatchObject({ state: "succeeded", conversation: "a" })
+		await unsyncedStart(stub, 2, false, "a")
+		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
+			"destroy",
+			"startFromSnapshot snap-1",
+			"startFromImage",
+			"clone work",
+			"startTask",
+		])
+		expect(await stub.status()).toMatchObject({ state: "running", run: 2, restored: "branch" })
+		expect((await stub.status()).conversation).toBeUndefined()
+		expect(await stored(stub)).toMatchObject({ resumed: false, conversation: "a" })
+	})
+
 	it("drops a still-pending snapshot, clones the branch and says the uncommitted work was lost", async () => {
 		const { stub, fake } = await afterOneRun()
 		await stub.startRun("second", false, 5)
@@ -1168,7 +1190,7 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotPending: true })
 		await refusedAndMarked(stub, fake)
 
-		await unsyncedStart(stub, 3)
+		await unsyncedStart(stub, 3, false)
 		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
 			"destroy",
 			"startFromImage",
@@ -1241,7 +1263,7 @@ describe("Workspace push policy (Copilot C11)", () => {
 		expect(fake.policies.at(-1)).toEqual({ repoPath: "/acme/app", branch: "work", allow: ["example.org"] })
 
 		fake.running = false
-		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1 })
+		expect(await stub.startRun("hello", false, 5)).toEqual({ run: 1, resumed: false })
 		expect(fake.policies.at(-1)).toEqual({ repoPath: "/acme/app", branch: "work", allow: ["example.org"] })
 	})
 
@@ -1367,7 +1389,7 @@ describe("Workspace task files the agent broke (F1)", () => {
 		expect(await stub.status()).toMatchObject({ state: "failed", error: TASK_FILES_ERROR })
 		expect(await stored(stub)).toMatchObject({ snapshot: "snap-1", snapshotStale: true })
 		fake.broken.clear()
-		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3 })
+		expect(await stub.startRun("third", false, 5)).toEqual({ run: 3, resumed: false })
 		expect(await stub.status()).toMatchObject({ restored: "snapshot", uncommittedLost: true })
 	})
 

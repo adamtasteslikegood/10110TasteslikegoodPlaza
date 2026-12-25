@@ -17,7 +17,7 @@ const PROJECT_FAILURES := {
 	"timeout": "setup did not finish in time. Existing files were preserved. If it followed Prepare this project, ask the Chief Architect again; otherwise restart the bridge.",
 	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project and restart the bridge.",
 	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
-	"repository_setup_invalid": "the project directory could not be reviewed for setup. Existing files were preserved. Narrow the project contents or run the \"Setup: failed\" checks in QUICKSTART, then restart the bridge.",
+	"repository_setup_invalid": "the Chief Architect could not initialize this project. Existing files were preserved. If the project already has commits there is nothing to initialize: fix the earlier failure with the \"Setup: failed\" checks in QUICKSTART, then restart the bridge. If it has no commits, the setup proposal could not be used, most often because it is too large: narrow what would be seeded with the project's .gitignore, then ask the Chief Architect again with Prepare this project.",
 }
 
 ## A reason is shown only as a bridge code; anything else is never echoed.
@@ -133,8 +133,8 @@ static func persistence(snapshot: Dictionary) -> String:
 	elif snapshot.get("state") == "inactive" and not selected.is_empty(): notices.append("Stopped/restored application history · use explicit Start before Run. End session closes this application separately.")
 	if snapshot.get("state") in ["activating", "active", "background"]:
 		var claim: Variant = snapshot.get("work_claim", "")
-		if claim == "lost": notices.append("Relay work claim lost (lapsed or taken over). The next Run claims it again first; if another runtime holds it, that Run is refused. Results and Stop stay available.")
-		elif claim == "unclaimed": notices.append("Relay did not answer · this session runs unclaimed. Each Run tries to claim the domain first.")
+		if claim == "lost": notices.append("Relay work claim lost (lapsed or taken over). Outside the 30-second wait after an unanswered retry, a Run claims it again first; if another runtime holds it, that Run is refused. If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check. Results and Stop stay available.")
+		elif claim == "unclaimed": notices.append("Relay did not answer · this session runs unclaimed. Outside the 30-second wait after an unanswered retry, a Run tries to claim the domain first; if the relay still gives no answer, Runs continue unclaimed for 30 seconds before the next check.")
 	for fact in snapshot.get("memory_reconciliation", []):
 		if fact.get("error_type") != null: notices.append("Project notes recovery: %s. Saved application history and notes may differ; operator inspection is required." % fact.error_type)
 		elif fact.get("note_state") != null: notices.append("Recovered project notes: %s · application recovery reports the execution outcome separately." % fact.note_state)
