@@ -140,6 +140,8 @@ class ProjectService:
         self._workspaces = {}
         self._readiness_by_domain = {}
         self._workspace_states = {}
+        # A status-read failure, keyed by department, keeps the state it hid.
+        self._observation_failures = {}
         self._reservation_revisions = {}
         self._domain_tasks = {}
         self._capacity_owner = None
@@ -316,11 +318,16 @@ class ProjectService:
             try:
                 await owned_io(self._observe_workspace, project, domain_id)
             except Exception as error:
-                state = self.workspace_snapshot(domain_id)
-                state.update(
-                    stage="failed", reason=getattr(error, "code", "workspace_invalid")
-                )
-                self._workspace_states[domain_id] = state
+                self._record_observation_failure(domain_id, error)
+
+    def _record_observation_failure(self, domain_id, error):
+        if domain_id not in self._observation_failures:
+            self._observation_failures[domain_id] = self._workspace_states.get(
+                domain_id
+            )
+        state = self.workspace_snapshot(domain_id)
+        state.update(stage="failed", reason=getattr(error, "code", "workspace_invalid"))
+        self._workspace_states[domain_id] = state
 
     def _observe_workspace(self, project, domain_id):
         legacy = (
@@ -331,7 +338,13 @@ class ProjectService:
         workspace = legacy or load_workspace(
             project, domain_id=domain_id, runtime_root=self._runtime_root
         )
+        recovered = domain_id in self._observation_failures
+        hidden = self._observation_failures.pop(domain_id, None)
         if workspace is None:
+            if recovered and hidden is None:
+                self._workspace_states.pop(domain_id, None)
+            elif recovered:
+                self._workspace_states[domain_id] = hidden
             return
         reservation = observe_reservation(workspace)
         if legacy is not None:
@@ -358,6 +371,7 @@ class ProjectService:
 
     def _install_workspace(self, workspace):
         domain_id = workspace.domain_id
+        self._observation_failures.pop(domain_id, None)
         self._workspaces[domain_id] = workspace
         self._readiness_by_domain[domain_id] = ReadinessService(
             workspace, self._runtime_root, self._memory
@@ -471,6 +485,7 @@ class ProjectService:
                     stage="failed", reason=getattr(error, "code", "workspace_invalid")
                 )
                 self._workspace_states[domain_id] = state
+                self._observation_failures.pop(domain_id, None)
                 raise
 
         task = self._domain_tasks.get(domain_id)
@@ -846,12 +861,7 @@ class ProjectService:
                         )
                     )
                 except Exception as error:
-                    state = self.workspace_snapshot(domain_id)
-                    state.update(
-                        stage="failed",
-                        reason=getattr(error, "code", "workspace_invalid"),
-                    )
-                    self._workspace_states[domain_id] = state
+                    self._record_observation_failure(domain_id, error)
             return self.workspace_snapshot(domain_id)
 
         def observe():
