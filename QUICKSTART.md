@@ -271,8 +271,14 @@ to delete an ownership record or discard the execution tree.
 ## Run a department in the cloud (opt-in)
 
 Some departments can run their agent on the cloud runner instead of on this
-machine. It is off by default and not deployed or live-checked yet, so nothing
-here works against a real runner until the owner redeploys it. The reference is
+machine. It is off by default. The development runner has run the stage 2 code
+since 2026-12-10, and its own acceptance passed eleven of twelve checks on
+2026-12-11. The seven bridge checks were not run, so nothing here has been
+checked live from the bridge yet
+([evidence](specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)).
+The runner's caller secret was rotated on 2026-12-10. A copy saved before then
+is a wrong bearer, which the runner answers with 401: replace the file named
+below with the deployed value. That needs no new deploy. The reference is
 [Cloud departments](bridge/PROTOCOL.md#cloud-departments-opt-in).
 
 Before a real project's token goes onto the runner's deploy, turn its test
