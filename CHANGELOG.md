@@ -17,6 +17,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the matrix's 5,000-digit case ignores the caller's `PYTHONINTMAXSTRDIGITS` (PLZG-384, OFFICE-330)
+
+- The case expects CPython's default 4300-digit conversion limit in its needle,
+  so exporting `PYTHONINTMAXSTRDIGITS` (`0`, `1000`, `10000`) turned a correct
+  report into a FAIL. The case now pins the variable to 4300 for its own run;
+  the matrix reports 0 failed with the variable unset, `0`, `1000` or `10000`.
+
 ### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
 
 - A hand-edit typo in `specs/meta/doc-registry.json` or
