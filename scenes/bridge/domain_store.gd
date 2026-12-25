@@ -23,6 +23,7 @@ var _workspace: Dictionary = {}
 var _domains: Dictionary = {}
 var _commands: Dictionary = {}
 var _epoch := 0
+var _workspace_epoch := -1
 
 
 static func valid_id(value: Variant) -> bool:
@@ -808,7 +809,10 @@ func _apply_workspace(p: Dictionary, c: Dictionary) -> Dictionary:
 	var storage: Dictionary = p.get("state_store", _workspace.get("state_store", {})).duplicate(true)
 	_workspace = p.duplicate(true)
 	if not storage.is_empty() and not changed: _workspace.state_store = storage
-	_workspace.memory = memory if not changed else p.memory.duplicate(true)
+	# Within a connection a replayed lower revision cannot regress memory. A new
+	# connection may be a restarted bridge: its first observation is current.
+	_workspace.memory = memory if not changed and _workspace_epoch == _epoch else p.memory.duplicate(true)
+	_workspace_epoch = _epoch
 	_commands.erase(p.request_id)
 	return _change("workspace", "", "workspace_state", p.request_id, true, changed)
 

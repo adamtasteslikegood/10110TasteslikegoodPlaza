@@ -26,7 +26,7 @@ func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
 	live_mode = OS.get_environment("PLAZA_M12_LIVE") == "1"
 	if live_mode: wait_msec = 100000
-	get_tree().create_timer(400 if live_mode else 60).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 400 if live_mode else 60, func():
 		check(false, "physical integration watchdog")
 		finish())
 	control = OS.get_environment("PLAZA_M12_CONTROL")

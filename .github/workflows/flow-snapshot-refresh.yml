@@ -69,7 +69,8 @@ jobs:
       # Only ATLASSIAN_API_TOKEN_BASE64 is passed: it is the Atlassian secret
       # the Confluence publisher proves on every dev push. The refresher would
       # prefer ATLASSIAN_EMAIL + ATLASSIAN_API_TOKEN if both were present, and
-      # the repository-level pair gets HTTP 404 in jira-auto-transition.yml.
+      # that pair is blank in Actions, so jira-auto-transition.yml reads this
+      # secret too (PLZG-383).
       - name: Read Jira into the snapshot
         env:
           ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}
