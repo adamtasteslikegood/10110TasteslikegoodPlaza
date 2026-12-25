@@ -774,9 +774,10 @@ the behaviour; not a claim that it has shipped.** Amends `D-035`.
   mode it uses `relay-local.env` for all three.
 - **What does not change.** Credentials are still never accepted in
   `bridge/config.json`, or in a file selected by `BRIDGE_CONFIG_PATH`, and are
-  never written into the effective-settings manifest. No other credential gains
-  a file by this decision; for everything else `D-035`'s "existing environment
-  credential bindings" stands.
+  never written into the effective-settings manifest. This ruling covers only
+  the relay settings files above. It neither authorizes nor changes any other
+  secret file, including the existing `cloud-runner-secret` and
+  `relay-work-secret`.
 - **The default is per user, not per project.** Every bridge that user starts
   with the file in use claims on the one board the file names. After each Run
   it sends that board the workspace branch, its commit and a step line of at
