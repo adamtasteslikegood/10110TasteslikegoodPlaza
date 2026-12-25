@@ -21,11 +21,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - A failed Git check while reading the status of a department with no saved
   workspace used to leave it `failed` for good, because the next successful
-  read found no workspace and returned without touching the stored state. The
-  bridge now remembers which failures came from a status read and, on the next
-  successful read, restores what that failure hid: `unprepared` for a
-  department never started, or the reason from an earlier failed Start.
-- A failed Start still keeps its reason across status reads.
+  read found no workspace and returned without touching the stored state. A
+  successful read that finds no saved workspace now shows `unprepared`, or the
+  reason from the department's last failed Start, never an older observation
+  such as a vanished legacy `migration_pending` record.
+- A failed Start keeps its reason across status reads, including after a failed
+  read in between, until a later Start installs a workspace.
+- A Start that installs its workspace while a status read is in flight is never
+  undone by that read's result.
 - `bridge/project_service.py` is a guarded source, so
   `bridge/tool_guard_acceptance.json` is stale until the next owner-approved
   guard probe in both permission modes. This change waits for a guarded train.
