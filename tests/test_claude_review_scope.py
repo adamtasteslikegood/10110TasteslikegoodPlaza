@@ -100,7 +100,8 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("unexpected-history-lookup", result.stderr)
-        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+        lines = output.read_text().split("\n")
+        return dict(line.split("=", 1) for line in lines if line)
 
     def test_multi_commit_push_includes_all_new_commits(self):
         self.commit("first-in-push")
@@ -407,6 +408,41 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
 
+    def test_selected_paths_are_bounded_as_ascii_escaped_json(self):
+        names = ["\u0085" * 120 + f"{index:03d}" for index in range(200)]
+        listed = json.dumps(names, ensure_ascii=False, separators=(",", ":"))
+        self.assertLess(len(json.dumps(listed, ensure_ascii=False).encode()), 65536)
+        self.assertGreater(len(json.dumps(listed)), 131072)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+
+    def test_rewind_dropping_a_submodule_pin_the_pr_says_to_ignore_keeps_it(self):
+        self.git("checkout", "-qb", "pr", self.base)
+        (self.repo / ".gitmodules").write_text(
+            '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n'
+        )
+        self.git("add", ".gitmodules")
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.base},sub")
+        self.git("commit", "-qm", "pin")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        self.git("update-index", "--cacheinfo", f"160000,{base},sub")
+        self.git("commit", "-qm", "bump pin")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("diff", "--name-only", before, head), "base-only")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_rewind_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["sub"])
+
     def test_scope_step_imports_nothing_from_the_pr_checkout(self):
         self.start_pr("pr-file")
         planted = 'raise SystemExit("PR code ran in the scope step")\n'
@@ -626,6 +662,7 @@ class ReviewPromptTests(unittest.TestCase):
         self.assertIn("untrusted filenames", text)
         self.assertIn("Each name is one exact file", text)
         self.assertIn("selected only if the array lists them too", text)
+        self.assertIn("--ignore-submodules=none keeps a submodule pin", text)
 
     def test_path_scoped_branches_compare_selected_paths_before_and_after(self):
         scope = "${{ steps.scope.outputs.%s }}"
@@ -638,7 +675,9 @@ class ReviewPromptTests(unittest.TestCase):
                     scope % "fork" + "..HEAD",
                     scope % "prior_fork" + "..${{ github.event.before }}",
                 ):
-                    self.assertIn(f"diff {revisions} -- <path>", text)
+                    self.assertIn(
+                        f"diff --ignore-submodules=none {revisions} -- <path>", text
+                    )
 
     def test_path_scoped_branches_treat_filenames_as_literal_untrusted_data(self):
         for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):

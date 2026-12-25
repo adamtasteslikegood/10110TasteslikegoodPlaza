@@ -40,13 +40,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
   file in scope rather than skipping it.
 - If a path comparison fails (a diff or sort error), a selected filename is
   not valid UTF-8 and so cannot be passed on as JSON without changing it, or
-  the selected list is longer than 64 KiB as the JSON string the action's
-  inputs carry it in, the push stays an unscoped `latest_push_only` delta with
-  a warning. It is never reported as a verified `base_sync_only` or
-  `base_rewind_only` skip. One Python process now decodes and encodes the
-  list, in isolated mode (`-I`) so it imports nothing from the PR checkout;
-  `jq -Rs`, which did it before, could replace a non-ASCII character that fell
-  across its read buffer.
+  the selected list is longer than 64 KiB as an ASCII-escaped JSON string (a
+  conservative measure of the copy the action's inputs carry), the push stays
+  an unscoped `latest_push_only` delta with a warning. It is never reported as
+  a verified `base_sync_only` or `base_rewind_only` skip.
+- The path comparisons and the reviewer's diff commands pass
+  `--ignore-submodules=none`, so a submodule pin counts even when the PR's
+  `.gitmodules` says to ignore it.
+- One Python process now decodes and encodes the list, in isolated mode
+  (`-I`) so it imports nothing from the PR checkout; `jq -Rs`, which did it
+  before, could replace a non-ASCII character that fell across its read
+  buffer.
 - The reviewer prompt passes the selected paths as untrusted filenames and
   uses `git --literal-pathspecs` for every path-scoped command, so pathspec
   magic or a glob in a filename cannot select other files. The list is written

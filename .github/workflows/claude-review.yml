@@ -176,17 +176,19 @@ jobs:
                       # bytes that are not UTF-8, or a character split across its
                       # read buffer, into U+FFFD, which can name a different file.
                       # -I keeps it from importing a module the PR put in the
-                      # checkout. A list past 64 KiB, measured as the JSON string the
-                      # action's inputs carry it in, fails too, so the prompt, which
-                      # holds it once, stays within what one process argument takes.
+                      # checkout. A list past 64 KiB, measured as an ASCII-escaped
+                      # JSON string (a conservative size for the copy the action's
+                      # inputs carry), fails too, so the prompt, which holds it once,
+                      # stays within what one process argument takes. The diffs name a
+                      # submodule pin even when the PR's .gitmodules says to ignore it.
                       if LISTS=$(mktemp -d) &&
-                        git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" > "$LISTS/push" &&
-                        git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" > "$LISTS/pr" &&
-                        git diff --no-renames --name-only -z "$OLD_FORK" "$BEFORE" >> "$LISTS/pr" &&
+                        git diff --no-renames --ignore-submodules=none --name-only -z "$BEFORE" "$HEAD_SHA" > "$LISTS/push" &&
+                        git diff --no-renames --ignore-submodules=none --name-only -z "$NEW_FORK" "$HEAD_SHA" > "$LISTS/pr" &&
+                        git diff --no-renames --ignore-submodules=none --name-only -z "$OLD_FORK" "$BEFORE" >> "$LISTS/pr" &&
                         LC_ALL=C sort -zu -o "$LISTS/push" "$LISTS/push" &&
                         LC_ALL=C sort -zu -o "$LISTS/pr" "$LISTS/pr" &&
                         PR_PATHS=$(LC_ALL=C comm -z -12 "$LISTS/push" "$LISTS/pr" |
-                          python3 -I -c 'import json, sys; names = [n for n in sys.stdin.buffer.read().decode("utf-8").split("\0") if n]; out = json.dumps(names, ensure_ascii=False, separators=(",", ":")); len(json.dumps(out, ensure_ascii=False).encode()) > 65536 and sys.exit("selected paths exceed 64 KiB"); sys.stdout.buffer.write(out.encode())'); then
+                          python3 -I -c 'import json, sys; names = [n for n in sys.stdin.buffer.read().decode("utf-8").split("\0") if n]; out = json.dumps(names, ensure_ascii=False, separators=(",", ":")); len(json.dumps(out)) > 65536 and sys.exit("selected paths exceed 64 KiB"); sys.stdout.buffer.write(out.encode())'); then
                         FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
                         if [ "$PR_PATHS" = "[]" ]; then
                           MODE=skip REASON=${SYNC}_only
@@ -318,22 +320,23 @@ jobs:
             ${{ steps.scope.outputs.paths }}
             Pass each one as a single safely quoted argument and always use the
             --literal-pathspecs forms below, so pathspec magic or a glob in a name
-            cannot select other files. Each name is one exact file: files under a
+            cannot select other files; --ignore-submodules=none keeps a submodule
+            pin in the diff. Each name is one exact file: files under a
             directory of that name are selected only if the array lists them too;
             otherwise leave them out.
 
             When the scope reason is base_sync_pr_paths, this push brought in
             base-branch commits (a merge from the base or a rebase onto it), so the
             range may be mostly other PRs' work. Inspect ONLY
-            git --literal-pathspecs diff ${{ steps.scope.outputs.range }} -- <path>
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.range }} -- <path>
             for the selected paths above. Base-branch changes inside them are context, not
             findings; review what this PR does there, including how it resolved
             merge conflicts. The push diff alone cannot show which side wrote a
             hunk: compare the same paths with
-            git --literal-pathspecs diff ${{ steps.scope.outputs.fork }}..HEAD -- <path> and
-            git --literal-pathspecs diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.fork }}..HEAD -- <path> and
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
             (the PR's changes after and before this push), and for a merge commit use
-            git --literal-pathspecs show --remerge-diff <merge> -- <path> to see the
+            git --literal-pathspecs show --remerge-diff --ignore-submodules=none <merge> -- <path> to see the
             resolution. Keep findings to these paths in this push. Open the summary
             by saying the push brought in base-branch content and the review was
             limited to these paths, so it is no verdict on the base branch.
@@ -343,11 +346,11 @@ jobs:
             dropping an earlier base merge, or a rebase onto an older base), so the
             range may remove other PRs' work. Removing base-branch content is not a
             finding. Inspect ONLY
-            git --literal-pathspecs diff ${{ steps.scope.outputs.range }} -- <path>
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.range }} -- <path>
             for the selected paths above. Compare
-            git --literal-pathspecs diff ${{ steps.scope.outputs.fork }}..HEAD -- <path>
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.fork }}..HEAD -- <path>
             (this PR's change now) with
-            git --literal-pathspecs diff ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
+            git --literal-pathspecs diff --ignore-submodules=none ${{ steps.scope.outputs.prior_fork }}..${{ github.event.before }} -- <path>
             (its change before the push) to see what PR work the push kept, changed
             or dropped. Open the summary by saying the push moved the PR's merge
             base backward and the review was limited to these paths.
