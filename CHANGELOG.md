@@ -112,8 +112,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
-  still has the old head (otherwise a force-push falls back to a full review,
-  as before). The review then
+  has the old head (since PLZG-359 above it tries a bounded fetch of that
+  head first; a force-push whose old head cannot be fetched still falls back
+  to a full review). The review then
   covers only the paths in the push that the PR itself changes against its
   base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
   skips the model run. Before this, the delta review described other PRs'
