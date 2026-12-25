@@ -103,9 +103,9 @@ async function created(fake?: FakeHost) {
 	return opened
 }
 
-async function started(fake?: FakeHost) {
+async function started(fake?: FakeHost, key?: string) {
 	const opened = await created(fake)
-	expect(await opened.stub.startRun("hello", false, 5)).toEqual({ run: 1, resumed: false })
+	expect(await opened.stub.startRun("hello", false, 5, key)).toEqual({ run: 1, resumed: false })
 	return opened
 }
 
@@ -424,8 +424,8 @@ async function notices(stub: Stub): Promise<unknown[]> {
 }
 
 // A workspace whose first run ended and was pushed and snapshotted (snap-1).
-async function afterOneRun(fake = new FakeHost()) {
-	const opened = await started(fake)
+async function afterOneRun(fake = new FakeHost(), key?: string) {
+	const opened = await started(fake, key)
 	fake.finishTask(0, [resultLine])
 	expect(await opened.stub.status()).toMatchObject({ state: "succeeded" })
 	expect((await stored(opened.stub)).snapshot).toBe("snap-1")
@@ -945,16 +945,16 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 
 	// A start refused as diverged whose sweep after the sync leaves a process:
 	// the instance is marked for replacing and the run is not counted.
-	async function refusedAndMarked(stub: Stub, fake: FakeHost): Promise<void> {
+	async function refusedAndMarked(stub: Stub, fake: FakeHost, key?: string): Promise<void> {
 		fake.syncResult = diverged
 		fake.sweepCleanNext = [true, false]
-		expect(await stub.startRun("next", false, 5)).toBe("diverged")
+		expect(await stub.startRun("next", false, 5, key)).toBe("diverged")
 		expect(await stored(stub)).toMatchObject({ replaceInstance: true })
 		fake.calls.length = 0
 	}
 
-	async function unsyncedStart(stub: Stub, run: number, resumed: boolean): Promise<void> {
-		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, undefined, false)).toEqual({ run, resumed })
+	async function unsyncedStart(stub: Stub, run: number, resumed: boolean, key?: string): Promise<void> {
+		expect(await stub.startRun("rebase onto the branch on GitHub", false, 5, key, false)).toEqual({ run, resumed })
 	}
 
 	it("replaces the instance, restores the stored snapshot, skips the sync and starts one task", async () => {
@@ -1157,6 +1157,28 @@ describe("Workspace unsynced start on an instance a refused sync marked for repl
 			{ notice: "instance started", generation: 2, from: "branch", snapshotError: "The snapshot could not be restored" },
 			{ notice: "run started", run: 2, sync: false },
 		])
+	})
+
+	// PLZG-318: the same failed restore with one conversation key throughout.
+	// The status read just before the start still names the conversation; only
+	// the start's answer says the run did not resume it.
+	it("answers resumed: false for a conversation the status named just before, when the stored snapshot does not start (PLZG-318)", async () => {
+		const { stub, fake } = await afterOneRun(new FakeHost(), "a")
+		await refusedAndMarked(stub, fake, "a")
+		fake.snapshotStartError = "The snapshot could not be restored"
+
+		expect(await stub.status()).toMatchObject({ state: "succeeded", conversation: "a" })
+		await unsyncedStart(stub, 2, false, "a")
+		expect(fake.calls.filter((c) => ["destroy", "startFromSnapshot snap-1", "startFromImage", "clone work", "sync work", "startTask"].includes(c))).toEqual([
+			"destroy",
+			"startFromSnapshot snap-1",
+			"startFromImage",
+			"clone work",
+			"startTask",
+		])
+		expect(await stub.status()).toMatchObject({ state: "running", run: 2, restored: "branch" })
+		expect((await stub.status()).conversation).toBeUndefined()
+		expect(await stored(stub)).toMatchObject({ resumed: false, conversation: "a" })
 	})
 
 	it("drops a still-pending snapshot, clones the branch and says the uncommitted work was lost", async () => {
