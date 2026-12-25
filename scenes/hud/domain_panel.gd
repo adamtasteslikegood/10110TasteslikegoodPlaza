@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Clipboard := preload("res://scenes/hud/transcript_clipboard.gd")
+const DomainState := preload("res://scenes/bridge/domain_store.gd")
 const FailureDisplay := preload("res://scenes/hud/failure_display.gd")
 
 ## View ownership only. BridgeClient owns admission, drafts and execution state.
@@ -162,12 +163,12 @@ static func sync_refused(snapshot: Dictionary) -> bool:
 	var session: Variant = snapshot.get("domain_session_id")
 	var reported := "0"
 	for saved in snapshot.get("saved_sessions", []):
-		if saved.get("domain_session_id") == session: reported = DomainStore.decimal(saved.get("high_water_mark"))
+		if saved.get("domain_session_id") == session: reported = DomainState.decimal(saved.get("high_water_mark"))
 	var results: Array = snapshot.get("results", [])
 	for i in range(results.size() - 1, -1, -1):
 		var result: Dictionary = results[i]
 		if result.get("domain_session_id") != session: continue
-		if reported != "" and DomainStore.compare(reported, DomainStore.decimal(result.get("output_id"))) > 0: return false
+		if reported != "" and DomainState.compare(reported, DomainState.decimal(result.get("output_id"))) > 0: return false
 		return result.get("status") == "error" and result.get("reason") == "cloud_fast_forward_refused"
 	return false
 
@@ -227,8 +228,7 @@ func _refresh() -> void:
 	var workspace := BridgeClient.workspace_snapshot()
 	var character := BridgeClient.character_snapshot(_agents.get(selected_domain_id, ""))
 	var department: Dictionary = character.get("workspace", {})
-	var memory: Dictionary = workspace.get("memory", {})
-	_workspace.text = "Project: %s\nWorkspace: %s\nBranch: %s\nSetup: %s · Memory: %s\nDepartment: %s" % [workspace.get("project_path", "unconfigured"), department.get("worktree_path", "unprepared"), department.get("branch", "unprepared"), workspace.get("stage", "unknown"), memory.get("status", "unavailable"), FailureDisplay.department_status(character)]
+	_workspace.text = "Project: %s\nWorkspace: %s\nBranch: %s\n%s\nDepartment: %s" % [workspace.get("project_path", "unconfigured"), department.get("worktree_path", "unprepared"), department.get("branch", "unprepared"), FailureDisplay.setup_status(workspace), FailureDisplay.department_status(character)]
 	_opener.visible = BridgeClient.character_snapshot(nearby_agent_id).get("execution_kind") == "working"
 	_opener.text = "Domain work · " + str(AgentRegistry.get_agent(nearby_agent_id).get("name", nearby_agent_id))
 	_select.visible = not _domains.is_empty()
@@ -237,7 +237,7 @@ func _refresh() -> void:
 	for domain_id in _domains:
 		var d := BridgeClient.domain_snapshot(domain_id)
 		summaries.append("%s: %s / %s · %s unread · %s" % [domain_id, d.get("state", "inactive"), d.get("execution_state", "idle"), _difference(d.get("received_cursor", "0"), d.get("consumed_cursor", "0")), _omitted(d.get("omitted_count", 0))])
-	_global.text = "Setup: %s · Memory: %s" % [workspace.get("stage", "unknown"), memory.get("status", "unavailable")]
+	_global.text = FailureDisplay.setup_status(workspace)
 	if selected_domain_id in _domains: _global.text += "\n" + summaries[_domains.find(selected_domain_id)]
 	if not BridgeClient.is_bridge_connected(): _global.text = "Disconnected · " + _global.text
 	var snapshot := BridgeClient.domain_snapshot(selected_domain_id) if not selected_domain_id.is_empty() else {}

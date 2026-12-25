@@ -47,6 +47,416 @@ spec-set versions, and no application release existed before `v0.1.22`.
   Cloudflare's deployment list, read on 2026-12-25, showed version `d19de094`
   (deployed 2026-12-11) still serving.
 
+### Changed — each room's rect is written once in `office.gd` (PLZG-267, OFFICE-195)
+
+- `scenes/world/office.gd` repeated the five room rects verbatim in `FLOORS` and
+  `ROOMS`, so resizing a room in one table would leave its Area2D out of step
+  with its painted floor. Each rect is now a named constant (`LOBBY_RECT`,
+  `SERVER_ROOM_RECT`, `PLAYER_OFFICE_RECT`, `WAR_ROOM_RECT`,
+  `ENGINEERING_FLOOR_RECT`) that both tables reference. No geometry changed.
+- `tests/smoke_test.gd` now fails unless each `ROOMS` rect is painted by
+  exactly one `FLOORS` row and no two rooms share a rect. It reads both
+  tables, so it copies no coordinates. A row in either table that named
+  another room's constant passed every earlier check.
+
+### Fixed — every Godot test watchdog counts wall-clock time (PLZG-364, OFFICE-309)
+
+- Seven test scenes still started their watchdog with
+  `get_tree().create_timer(...)`, which counts game time:
+  `character_domain_test`, `domain_history_ui_test`, `domain_panel_test`,
+  `domain_transport_test`, `godot_bridge_integration`,
+  `godot_domain_integration` and `transport_client_test`. All seven, and
+  `dialogue_panel_test` (PLZG-363), now call one helper,
+  `tests/watchdog.gd`, which checks a wall-clock deadline on the tree's
+  `process_frame` and so also fires while the tree is paused. Durations and
+  failure messages are unchanged.
+- `transport_client_test` now proves the helper on every run. It starts a
+  0.2 s watchdog with the tree paused and game time slowed to 0.01, waits on a
+  wall-clock deadline of its own, and checks that the callback ran exactly
+  once and not before 0.2 s had passed.
+- Observed at `--time-scale 8` on Godot 4.7.1, five runs each, the same every
+  run. On `dev`, `domain_panel_test` ended about 3 s after launch with
+  `5 failures / 52 checks`; one of the five was the 22 s game-time watchdog,
+  and the 52 include the watchdog's own check. On this branch it ran to the
+  end with `4 failures / 163 checks` and no watchdog failure.
+- With a hang injected right after the watchdog starts
+  (`await get_tree().create_timer(1e6).timeout`), each of the eight exited 1
+  with only its watchdog message. The process ended 0.25 to 0.46 s after the
+  stated seconds in 24 local runs: no flags, `--fixed-fps 60`, and
+  `--fixed-fps 60` with the tree paused. That is a measurement on one machine,
+  not a bound, and the 400 s live setting of `godot_domain_integration` was
+  not run. Test-only change.
+- Not fixed here: checks that fail the same way on `dev` and on this branch,
+  under flags CI does not use. At `--time-scale 8`, `domain_panel_test` fails
+  `focus release preserves visible running task`,
+  `Tab skips disabled controls and reaches separate End`,
+  `Shift Tab reverses enabled controls` and
+  `unrelated departure preserves anchor`. At `--fixed-fps 60`,
+  `domain_transport_test` fails `progressing setup polls once: preparing` and
+  `discovery response never recursively polls` (three runs each).
+
+### Fixed — wire-order bridge tests no longer race the memory-save deadline (PLZG-371, OFFICE-316)
+
+- `test_back_to_back_runs_reach_the_socket_in_order` has failed intermittently
+  on CI under load: the first Run's save outlasted project memory's one-second
+  operation deadline (`memory_deadline`), so the second Run failed readiness with
+  `memory_unavailable` and the order was never reached. This test and its
+  in-memory sibling now take an `unhurried_memory` fixture that runs the clock
+  `bridge.project_memory` and `bridge.project_files` read 60 times slower. The
+  fix is test-only: both modules are guarded sources, so changing them would
+  stale the committed M12 guard evidence. The deadline itself stays covered by
+  `test_project_memory.py` and `test_short_lock_contention.py`.
+- Two tests pin the fixture without sleeping. A hand-stepped clock jumps
+  1.5 s inside each memory write: at real speed the save ends
+  `memory_deadline`, and under the fixture the store and the lock wait each
+  see 1.5 / 60 s and the save succeeds. Their own setup writes run on a slowed
+  clock too, so a slow disk cannot fail them before the save they test.
+
+### Documentation — cloud sessions skip the Git-backed bridge tests (PLZG-370, OFFICE-315)
+
+- Claude Code cloud sessions ship Git 2.43, so `python -m pytest bridge/tests`
+  there gave 1359 passed and 788 skipped at `901dc7d`, 781 of the skips for
+  missing `--no-lazy-fetch` and 7 for missing Godot. `CLAUDE.md`'s command
+  table and QUICKSTART's M12 Git requirements now say that the Git-backed
+  tests skip there, so a green run there has not exercised them. Other tests
+  still run. Git 2.44+ removes the Git skip; some integration tests also need
+  Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1`, and its Godot
+  job requires both for those tests. The counts stay out of both documents:
+  they change with every test added.
+- `CLAUDE.md` stays under its ~200-line budget: two hard-wrapped paragraphs are
+  reflowed to one line each, with no wording changed.
+
+### Fixed — CLAUDE.md keeps its version citations on the right axis (PLZG-120, OFFICE-46)
+
+- `CLAUDE.md` § CI workflows said the smoke test "passed vacuously until v0.2.8",
+  dating a CI behaviour change with a doc-set number; the two-axis note above says
+  that conflates the axes. It now names the two changes themselves, both from
+  2026-07-26: `94f9d05` replaced the CI stub that only echoed a string with a
+  real smoke test, and `ec6d9d3` made that test add the scene to the tree
+  instead of checking the instantiated scene off-tree.
+- The two decision-register moves in § Which document wins ("fixed v0.2.7",
+  "fixed v0.2.9") were doc-set changes all along and now say "doc set" explicitly.
+  The other `v0.2.x` citations the ticket listed were already gone from `CLAUDE.md`.
+  `CLAUDE.md` keeps its line count.
+
+### Fixed — CLAUDE.md no longer calls the branching policy aspirational (PLZG-148, OFFICE-74)
+
+- `CLAUDE.md` (doc map and § Branching) and the `specs/README.md` index all
+  treated `specs/branching-strategy.md` as intended policy, and `CLAUDE.md`
+  also said it "says ClaudeForge throughout". That stopped being true when doc
+  set v0.2.6 rewrote it: the word appears once, in its past-tense §9
+  provenance, and §1 separates enforced rules from convention. All three now
+  point at §1 for that split and at §8 for the workflows not yet built.
+  `CLAUDE.md` keeps its line count.
+- §1 is a dated reading, and its `main` rows are behind: it says protection on
+  `main` is not configured, while `gh api
+  repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/main`
+  returned ruleset `18798438`'s `pull_request` rule and its
+  `required_status_checks` rule (context `Spec Enforcement Matrix`) on
+  2026-12-25. The pointers therefore call §1 a snapshot and tell the reader
+  to check the live rules before asserting one. Refreshing §§1, 2, 5 and 8 is
+  not part of this change.
+
+### Fixed — the Sprint 5 charter freezes only the gate's close-time checks (PLZG-271, OFFICE-199)
+
+- The note under the title of `specs/sprint-5-charter.md` said the whole of
+  `scripts/sprint_5_gate.py` "is expected to fail now". The `PLZG-268` freeze
+  covers close-time evidence only, as `.claude/pr-workflow.md` already says;
+  the script's docstring names `t2`, `t3` and `t4` as the checks that drift.
+  The note now names those three as the frozen checks, and `t1` and `t5` as
+  live checks whose failure is a finding.
+- `t6` is neither: it runs `t1` to `t4` in order and then
+  `scripts/validate_delivery_coordinates.py`, stopping at the first failure.
+  It stops at `t2` today, which is the frozen drift; a stop at `t1` would be a
+  finding, and the snapshot check it no longer reaches is live and is run
+  directly.
+- Read on 2026-12-25: `t1` and `t5` passed against Jira; `t3` failed as
+  expected (26 governed documents, limit 19), `t4` on seven documents with no
+  cross-check row, and `t6` at `t2`.
+
+### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
+
+- `claude-review.yml` now treats a push whose merge base with the base branch
+  moved backward as its own scope. A force-push that drops an earlier merge of
+  `dev` does that, and so does a rebase onto an older base; the step sees only
+  the move, so it says the range may remove base-branch work, not that it
+  does. Before, when the runner had the previous head, such a push was an
+  ordinary delta, so the model could be reviewing the removal of every `dev`
+  file that merge had brought in (a PR #512 review finding). Without the
+  previous head it was a full review. Now the scope is only the push's paths
+  that the PR changes against its old or new merge base
+  (`base_rewind_pr_paths`), or the model run is skipped when there are none
+  (`base_rewind_only`, status `skipped_base_rewind_only`). A PR-authored file
+  the rewind removes stays in scope, which is what the earlier strict-ancestor
+  test protected.
+- A fresh checkout attempts a bounded fetch of the previous head, without
+  credentials or submodule recursion. If that head is still missing after the
+  fetch, the existing full-review fallback applies.
+- Merge-from-base pushes and rebases use the same rule, so a conflict
+  resolution or rebase that drops the PR's own change to a file now keeps that
+  file in scope rather than skipping it.
+- If a path comparison fails (a diff or sort error), a selected filename is
+  not valid UTF-8 and so cannot be passed on as JSON without changing it, or
+  the selected list is longer than 64 KiB as an ASCII-escaped JSON string (a
+  conservative measure of the copy the action's inputs carry), the push stays
+  an unscoped `latest_push_only` delta with a warning. It is never reported as
+  a verified `base_sync_only` or `base_rewind_only` skip.
+- The path comparisons and the reviewer's diff commands pass
+  `--ignore-submodules=none`, so a submodule pin counts even when the PR's
+  `.gitmodules` says to ignore it.
+- One Python process now decodes and encodes the list, in isolated mode
+  (`-I`) so it imports nothing from the PR checkout; `jq -Rs`, which did it
+  before, could replace a non-ASCII character that fell across its read
+  buffer.
+- The reviewer prompt passes the selected paths as untrusted filenames and
+  uses `git --literal-pathspecs` for every path-scoped command, so pathspec
+  magic or a glob in a filename cannot select other files. The list is written
+  into the prompt once, for both path-scoped cases, so it does not double the
+  prompt's size. The prompt also says each name is one exact file, because a
+  literal pathspec still lists the files under a directory of that name; those
+  count only if the list names them too. The status comment reports how many
+  paths were selected for review, not their names. Its status line says
+  whether the review completed, was explicitly skipped or is incomplete;
+  `incomplete` does not confirm whether the model ran.
+
+### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
+
+- A governed document that ends with a `Doc set version:` footer must repeat its
+  frontmatter `doc_set_version` there, or `Validate Specs` fails with
+  "footer says Doc set version … but doc_set_version is …". Nothing read the
+  footer before, so the 0.2.10 bump (PLZG-132) left five documents on `dev`
+  declaring 0.2.10 in frontmatter and 0.2.9 in their footer. The 0.2.11 bump
+  (PLZG-137) missed the same five; review caught that before merge. Footers
+  stay optional; italic and bold forms are both read, from the body only, and
+  every marker in a document is read, not just the first.
+  `tests/spec_enforcement_matrix.sh` gains a matching footer in its baseline
+  and five cases that must fail: a stale italic footer, a stale bold one, a
+  stale one below a matching one, a footer whose version is blank, and one
+  whose version sits on the next line. With the check removed, all five turn
+  red. The `Last updated` half of the footer is still unchecked.
+
+### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
+
+- A hand-edit typo in `specs/meta/doc-registry.json` or
+  `specs/meta/spec-frontmatter.schema.json` used to stop the validator with a
+  raw `JSONDecodeError` traceback, and valid JSON that was not an object (`[]`)
+  crashed with `AttributeError`, and bytes that are not UTF-8 crashed with
+  `UnicodeDecodeError`. Each is now reported under the usual
+  "Spec validation FAILED" banner, naming the file and the read, parse or
+  top-level type error, and the run exits 1 before any check reads the file.
+  The same holds for a file that exists but cannot be opened (`OSError`) and
+  for the two decoder limits that are not syntax errors: nesting deep enough to
+  raise `RecursionError`, and an integer past Python's 4300-digit conversion
+  limit (`ValueError`).
+- `tests/spec_enforcement_matrix.sh` gains eight cases: three syntax errors, a
+  registry that is not UTF-8, a non-object top level for each file, a registry
+  nested 100,000 deep and a 5,000-digit integer. Each needle names the file,
+  and the decoder's own detail wherever Python words it the same from 3.11 to
+  3.14. All eight fail against the old script. The deep-nesting case accepts
+  either diagnostic, because only some Python builds overflow at that depth.
+- `tests/test_validate_specs_read_error.py` covers the two failures no fixture
+  can force portably, for each file: it fails the read itself (a directory in
+  the file's place stops at the earlier "is missing" line, and a permission
+  bit does not stop root) and it makes `json.loads` raise `RecursionError`.
+
+### Fixed — merged PRs comment on their Jira ticket again, and a failed comment fails the job (PLZG-383)
+
+- `jira-auto-transition.yml` read `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN`,
+  which are blank in Actions, so every merge comment went out unauthenticated,
+  Jira answered 404, and the job still ended green. It now sends the
+  pre-encoded `ATLASSIAN_API_TOKEN_BASE64` credential from the
+  `confluence-publish` environment, as `confluence-docs.yml` and
+  `flow-snapshot-refresh.yml` do. That environment admits only `dev` and
+  `main`. Neither PR trigger reaches it: a `pull_request` run is checked
+  against `refs/pull/<n>/merge` even after the merge (refused on PR #569), and
+  `pull_request_target` is blocked by default in public repositories (every run
+  after PR #571 ended in `startup_failure`). The workflow now runs on the push
+  a merge makes to `dev`/`main`, finds the PR whose merge commit is the pushed
+  tip, and binds the environment only when its title names a PLZG key. A merge
+  commit no PR claims raises a warning. A missing secret, an HTTP failure or a
+  connection failure on any key raises an error annotation and fails the job
+  after every key is tried.
+  The workflow still only comments; Done stays a separate step (`D-032`).
+
+### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
+
+- `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached
+  `git fetch` as an option, and with a local-path or file remote git ran that
+  program. The script then fell back to `origin/HEAD` and reported "in sync" with
+  a branch nobody asked about. A `PLZG_BASE_REF` starting with `-` is now
+  refused as UNKNOWN (exit 0 in warn mode, 1 with `--strict`), and the by-name
+  fetch ends option parsing with `--`. `tests/check_sync_matrix.sh` covers both
+  spellings and checks that the injected program never runs.
+
+### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
+
+- After a bridge restart the game could keep the previous bridge's
+  `Memory: saved` beside a new failure (`Setup: failed (memory_unavailable) ·
+  Memory: saved`), because the client store merged memory status across the
+  reconnect. A new connection's first workspace observation now sets current
+  memory status; within a connection an older revision still cannot regress it.
+- `repository_setup_invalid` no longer tells every project to narrow its
+  contents and restart. A project with commits has nothing to initialize; a
+  project without commits whose proposal was too large can narrow the seed with
+  `.gitignore` and ask the Chief Architect again on the same bridge.
+- QUICKSTART's "Setup: failed" section gains a row for that code and a second
+  check that runs the bridge's own inspection and note creation and prints the
+  underlying error the bridge keeps private. It defers recovery as bridge start
+  does, so pending work in existing notes is left alone.
+  `tests/test_quickstart_setup_check.py` runs it.
+
+### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
+
+- Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
+  the HUD dropped `workspace_state.reason`, and the memory status was the
+  default from before bootstrap, not a memory fault. Both HUD lines now read
+  `Setup: failed (<code>) · Memory: <status>`, with `Memory: not loaded` when
+  setup stopped before the notes were read and the failure was not in memory.
+- The Readiness notice for a failed project no longer gives the department
+  "needs inspection… ask the Chief Architect" text, which led to a
+  `workspace_invalid` dead end at **Prepare this project**. It gives
+  `Project setup failed (<code>)` and a fixed next step per code. Usually that
+  means running the QUICKSTART "Setup: failed" checks and restarting the bridge.
+  A malformed reason (anything but a single lowercase code) renders as
+  `unknown`; a well-formed code the HUD does not know is shown with the generic
+  next step.
+- `tests/character_domain_test.gd` covers `workspace_invalid` and
+  `memory_deadline` in both panes with the packet the real bridge sends for a
+  bare repository. QUICKSTART gains a "Setup: failed" section. The bridge
+  sources, fail-closed behaviour and D-038/D-039 are unchanged. Logging a
+  failed bootstrap and the first-run memory deadline remain separate work.
+
+### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
+
+- On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
+  requirements) failed about 30 `bridge/tests` files, and `test_project_service.py`
+  hung waiting on a review its failed bootstrap never started. New
+  `bridge/tests/git_gate.py` probes `git --no-lazy-fetch version` once and skips
+  with "Git 2.44 or later required for --no-lazy-fetch (found X)". It is called
+  where a test first needs the bridge's Git: `test_workspace.repository()`,
+  `test_repository_setup.project()`, `test_project_service.settled()` and the
+  tests that inspect a directory that is not yet a repository. Tests that need
+  no Git, or bring their own fake Git, still run on 2.43. `test_git_gate.py`
+  covers the skip, the strict failure and a missing Git.
+- `PLAZA_REQUIRE_GIT=1` fails instead of skipping, like `PLAZA_REQUIRE_GODOT`.
+  CI's bridge and Godot integration steps and the npm integration scripts set it.
+  `scripts/m12_live.py` strips it from the bridge child's environment, which
+  rejects unknown `PLAZA_` overrides.
+- On Git 2.43 without Godot, `bridge/tests` now finishes in about 17 s:
+  1359 passed and 788 skipped, every skip with its reason.
+
+### Fixed — domain chat controls work before the first editor import (PLZG-365)
+
+- Directly launching the game could open the office without a working domain
+  panel. The panel now preloads its store script instead of relying on the
+  editor's global class cache. CI runs smoke before import as well as after it.
+
+### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
+
+- The watchdog in `tests/dialogue_panel_test.gd` was a 20 s `SceneTreeTimer`,
+  which counts game time. At `--fixed-fps` frames run unthrottled, and the
+  test's real-time waits (the 30 ms `wait_for_reveal` timeouts) spun about
+  1,190 frames, so at `--fixed-fps 60` the watchdog fired 25 checks in. It now
+  checks a 20 s wall-clock deadline on the tree's `process_frame`, which also
+  fires while the tree is paused; an injected hang, paused or not, still fails
+  the run after 20 s, with and without `--fixed-fps`.
+- With `--time-scale 8` (or any frame of 50 ms game time or more, such as
+  `--fixed-fps 15`), three native-click checks failed. `RichTextLabel` re-reads
+  the pointer from its last motion event every 50 ms while the button is held;
+  headless input had sent none, so the label extended the selection to a stale
+  point. The SubViewport double/triple click now reports the pointer while the
+  button is held, and the headless selected-click releases in the same frame,
+  because the root viewport cannot report a headless pointer. Desktop (X11)
+  paths are unchanged.
+- All 291 checks pass with no flags, at `--fixed-fps` 5, 15, 30, 60, 120 and
+  1000, and at `--time-scale 8`. Very slow time scales are not supported: the
+  drag helper waits 0.08 s of game time, so `--time-scale 0.001` still exceeds
+  the 20 s watchdog. Test-only change.
+
+### Fixed — dialogue-panel reveal checks no longer depend on frame rate (PLZG-362, OFFICE-307)
+
+- `tests/dialogue_panel_test.gd` used to wait a few frames and expect the reply
+  to be partly shown. How far the reveal got depended on how fast frames ran:
+  CI run 49219833723 failed two checks, and `--fixed-fps 1000` failed four.
+  The test now turns off the panel's own `_process` for these checks and
+  advances the real panel by a set number of characters instead. The
+  partial-text checks are unchanged. The post-eviction check now turns the
+  panel's own processing back on before eviction, then waits up to 2 s of real
+  time for the reveal to advance. A frozen reply still fails the test. Two new
+  checks confirm that the reveal does not move while no panel time passes and
+  that it is partway through before eviction. Test-only change.
+
+### Added — a test pins the `collect_until` timeout message (PLZG-360, OFFICE-305)
+
+- `bridge/tests/test_domain_fakes.py` calls `collect_until` with a count it
+  cannot reach and checks the `AssertionError`, the summary line with both
+  counts, and the printed packet list, which it parses back with
+  `ast.literal_eval` and compares with its own copy of the packets, including
+  a 2,020-character payload. Line wrapping does not matter. Reverting to a
+  bare `TimeoutError`, dropping a packet, dropping one field of a packet,
+  truncating the repr or shortening a packet in place each fails it.
+- `collect_until` takes a `timeout` argument, default 3 s as before, so the
+  test passes `timeout=0` and adds no wait to the bridge suite.
+
+### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
+
+- `collect_until` in `bridge/tests/domain_fakes.py` now fails with an
+  `AssertionError` that gives the expected `domain_result` count and every
+  packet received, in full. It used to raise a bare `TimeoutError`. Test-only
+  change; it affects only the failure message.
+- On PR #500, `test_run_admitted_while_terminal_is_pending_is_accepted_after_it`
+  failed once in CI with a `memory_unavailable` `domain_error`. pytest's
+  `saferepr` cuts the middle out of a long repr, so the log shows the same
+  text for two, three or four packets. It does not show that only two arrived,
+  and `domain_result(run)` may have been there. 750 local runs did not
+  reproduce the failure: 300 serial, and 450 as three parallel loops with two
+  CPU-bound processes on a 2-CPU machine. The cause is still open.
+
+### Fixed — Claude review of a merge-from-base push reviewed the base (PLZG-355)
+
+- `claude-review.yml` now notices when a push brings in base-branch commits:
+  a merge of `dev` into the PR branch, or a rebase onto it when the runner
+  has the old head (since PLZG-359 above it tries a bounded fetch of that
+  head first; a force-push whose old head is still missing after the fetch
+  falls back to a full review). The review then
+  covers only the paths in the push that the PR itself changes against its
+  merge base (since PLZG-359 above, its old or new merge base, so a change the
+  push dropped counts), such as a conflict resolution in `CHANGELOG.md`. If
+  there are none, it skips the model run. Before this, the delta review
+  described other PRs' work, and on PR #503 its "no changes needed" verdict
+  was about PR #507's code.
+- The status comment names the new scopes (`base_sync_pr_paths`,
+  `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
+  says a limited review is no verdict on the base branch.
+
+### Changed — the first-suspension test reads the queue, not the socket (PLZG-349, OFFICE-294)
+
+- `test_terminal_delivery_enqueues_before_its_first_suspension` now records
+  each insert through an `asyncio.Queue` subclass that delegates to the real
+  `put_nowait`, patched in only while `ConnectionState` is built. It runs
+  `deliver` as a task and queues a `call_soon` callback right behind it, which
+  copies the inserts after the task's first step and before anything that step
+  schedules. The test then lets delivery finish and requires the packet on the
+  socket, so it no longer counts ten loop turns or requires a set number of
+  later suspensions. Test-only change.
+- It now fails `await asyncio.shield(emit(...))` in `deliver`, which the
+  socket check passed because the shielded task enqueued during the ten turns,
+  and passes an `await asyncio.sleep(0)` after `emit` in `deliver` or after
+  `put_nowait` in `send`; the old `StopIteration` check failed the first. The
+  PR #496 mutants still fail and its non-suspending control still passes
+  (20 of 20 runs each). The docstring says "any suspension" rather than
+  "any await".
+
+### Fixed — `--if-due` owes nothing on an ended sprint, whatever `as_of` holds (PLZG-354)
+
+- `due()` in `scripts/refresh_flow_snapshot.py` now checks whether a sprint
+  with a readable end has ended before it looks at `as_of`. An unreadable or
+  future `as_of` on a sprint left open past its end used to rebuild and write
+  a snapshot that clause (b) then rejected; it is now reported as not due, like
+  every other ended-sprint case, so the run fails at one step until the sprint
+  is closed (PLZG-249). While the sprint is running both are still repaired,
+  and the `--if-due` help now says so. Follow-up to PLZG-351 (#507).
+
 ### Changed — delivery-coordinate check reads the onboarding docs (PLZG-352)
 
 - `scripts/validate_delivery_coordinates.py` clause (a) now also scans
@@ -68,6 +478,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   refresh and leave `dev` red until someone ran the workflow with `force`. A
   sprint left open past its end is still not owed a refresh, because none could
   pass clause (b) until it is closed (PLZG-249).
+
 
 ### Added — M13 gate evidence; M13 closes on its gates (PLZG-290)
 
@@ -106,6 +517,7 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   permissions stay `contents: read`. The 14-day expiry itself is unchanged:
   retiring it is open conflict §4.11 and the owner's call.
 
+
 ### Added — the terminal's enqueue is checked without timing (PLZG-347, OFFICE-292)
 
 - New `test_terminal_delivery_enqueues_before_its_first_suspension` steps
@@ -119,6 +531,7 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Both back-to-back order tests now wait on the public
   `snapshot()["execution_state"]` instead of the private `_inflight`.
   Test-only change.
+
 
 ### Added — the Run packet order is checked on the wire (PLZG-336, OFFICE-257)
 
@@ -743,7 +1156,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Review follow-up pushes from the event's previous PR head to its validated
   current head, including every commit in that push. Earlier failed reviews do
   not force replay; completion certifies only that range. Missing previous-head
-  objects fall back to full review; open/ready/label/manual reviews remain full.
+  objects fall back to full review (since PLZG-359, only when still missing
+  after a bounded fetch); open/ready/label/manual reviews remain full.
 - Bound full reviews to high effort, 20 turns, 8 minutes and approximately $3
   SDK-estimated cost; deltas use low effort, 8 turns, 4 minutes and approximately
   $1. These cost estimates can overshoot and are not billing caps. No automatic
@@ -818,7 +1232,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   decisions remain owner work. Missing model credentials still skip cleanly.
 - Follow-up pushes use low-effort review of changes since a genuine completed
   review checkpoint. Skipped/failed reviews, force-pushed history and merge ranges
-  fall back to a full review. Dispatch validates its PR and records the actual
+  fall back to a full review (historical: superseded by the bounded-review entry
+  above and by PLZG-355/PLZG-359). Dispatch validates its PR and records the actual
   reviewed head. Scope regression tests now run in CI.
 
 ### Added — bridge-first platform design for review
