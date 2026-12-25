@@ -90,10 +90,13 @@ pv_true() {
 # pv_deny when they are `pr view` with --comments on. The last assignment
 # before `--` wins: `-c --comments=false` is a plain view. -R, -q and -t
 # take a value, so a `c` after one of them in a bundle such as `-Rc` is
-# that value; -w and -c are booleans and bundle (`-wc`). Flags may stand
-# before `pr` or `view`, as in `gh -R owner/repo pr view`.
+# that value; -w and -c are booleans and bundle (`-wc`). A bundle is read
+# only when every character before a value is one of those five: gh
+# rejects any other, and an expansion there (`-"$x"`, `-c$x`) cannot be
+# read, so neither turns --comments on. Flags may stand before `pr` or
+# `view`, as in `gh -R owner/repo pr view`.
 pv_view() {
-  local tok rest ch skip=0 want=0 n=0
+  local tok rest ch on skip=0 want=0 n=0
   for tok in "$@"; do
     if [ "$skip" -eq 1 ]; then
       skip=0
@@ -110,14 +113,15 @@ pv_view() {
       --*) ;;
       -?*)
         rest="${tok#-}"
+        on="$want"
         while [ -n "$rest" ]; do
           ch="${rest:0:1}"
           rest="${rest:1}"
           case "$ch" in
             c)
-              want=1
+              on=1
               if [ "${rest:0:1}" = "=" ]; then
-                pv_true "${rest:1}" || want=0
+                pv_true "${rest:1}" || on=0
                 break
               fi
               ;;
@@ -128,8 +132,10 @@ pv_view() {
               [ -n "$rest" ] || skip=1
               break
               ;;
+            *) continue 2 ;;
           esac
         done
+        want="$on"
         ;;
       *)
         n=$((n + 1))
@@ -151,7 +157,8 @@ PV_FD='^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$'
 
 # Reads pv_s up to the terminator $1 — `)` or a backtick for a
 # substitution, empty for the whole text. A substitution is read as
-# commands of its own; the word it stands in goes on after it.
+# commands of its own; the word it stands in keeps a `$` for it and goes
+# on after it.
 pv_scan() {
   [ "$pv_depth" -lt 32 ] || return 0
   local pv_depth=$((pv_depth + 1))
@@ -196,6 +203,7 @@ pv_scan() {
           act=3
         else
           has=2
+          word+="\$"
           pv_scan '`'
         fi
         ;;

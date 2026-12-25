@@ -466,6 +466,27 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr comment 5 --body $'it\\'s' ; gh pr view 5 -c"
         )
 
+    def test_short_bundle_with_a_character_gh_does_not_define_is_not_read(self):
+        for command in (
+            'gh pr checks 536; choice=w; gh pr view 536 -"$choice"',
+            "gh pr view 536 -`printf R`c",
+            "gh pr view 536 -$(printf R)c",
+            "gh pr view 536 -w$more",
+            "gh pr view 536 -c$suffix",
+            "gh pr view 536 -hc",
+            "gh pr view 536 -xc",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+        for command in (
+            'gh pr view 536 --comments -"$choice"',
+            'gh pr view 536 -"$choice" -c',
+            'gh pr view 536 -q"$filter" -c',
+            "gh pr view 536 -q`cat filter` -wc",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
     def test_parser_only_forms_gh_would_reject_follow_the_flag_rules(self):
         for command in (
             "gh pr view 227 --jq '.title' -c",
