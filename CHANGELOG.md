@@ -57,10 +57,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - `bridge/tests/test_domain_fakes.py` calls `collect_until` with a count it
   cannot reach and checks the `AssertionError`, the summary line with both
   counts, and the printed packet list, which it parses back with
-  `ast.literal_eval` and compares with the packets passed in, including a
-  2,020-character payload. Line wrapping does not matter. Reverting to a bare
-  `TimeoutError`, dropping a packet, dropping one field of a packet or
-  truncating the repr each fails it.
+  `ast.literal_eval` and compares with its own copy of the packets, including
+  a 2,020-character payload. Line wrapping does not matter. Reverting to a
+  bare `TimeoutError`, dropping a packet, dropping one field of a packet,
+  truncating the repr or shortening a packet in place each fails it.
 - `collect_until` takes a `timeout` argument, default 3 s as before, so the
   test passes `timeout=0` and adds no wait to the bridge suite.
 

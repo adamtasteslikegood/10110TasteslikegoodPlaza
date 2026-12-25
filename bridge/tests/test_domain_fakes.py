@@ -1,6 +1,7 @@
 """Failure messages of the shared domain-test helpers."""
 
 import ast
+from copy import deepcopy
 
 import pytest
 
@@ -17,7 +18,7 @@ async def test_collect_until_timeout_reports_count_and_every_packet_in_full():
     ]
 
     with pytest.raises(AssertionError) as raised:
-        await collect_until(None, packets, 2, timeout=0)
+        await collect_until(None, deepcopy(packets), 2, timeout=0)
 
     summary, _, dump = str(raised.value).partition("\n")
     assert summary == (
