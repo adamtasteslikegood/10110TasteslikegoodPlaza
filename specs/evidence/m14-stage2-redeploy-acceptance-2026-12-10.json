@@ -38,7 +38,7 @@
       "3": "PASS: unlisted host 403, plain HTTP 403, push elsewhere 403, own repository reachable, raw TCP 22/25/53/8080 timeout, no UDP reply (DNS answered by the platform stub)",
       "R": "PASS: https://registry.npmjs.org bare root 200",
       "S": "PASS: planted agent process gone after the next run, same instance",
-      "4": "PASS: no credential in env, environ of 4 processes, files or 28 events (only the caller secret was given to the scan; token patterns checked)",
+      "4": "PASS: neither the caller secret (the only secret value given to the scan) nor a tested token pattern (ghp_, github_pat_, sk-ant-) matched the samples the check reads: env, .git/config, the agent's and root's .gitconfig, listings of both home directories and /workspace, 4 readable /proc/*/environ files (root's and the agent's reads counted together) and 28 events. No other file's content was read",
       "5": "FAIL: both runs started at once, both failed on credit",
       "6": "FAIL: first run failed on credit",
       "7": "FAIL: stop found the run already failed on credit"
