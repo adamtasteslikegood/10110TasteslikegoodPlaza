@@ -467,11 +467,13 @@ d=$(new_case); printf '[]\n' > "$d/specs/meta/doc-registry.json"
 expect_fail "registry is a list (must not AttributeError)" "specs/meta/doc-registry.json: must be a JSON object at the top level, not list" "$d"
 d=$(new_case); printf '"schema"\n' > "$d/specs/meta/spec-frontmatter.schema.json"
 expect_fail "schema is a string (must not AttributeError)" "specs/meta/spec-frontmatter.schema.json: must be a JSON object at the top level, not str" "$d"
-# Two failures json.loads raises that are not JSONDecodeError. 100000 brackets,
-# not a few thousand: Python 3.12 and later decode 2000 levels and report an
-# ordinary syntax error, which would leave the RecursionError branch untested.
+# Two failures json.loads can raise that are not JSONDecodeError. Whether 100000
+# brackets overflow the decoder depends on the Python build: some raise
+# RecursionError, others decode to the end and report a syntax error. Either is
+# a reported problem, so this needle stops at the file name; the RecursionError
+# branch itself is pinned in tests/test_validate_specs_read_error.py.
 d=$(new_case); python3 -c "print('[' * 100000)" > "$d/specs/meta/doc-registry.json"
-expect_fail "registry nested past the decoder (must not RecursionError)" "specs/meta/doc-registry.json: exceeds a JSON decoder limit -- " "$d"
+expect_fail "registry nested 100000 deep (must not RecursionError)" "specs/meta/doc-registry.json: " "$d"
 d=$(new_case); python3 -c "print('1' * 5000)" > "$d/specs/meta/spec-frontmatter.schema.json"
 expect_fail "schema is a 5000-digit integer (must not ValueError)" "specs/meta/spec-frontmatter.schema.json: exceeds a JSON decoder limit -- Exceeds the limit (4300 digits)" "$d"
 

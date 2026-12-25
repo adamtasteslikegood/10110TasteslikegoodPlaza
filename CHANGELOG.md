@@ -31,13 +31,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   raise `RecursionError`, and an integer past Python's 4300-digit conversion
   limit (`ValueError`).
 - `tests/spec_enforcement_matrix.sh` gains eight cases: three syntax errors, a
-  registry that is not UTF-8, a non-object top level for each file, and the two
-  decoder limits. Each needle names the file, and the decoder's own detail
-  wherever Python words it the same from 3.11 to 3.14. All eight fail against
-  the old script. `tests/test_validate_specs_read_error.py` fails the read
-  itself for each file, which no fixture can do portably: a directory in the
-  file's place stops at the earlier "is missing" line, and a permission bit
-  does not stop root.
+  registry that is not UTF-8, a non-object top level for each file, a registry
+  nested 100,000 deep and a 5,000-digit integer. Each needle names the file,
+  and the decoder's own detail wherever Python words it the same from 3.11 to
+  3.14. All eight fail against the old script. The deep-nesting case accepts
+  either diagnostic, because only some Python builds overflow at that depth.
+- `tests/test_validate_specs_read_error.py` covers the two failures no fixture
+  can force portably, for each file: it fails the read itself (a directory in
+  the file's place stops at the earlier "is missing" line, and a permission
+  bit does not stop root) and it makes `json.loads` raise `RecursionError`.
 
 ### Fixed — merged PRs comment on their Jira ticket again, and a failed comment fails the job (PLZG-383)
 
