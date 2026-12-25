@@ -493,7 +493,10 @@ fi
 # ===================================================================
 
 # --- Reply nudge (gh pr comment/review) ---
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)'; then
+# A here-string, not a pipe: under `pipefail` a `grep -q` that matches the
+# first line and leaves fails the pipeline, and a multi-line reply then
+# got no nudge.
+if grep -Eq 'gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)' <<<"$cmd"; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"You are about to post a reply to PR review feedback. Per the PR workflow rules: if you have not already this turn, invoke the superpowers:receiving-code-review skill and evaluate this feedback with technical rigor -- verify each claim against the code, then either push a fix commit or give a concrete technical rebuttal (never performative agreement, never silently ignore). End the reply with the attribution line: _Replied by Claude on Adam's behalf_"}}
 JSON

@@ -456,6 +456,11 @@ class MergeGuardTests(unittest.TestCase):
                 self.assertEqual(output, {})
                 self.assertEqual(calls, [])
 
+    def test_reply_nudge_survives_command_longer_than_a_pipe_buffer(self):
+        self.assert_reply_nudge_without_decision(
+            "gh pr comment 226 --body-file - <<'EOF'\n" + "x" * 200000 + "\nEOF"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
