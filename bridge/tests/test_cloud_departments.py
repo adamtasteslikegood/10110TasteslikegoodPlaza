@@ -410,6 +410,8 @@ class GitRunner(FakeRunner):
         self.warning = None  # what an unsynced run's `run started` event carries
         # The next start finds a new instance: the held conversation is lost then.
         self.lose = False
+        # False: a runner deployed before PLZG-318, whose 202 carries no ``resumed``.
+        self.says_resumed = True
 
     def create(self, name, repo, branch):
         self.branch = branch
@@ -437,7 +439,7 @@ class GitRunner(FakeRunner):
         self.pushed = cloud_commit(clone, f"cloud-{run}.txt")
         git(clone, "push", "-q", "origin", self.branch)
         self.run = run
-        return RunStarted(run, resumed)
+        return RunStarted(run, resumed if self.says_resumed else None)
 
     def events(self, name, after):
         self.calls.append(("events", name, after))
@@ -775,8 +777,16 @@ async def test_the_recap_goes_only_with_a_new_cloud_conversation(bridge):
 async def test_a_run_whose_conversation_was_lost_at_its_start_logs_the_missing_recap(
     bridge, capsys
 ):
+    def succeeded(packets):
+        results = [p for p in packets if p["type"] == "domain_result"]
+        return [(r["status"], r["reason"]) for r in results] == [
+            ("success", "completed")
+        ]
+
     await send(bridge, "activate_domain", "start")
-    await send(bridge, "domain_query", "first")
+    assert succeeded(await send(bridge, "domain_query", "first"))
+    # The first Run started a new conversation, as it expected: no warning.
+    assert "recap" not in capsys.readouterr().err
     bridge.runner.lose = True  # the status still names it; the start does not
     second = await send(bridge, "domain_query", "second")
     results = [p for p in second if p["type"] == "domain_result"]
@@ -790,9 +800,27 @@ async def test_a_run_whose_conversation_was_lost_at_its_start_logs_the_missing_r
         "bridge.cloud engineering: run start: the runner started a new conversation"
         in lines[0]
     )
-    # The first Run started a new conversation and the third resumed one, as
-    # each expected: neither is warned.
-    await send(bridge, "domain_query", "third")
+    # The third Run resumed a conversation, as it expected: no warning.
+    assert succeeded(await send(bridge, "domain_query", "third"))
+    assert bridge.contexts[2].continuity is None
+    assert "recap" not in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
+async def test_a_runner_that_does_not_say_whether_it_resumed_logs_no_missing_recap(
+    bridge, capsys
+):
+    bridge.runner.says_resumed = False  # deployed before PLZG-318
+    await send(bridge, "activate_domain", "start")
+    await send(bridge, "domain_query", "first")
+    capsys.readouterr()
+    # The status names the conversation, so the Run goes without the recap; the
+    # start's answer is unknown, which is not a lost conversation.
+    second = await send(bridge, "domain_query", "second")
+    results = [p for p in second if p["type"] == "domain_result"]
+    assert [(r["status"], r["reason"]) for r in results] == [("success", "completed")]
+    assert bridge.runner.held is not None
+    assert bridge.contexts[1].continuity is None
     assert "recap" not in capsys.readouterr().err
 
 
