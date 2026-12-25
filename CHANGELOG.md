@@ -21,46 +21,37 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `.claude/hooks/pretooluse-pr-review-nudge.sh` no longer denies a
   `gh pr comment --body '...'` whose text only quotes "gh pr view --comments";
-  the reply gets the reply nudge instead. One pass that evaluates nothing
-  follows single quotes, double quotes and backslash escapes, keeps each
-  word's literal value, and ends a command only outside quotes. So
-  `"--comments"` is the flag and `--comments="false"` is the value `false`.
-  `$(...)` and backticks are read as commands, also inside double quotes, and
-  so is `<(...)`; here-document bodies are not arguments.
-- Redirections are read as Bash reads them, so a flag after one still counts:
-  `&>log`, `2>&-` and `> >(cat)` neither end the command nor take the next
-  word, and a descriptor is unquoted digits or `{name}`. A parenthesis after
-  text in its word does not end the command either: `name=(...)` is an array
-  literal and is text, `+(...)` or `!(...)` is read as commands, and inside
-  `${...}` a parenthesis is text.
-- Flags are read the way gh reads them: bundles (`-wc`, `-cw`); `-R`, `-q`,
-  `-t`, `--repo`, `--jq`, `--template` and `--json` take a value, so `-Rc` and
-  `-- -c` are not denied; flags may stand before `pr` or `view`, as in
-  `gh -R owner/repo pr view`; and the last assignment before `--` decides, so
-  `-c --comments=false` is a plain view and `--comments=false -c` is denied.
-  `--comments=<value>` is on only for a true spelling gh accepts (`1`, `t`,
-  `T`, `true`, `TRUE`, `True`). A false spelling, a value gh rejects (`maybe`)
-  and a value the hook cannot read (`$FLAG`, `$(...)`, `$'...'`) count as off.
-  A short bundle is read only when gh defines every flag in it, so `-hc`,
-  `-"$choice"` and `-c$suffix` are not read.
-- Limits: the hook is a nudge, not a security boundary. Only a command whose
-  own first word is `gh` is read, after `VAR=value` prefixes and shell
-  keywords such as `do`, `time -p`, `function name` and `coproc`. The
-  arguments of any other command are never commands, so a view run through
+  the reply gets the reply nudge instead. A pass that evaluates nothing reads
+  the command's words, following quotes and backslash escapes, and denies a
+  `gh pr view` with `--comments` on in the spellings gh accepts, which the
+  old regex missed: `-wc`, `-cw`, `--comments=true`, `"--comments"`, and a
+  view inside `$(...)`, backticks, a subshell or after a keyword such as `if`.
+- The old regex stays as a second verdict. What it denied is still denied,
+  unless the whole command is simple: plain words, quotes, escapes, `;`,
+  `&&`, `||`, `|`, newlines, redirections to a file or descriptor, and a
+  here-document with a quoted delimiter. Only there does the pass allow what
+  the regex denies: a reply that quotes the phrase, `--comments="false"`,
+  `-c --comments=false` (the last assignment before `--` decides), `-- -c`,
+  and a `-c` that is the value of `-R`, `-q`, `-t`, `--repo`, `--jq`,
+  `--template` or `--json`. `--comments=<value>` is on only for a true
+  spelling gh accepts (`1`, `t`, `T`, `true`, `TRUE`, `True`).
+- Limits: the hook is a nudge, not a security boundary. Any `$`, backtick,
+  parenthesis, brace, comment, here-string, unquoted here-document delimiter,
+  here-document on a command other than `gh`, lone `&`, leading keyword or
+  unquoted non-ASCII byte makes a command not simple, so a reply that quotes
+  the phrase beside one of them, as in `--body "$(cat <<'EOF' ...)"`, is
+  denied as before; `--body-file - <<'EOF'` is not. In a simple command
+  only a command whose own first word is `gh` is read, so a view run through
   `echo`, `xargs`, `ssh`, `sudo`, `eval`, `bash -c` or `sh -c` is not denied.
-  Nothing is expanded: a variable, a glob or `-{c,w}` is never a flag, an
-  array literal is never a command even when `"${example[@]}"` runs it later,
-  `$'...'` is not decoded, and a `$(...)` in an unquoted here-document body is
-  text. Inside `${...}` only parentheses and `#` are followed, so `;`, `&` or
-  `|` there still ends the command. A function body is read where it is
-  defined, called or not. One here-document per line is followed, and without
-  its terminator line the body is read as commands.
+  A command over 65,536 characters is not read: the old regex alone decides.
+  Below that the pass reads through a 1,024-character window, so its cost
+  grows with the length of the command, not its square.
 - The reply nudge no longer goes missing on a multi-line `gh pr comment`: its
   `printf | grep -q` under `pipefail` failed when grep matched the first line
   and left (3 of 150 runs on a three-line command, every run past the pipe
   buffer). The `gh api` nudges still use that pipe.
-- Thirty cases in `tests/test_pr_merge_guard.py`; 79 of their checks fail on
-  the previous hook.
+- Thirty-eight cases in `tests/test_pr_merge_guard.py`; 81 of their checks
+  fail on the previous hook.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
