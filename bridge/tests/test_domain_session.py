@@ -67,26 +67,38 @@ def unhurried_memory(monkeypatch):
     The guarded production source stays untouched; test_project_memory.py and
     test_short_lock_contention.py cover the deadline itself.
     """
-    start = time.monotonic()
-    clock = SimpleNamespace(
-        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
-    )
+    clock = slowed_clock()
     monkeypatch.setattr("bridge.project_memory.time", clock)
     monkeypatch.setattr("bridge.project_files.time", clock)
+
+
+def slowed_clock():
+    start = time.monotonic()
+    return SimpleNamespace(
+        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
+    )
 
 
 def save_across_slow_writes(tmp_path, monkeypatch):
     """Finish a turn while a hand-stepped real clock jumps 1.5 s in each write.
 
     Returns the save result and, per write, how far the clock moved for the
-    store and for the lock wait in project_files.
+    store and for the lock wait in project_files. The setup writes run on a
+    slowed clock, so a slow disk cannot end them memory_deadline first; the
+    caller's clocks are back in place before the save under test.
     """
+    selected = project_memory.time, project_files.time
+    setup_clock = slowed_clock()
+    monkeypatch.setattr(project_memory, "time", setup_clock)
+    monkeypatch.setattr(project_files, "time", setup_clock)
     service = FakeProjectService(tmp_path)
     try:
         turn = TurnIntent(
             "turn", "request", service.owner_run_id, "builder", None, None, "task"
         )
         service.memory.begin_turn(turn)
+        monkeypatch.setattr(project_memory, "time", selected[0])
+        monkeypatch.setattr(project_files, "time", selected[1])
         real = [time.monotonic()]
         monkeypatch.setattr(time, "monotonic", lambda: real[0])
         write = project_files.atomic_replace
