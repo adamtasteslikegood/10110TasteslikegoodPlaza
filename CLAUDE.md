@@ -18,7 +18,7 @@ Docs split `docs/` (design and reference) from `specs/` (development process), e
 
 **M12 is complete:** [PLZG-289](https://tasteslikegood.atlassian.net/browse/PLZG-289) is Done. Owner acceptance on local dev `971ac2f` includes the completed desktop checklist, fresh 29/29 guard cases in each permission mode, successful runtime/source matching, and clean shutdown with exit 0 and released ownership. Selected live mode was `dontAsk`; this does not claim live UI proof in both permission modes. The original [M12 design](docs/superpowers/specs/2026-10-21-m12-domain-execution-design.md), [plan](docs/superpowers/plans/2026-10-21-m12-project-execution.md) and [character/domain amendment](docs/superpowers/specs/2026-10-22-m12-character-domain-amendment.md) remain the approved contracts. That acceptance changed neither D-038/D-039 nor doc set 0.2.18; the set is now 0.2.20, where D-042 amends D-038 and D-045 amends D-035. Earlier paid reports retain their own source bindings; see [acceptance evidence](QUICKSTART.md#m12-live-evidence-and-desktop-checks).
 
-**M13 is complete on its machine-checkable gates (`D-043`):** PR #381 (merged 2026-10-27) implements the approved SQLite session lifecycle, recovery, bounded recap, Godot v2 history/End and offline maintenance; every machine-checkable gate passed, full suite 2866/2866, on 2026-12-10/11 ([evidence](specs/evidence/m13-gates-2026-12-10.md)). The owner desktop/OAuth check is follow-up `PLZG-346` and can reopen it. Read the [M13 operating guide](docs/m13-session-persistence.md): Stop preserves application identity; End is explicit; reconnect never starts work. `scripts/domain_state.py` uses the project writer lock and requires durable backup before deleting ended history. D-005/D-020/D-037/D-038/D-039 and old evidence bindings remain. [M13_DECISIONS_AND_QUESTIONS.md](M13_DECISIONS_AND_QUESTIONS.md) tracks remaining questions; shared PR-gate repo #29 is independent. M14 stage 2 is merged (#431, #435), not deployed or live-checked; M15 remains planned; `specs/task-tracker.md` is HISTORICAL.
+**M13 is complete on its machine-checkable gates (`D-043`):** PR #381 (merged 2026-10-27) implements the approved SQLite session lifecycle, recovery, bounded recap, Godot v2 history/End and offline maintenance; every machine-checkable gate passed, full suite 2866/2866, on 2026-12-10/11 ([evidence](specs/evidence/m13-gates-2026-12-10.md)). The owner desktop/OAuth check is follow-up `PLZG-346` and can reopen it. Read the [M13 operating guide](docs/m13-session-persistence.md): Stop preserves application identity; End is explicit; reconnect never starts work. `scripts/domain_state.py` uses the project writer lock and requires durable backup before deleting ended history. D-005/D-020/D-037/D-038/D-039 and old evidence bindings remain. [M13_DECISIONS_AND_QUESTIONS.md](M13_DECISIONS_AND_QUESTIONS.md) tracks remaining questions; shared PR-gate repo #29 is independent. M14 stage 2 is merged (#431, #435) and on the development runner since 2026-12-10: runner acceptance 11 of 12 on 2026-12-11, the seven bridge checks not run ([evidence](specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)); M15 remains planned; `specs/task-tracker.md` is HISTORICAL.
 
 ## Commands
 
@@ -35,6 +35,7 @@ Every row below was executed against a real checkout. The rule this table exists
 | `python3 scripts/generate_agents_json.py --check` | Fails if `data/agents.json` drifted from the submodule. Drop `--check` to regenerate. Needs `pyyaml`. |
 | `black --check .` | Formatting gate. **Hard-fails CI** — run `black .` before pushing Python. |
 | `flake8 . --select=E9,F63,F7,F82` | Syntax errors and undefined names. Also hard-fails; the wider `--max-complexity` pass is advisory. |
+| `python3 -m pytest bridge/tests` | Offline bridge tests. The bridge's Git calls need `--no-lazy-fetch` (Git 2.44+); on older Git those tests skip and the run stays green. **Claude Code cloud sessions ship Git 2.43, so the Git-backed tests skip there** (PLZG-370): a green run there has not exercised them. Other tests still run, so run them. Git 2.44+ removes the Git skip; some integration tests also need Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1` to fail instead of skipping, and its Godot job requires both. Set it yourself to see the gap. |
 
 `npm test` is real too, but **the root has no JavaScript** — the root `package.json` is a task-runner facade over the same gates (`npm start` → `godot .`; `npm test` → validate → import → smoke → M11 scenes → real-client/fake-provider integration, also required by CI; `npm run agents:check` left out of `npm test` so a fresh checkout without the submodule or `pyyaml` still goes green). No npm dependencies or `node_modules`; activate the Python venv for integration. Treat a failure as a failure of the underlying Python or Godot gate and debug it there. CI calls those tools directly, so the facade can never become the only path to a gate.
 
@@ -52,7 +53,7 @@ Deferred: true WebSocket streaming, unique sprites per agent, 3D first-person. *
 
 Short version: tier 0 `specs/meta/` governs · tier 1 `docs/storyboard-week1.md` owns concept · tier 2 `docs/designs/*` owns implementation and `README.md` reconciles both · tier 3 `specs/roadmap.md` + `specs/task-tracker.md` sequence · tier 4 summaries and research are authoritative over nothing. **Lower tier wins.** Never silently reconcile two disagreeing docs — record it in the open-conflict register and raise it.
 
-This has been got wrong at **both** ends of the ladder, and neither was caught by CI. `README.md` declared `authority: derived` while being named as the origin of eight decisions (fixed v0.2.7); `D-005` named tier-0 `META-SPEC` as its origin, though tier 0 never originates product decisions (fixed v0.2.9). Both sets now live in `docs/designs/platform-decisions.md`; its `decides:` list and the register are current. The validator only asks whether an authority may originate *something* — never whether a given decision falls inside its subject matter. A human reading the ladder is still the check.
+This has been got wrong at **both** ends of the ladder, and neither was caught by CI. `README.md` declared `authority: derived` while being named as the origin of eight decisions (fixed in doc set 0.2.7); `D-005` named tier-0 `META-SPEC` as its origin, though tier 0 never originates product decisions (fixed in doc set 0.2.9). Both sets now live in `docs/designs/platform-decisions.md`; its `decides:` list and the register are current. The validator only asks whether an authority may originate *something* — never whether a given decision falls inside its subject matter. A human reading the ladder is still the check.
 
 Every governed doc declares `doc_id`/`tier`/`authority`/`status` in YAML frontmatter, indexed in `specs/meta/doc-registry.json`. Run `python3 scripts/validate_specs.py` before pushing; CI runs it as `Validate Specs`. Never add `decides:` to a `derived`, `summary`, `research` or `historical` doc.
 
@@ -100,7 +101,7 @@ Top-level `permissions: contents: read`; a job needing more declares its own blo
 - **`Validate Agent Data`** — `generate_agents_json.py --check`. Needs the submodule and `pyyaml`.
 - **`Validate Specs`** — `validate_specs.py`. Stdlib only by design.
 - **`Lint Python Bridge`** — `black --check .` and `flake8 --select=E9,F63,F7,F82` both **hard-fail**; the wider `--max-complexity` pass is advisory. Run `black .` before pushing. Does *not* check out the submodule.
-- **`Export Godot 4 Prototype`** — despite the name it does not export. Installs Godot 4.7.1, imports, and requires smoke, M11 store/transport/panel scenes and real Godot/Python fake-provider integration; scene gates require success markers and reject load errors. "Runs" is load-bearing: the test adds the scene to the tree so `_ready()` fires, because `instantiate()` alone leaves `@onready` paths unresolved and sails past renamed nodes. It also walks the player's body into every room and at each locked corridor. Feel values are asserted as **bands derived from the scene at runtime**, never equalities — an `== 48.0` check would redden every tuning pass, which is how a check gets deleted. It passed vacuously until v0.2.8.
+- **`Export Godot 4 Prototype`** — despite the name it does not export. Installs Godot 4.7.1, imports, and requires smoke, M11 store/transport/panel scenes and real Godot/Python fake-provider integration; scene gates require success markers and reject load errors. "Runs" is load-bearing: the test adds the scene to the tree so `_ready()` fires, because `instantiate()` alone leaves `@onready` paths unresolved and sails past renamed nodes. It also walks the player's body into every room and at each locked corridor. Feel values are asserted as **bands derived from the scene at runtime**, never equalities — an `== 48.0` check would redden every tuning pass, which is how a check gets deleted. The job only echoed a string until `94f9d05`, and the test checked the scene off-tree until `ec6d9d3` (both 2026-07-26).
 
 `.github/workflows/claude-review.yml` is the one independent reviewer on PRs — advisory (`continue-on-error`), never required. Read its `on:` block rather than assuming, and note **it cannot review changes to itself**: `claude-code-action` refuses when the workflow differs from the default branch's copy *and still reports a fast green*, so read the job log, not the check mark.
 
@@ -130,7 +131,7 @@ Root holds the entry points: `README.md` (pitch, 4-layer architecture, departmen
 | `specs/roadmap.md` | Milestone structure is authoritative. |
 | `specs/task-tracker.md` | `HISTORICAL` — reference checklist from early planning. Not the status of record. |
 | `specs/aligned-spec-v0.2.5.md` | Tier-4 research, `SUPERSEDED`. Cite for findings, never as law. |
-| `specs/branching-strategy.md` | Intended policy only — says "ClaudeForge", names workflows this repo lacks. |
+| `specs/branching-strategy.md` | Branching policy. §1 says what was enforced, as last read, and what is only convention; §8 lists workflows not yet built. |
 
 `Docs/` — **capital D, a different directory** that an agent will conflate with `docs/` on a case-sensitive filesystem. It holds first-run planning material as a tier-4 `HISTORICAL` signpost; its task tracker and 3D references are superseded.
 
@@ -158,17 +159,11 @@ Adapt a plugin from inside `.claude/skills/`, never by editing the plugin. Plugi
 
 ## Branching
 
-`feature/* | fix/* | hotfix/* → dev → main`, Conventional Commits (`type(scope): subject` — lowercase, imperative, no trailing period), **merge commits — squash and rebase are disabled deliberately (`D-023`)**, so reverting needs `git revert -m 1`. New work targets `dev`; `dev` → `main` on release. `CONTRIBUTING.md` has the everyday flow, the commit/push cadence, and the rule that a PR stays yours until it merges. `specs/branching-strategy.md` has branch protection, required checks and CODEOWNERS gating — but it says "ClaudeForge" throughout and names workflows this repo doesn't have, so it is intended policy, not active rules. `feature/TO-1-prototype-initialization` is a long-lived branch carrying shell/Python tooling under `scripts/` — check it before adding a new `scripts/` file, the equivalent may already exist there.
+`feature/* | fix/* | hotfix/* → dev → main`, Conventional Commits (`type(scope): subject` — lowercase, imperative, no trailing period), **merge commits — squash and rebase are disabled deliberately (`D-023`)**, so reverting needs `git revert -m 1`. New work targets `dev`; `dev` → `main` on release. `CONTRIBUTING.md` has the everyday flow, the commit/push cadence, and the rule that a PR stays yours until it merges. `specs/branching-strategy.md` covers branch protection, required checks and CODEOWNERS; its §1 says which were enforced and which convention when it was last read, so check a branch's live rules with `gh api repos/{owner}/{repo}/rules/branches/<branch>` before asserting them, and its §8 workflows are intended, not active. `feature/TO-1-prototype-initialization` is a long-lived branch carrying shell/Python tooling under `scripts/` — check it before adding a new `scripts/` file, the equivalent may already exist there.
 
 ## Working a PR — instructions for you, not for contributors
 
-**`.claude/pr-workflow.md` is the full procedure. Read it before touching a PR.** The
-rules that are non-negotiable and most often skipped: every PR title carries a
-`PLZG-###` key or the board never sees it — file an issue first, never invent a key;
-every review comment gets a fix commit or a concrete technical rebuttal, verified
-against the file rather than the comment; replies posted on Adam's behalf are signed
-with model and `${CLAUDE_CODE_SESSION_ID:0:7}`; and a PR stays yours until it merges.
-Keep a PR to one concern.
+**`.claude/pr-workflow.md` is the full procedure. Read it before touching a PR.** The rules that are non-negotiable and most often skipped: every PR title carries a `PLZG-###` key or the board never sees it — file an issue first, never invent a key; every review comment gets a fix commit or a concrete technical rebuttal, verified against the file rather than the comment; replies posted on Adam's behalf are signed with model and `${CLAUDE_CODE_SESSION_ID:0:7}`; and a PR stays yours until it merges. Keep a PR to one concern.
 
 ## Atlassian coordinates
 
@@ -176,12 +171,7 @@ Keep a PR to one concern.
 
 ## When you're asked to add Godot code
 
-**`.claude/godot-conventions.md` has the tree layout, the autoload wiring and the
-`bridge/` plan.** Two rules that outrank convenience: `data/agents.json` is generated —
-never hand-edit it, and an NPC scene stores an `agent_id` and nothing else (`D-016`).
-`D-005` is the hard gate on the bridge: it must not learn that Godot, scenes or dialogue
-panels exist. Swap test — if replacing the frontend with a CLI harness would require a
-bridge change, the boundary is broken.
+**`.claude/godot-conventions.md` has the tree layout, the autoload wiring and the `bridge/` plan.** Two rules that outrank convenience: `data/agents.json` is generated — never hand-edit it, and an NPC scene stores an `agent_id` and nothing else (`D-016`). `D-005` is the hard gate on the bridge: it must not learn that Godot, scenes or dialogue panels exist. Swap test — if replacing the frontend with a CLI harness would require a bridge change, the boundary is broken.
 
 ## Behavioral Guidelines
 

@@ -154,7 +154,7 @@ describe("the clone", () => {
 		const hook = `printf '#!/bin/sh\\nid -u >/tmp/hook-uid\\n' >.git/hooks/pre-push && chmod +x .git/hooks/pre-push`
 		expect(await taskSh(`git add NEW.txt && git commit -q -m two && ${hook}`, gitEnv)).toBe(0)
 
-		const pushed = await host.push("main")
+		const pushed = await host.push(origin, "main")
 		const remote = await inBox(box, agentSh(`git --git-dir ${origin} rev-parse main`))
 		expect(pushed).toEqual({ commit: remote.stdout.trim() })
 		expect(remote.stdout.trim()).toMatch(/^[0-9a-f]{40}$/)

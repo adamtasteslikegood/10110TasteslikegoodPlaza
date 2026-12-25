@@ -15,12 +15,13 @@ var _incoming_npc: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	get_tree().create_timer(10.0).timeout.connect(func():
+	preload("res://tests/watchdog.gd").start(self, 10.0, func():
 		_check(false, "transport acceptance timed out")
 		_finish()
 	)
 	BridgeClient.set_process(false)
 	BridgeClient._reconnect_timer.stop()
+	await _test_watchdog_expiry()
 	var script = load("res://scenes/bridge/ws_client.gd")
 	if not _check(script != null and script.can_instantiate(), "transport script loads and can instantiate"):
 		_finish()
@@ -93,6 +94,23 @@ func _finish() -> void:
 			printerr("FAIL: " + failure)
 		printerr("transport_client_test: %d failures / %d checks." % [_failures.size(), _checks])
 		get_tree().quit(1)
+
+
+func _test_watchdog_expiry() -> void:
+	var fired: Array[int] = []
+	var scale := Engine.time_scale
+	var started := Time.get_ticks_msec()
+	get_tree().paused = true
+	Engine.time_scale = 0.01
+	preload("res://tests/watchdog.gd").start(self, 0.2, func(): fired.append(Time.get_ticks_msec()))
+	while fired.is_empty() and Time.get_ticks_msec() < started + 5000:
+		await get_tree().process_frame
+	for i in range(5):
+		await get_tree().process_frame
+	Engine.time_scale = scale
+	get_tree().paused = false
+	_check(fired.size() == 1, "watchdog expires exactly once while paused in slowed game time")
+	_check(not fired.is_empty() and fired[0] - started >= 200, "watchdog waits out its wall-clock seconds")
 
 
 func _frames(count: int) -> void:

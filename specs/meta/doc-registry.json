@@ -438,6 +438,10 @@
       "reason": "Evidence from the M14 stage 1 development deploy of cloud-runner (acceptance output, login path, resume, cost); research only, no product decision or implementation approval."
     },
     {
+      "path": "docs/research/cloudflare-durable-objects/stage-2.md",
+      "reason": "Record of the seven M14 stage 2 bridge checks on the development deploy of cloud-runner (Task 11 of the stage 2 plan), each marked not run as of 2026-12-25, with a pointer to the redeploy evidence; research only, no product decision or implementation approval."
+    },
+    {
       "path": "docs/superpowers/specs/2026-10-25-m13-memory-store-extraction-design.md",
       "reason": "Owner-approved bounded #373 extraction design, derived from existing M12 replay/admission behavior; approval authorizes this extraction, not new persistence or provider decisions."
     },

@@ -10,7 +10,8 @@ import pytest_asyncio
 from bridge.config import default_config
 from bridge.domain_protocol import DomainCommandError
 from bridge.domain_session import DomainSession
-from bridge.relay_claims import RelayClaims, REF_PREFIX
+from bridge import relay_claims
+from bridge.relay_claims import RelayClaims, REF_PREFIX, RETRY_SECONDS
 from bridge.relay_work import RelayDown, RelayRefused
 from bridge.tests.domain_fakes import (
     FakeOwner,
@@ -276,6 +277,23 @@ async def claimed(tmp_path, monkeypatch):
     yield session, service, owners, work
     await session.stop()
     service.close()
+
+
+class Clock:
+    """Stands in for the time module in relay_claims; asyncio keeps the real one."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(relay_claims, "time", clock)
+    return clock
 
 
 async def run_once(session, request="run", flush=True):
@@ -621,7 +639,7 @@ async def test_a_refused_credential_at_admission_refuses_the_run(claimed):
 
 @pytest.mark.asyncio
 async def test_a_relay_down_at_admission_runs_unclaimed_and_retries_next_time(
-    claimed,
+    claimed, clock
 ):
     session, _, _, work = claimed
     await session.start()
@@ -631,9 +649,145 @@ async def test_a_relay_down_at_admission_runs_unclaimed_and_retries_next_time(
     assert session.snapshot()["work_claim"] == "lost"
     assert work.ops().count("claim") == 2
     work.down.clear()
+    clock.now += RETRY_SECONDS
     assert (await run_once(session, "two"))["status"] == "success"
     assert work.ops().count("claim") == 3
     assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+async def test_while_the_relay_stays_down_runs_in_the_wait_ask_once(claimed, clock):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.down.add("claim")
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert (await run_once(session, "two"))["status"] == "success"
+    clock.now += RETRY_SECONDS - 1
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # Start's, then one re-claim
+    assert session.snapshot()["work_claim"] == "lost"
+    clock.now += 1
+    assert (await run_once(session, "four"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # the wait is over: asked again
+    assert (await run_once(session, "five"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # and that no answer starts a new wait
+    assert "checkpoint" not in work.ops()
+
+
+@pytest.mark.asyncio
+async def test_the_wait_is_30_seconds_from_the_reclaims_no_answer(
+    claimed, clock, monkeypatch
+):
+    """The 30 s that PROTOCOL.md and both Godot notices state, not the constant."""
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+
+    def timed_out(ref, title=None, branch=None, reopen=False):
+        work.calls.append(("claim", ref, dict(branch=branch, reopen=reopen)))
+        clock.now += 10  # the client's timeout passes before there is no answer
+        raise RelayDown("no answer")
+
+    monkeypatch.setattr(work, "claim", timed_out)
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert work.ops().count("claim") == 2
+    answered = clock.now
+    clock.now = answered + 29.999
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # counted from the no answer, not the ask
+    clock.now = answered + 30
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # 30 s after the no answer: asked again
+
+
+@pytest.mark.asyncio
+async def test_after_the_wait_a_returned_relay_is_claimed_and_beats_resume(
+    claimed, clock
+):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.down.add("claim")
+    assert (await run_once(session, "one"))["status"] == "success"
+    work.down.clear()
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # back, but inside the wait
+    assert session.snapshot()["work_claim"] == "lost"
+    clock.now += RETRY_SECONDS
+    beats = work.ops().count("beat")
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 3
+    assert session.snapshot()["work_claim"] == "held"
+    texts = [f["text"] for op, _, f in work.calls if op == "checkpoint"]
+    assert texts == ["success (completed): Build three"]
+    async with asyncio.timeout(3):
+        while work.ops().count("beat") == beats:
+            await asyncio.sleep(0.005)
+    # Held again, the wait is gone: a claim lost now is asked for on the next Run.
+    await lose(session, work)
+    assert (await run_once(session, "four"))["status"] == "success"
+    assert work.ops().count("claim") == 4
+    await session.stop()
+    assert work.ops()[-1] == "release"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_reclaim_starts_no_wait(claimed, clock):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.refuse["claim"] = 423
+    assert (await refused_run(session, "refused"))["error_type"] == "work_claimed"
+    assert (await refused_run(session, "again"))["error_type"] == "work_claimed"
+    assert work.ops().count("claim") == 3  # each Run asked; no answer was missing
+    del work.refuse["claim"]
+    assert (await run_once(session, "after"))["status"] == "success"
+    assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        RelayRefused(403, {"error": "refused"}),
+        dict(ok=True),
+        ValueError("unexpected shape"),
+    ],
+    ids=["403", "no token", "unexpected shape"],
+)
+async def test_a_reclaim_answer_the_bridge_cannot_use_starts_no_wait(
+    claimed, clock, monkeypatch, answer
+):
+    session, _, owners, work = claimed
+    await session.start()
+    await lose(session, work)
+
+    def unusable(ref, title=None, branch=None, reopen=False):
+        work.calls.append(("claim", ref, dict(branch=branch, reopen=reopen)))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    with monkeypatch.context() as patch:
+        patch.setattr(work, "claim", unusable)
+        assert (await refused_run(session, "refused"))["error_type"] == "relay_refused"
+        assert (await refused_run(session, "again"))["error_type"] == "relay_refused"
+    assert work.ops().count("claim") == 3  # each Run asked; neither ran unclaimed
+    assert owners[0].calls == []
+    assert (await run_once(session, "after"))["status"] == "success"
+    assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+async def test_a_relay_down_at_start_starts_no_wait(claimed, clock):
+    session, _, _, work = claimed
+    work.down.add("claim")
+    await session.start()
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # Start's no-answer: the Run still asks
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # the Run's no-answer starts the wait
 
 
 @pytest.mark.asyncio
@@ -925,6 +1079,42 @@ def test_the_client_names_itself_so_cloudflare_does_not_block_it(tmp_path):
     assert sent["user-agent"] == "plaza-bridge/9"
 
 
+def test_the_client_sorts_the_same_html_page_by_status():
+    """On 403 it refused; on 502 the relay is down, never a refusal (PLZG-304)."""
+    import io
+    import urllib.error
+
+    from bridge.relay_work import RelayWork
+
+    page = b"<html><body>not the relay</body></html>"
+
+    class Opener:
+        def __init__(self, status):
+            self.status = status
+
+        def open(self, request, timeout=None):
+            raise urllib.error.HTTPError(
+                request.full_url, self.status, "", {}, io.BytesIO(page)
+            )
+
+    work = RelayWork(
+        "https://relay.test",
+        {"cf-access-token": "t"},
+        "owner/name",
+        "bridge",
+        "bridge@test",
+        "s" * 32,
+    )
+    work.opener = Opener(403)
+    with pytest.raises(RelayRefused) as refused:
+        work.list()
+    assert refused.value.status == 403
+    assert refused.value.answer == {"error": page.decode()}
+    work.opener = Opener(502)
+    with pytest.raises(RelayDown, match="^502: <html>"):
+        work.list()
+
+
 @pytest.mark.asyncio
 async def test_an_older_generations_replay_never_carries_the_live_claim(
     tmp_path, monkeypatch
@@ -964,3 +1154,85 @@ async def test_an_older_generations_replay_never_carries_the_live_claim(
         await manager.shutdown()
         await coordinator.close()
         service.close()
+
+
+@pytest.mark.asyncio
+async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
+    tmp_path, monkeypatch
+):
+    """The composition root, with claims on: environment → serve() → session."""
+    from unittest.mock import MagicMock
+
+    from bridge import server as server_module
+    from bridge.tests.test_domain_lifecycle_v2 import send
+
+    for name in (
+        "PR_GATE_RELAY_CLIENT_ID",
+        "PR_GATE_RELAY_CLIENT_SECRET",
+        "RELAY_RUNTIME",
+        "RELAY_WORK_BEAT_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("RELAY_WORK_REPO", "owner/name")
+    monkeypatch.setenv("RELAY_WORK_HOLDER", "bridge@laptop")
+    monkeypatch.setenv("RELAY_WORK_SECRET_FILE", str(tmp_path / "secret"))
+    for name, value in CREDENTIAL.items():
+        monkeypatch.setenv(name, value)
+    works = []
+
+    def relay(*args):
+        work = FakeWork()
+        work.args = args
+        work.endpoint = f"{args[0]}/v1/{args[2]}/work"
+        works.append(work)
+        return work
+
+    monkeypatch.setattr("bridge.relay_claims.RelayWork", relay)
+    monkeypatch.setattr(server_module, "load_config", lambda: default_config())
+    monkeypatch.setattr(server_module, "BridgeRecorder", MagicMock())
+    service = FakeProjectService(tmp_path)
+    monkeypatch.setattr(server_module, "ProjectService", lambda *a, **k: service)
+    monkeypatch.setattr("bridge.domain_session.DomainSDKOwner", FakeOwner)
+    seen = {}
+
+    async def drive(self, *, stop_event=None):
+        # In place of the listener: the same server, driven through its manager.
+        try:
+            await self._ensure_application_state()
+            try:
+                seen["start"] = await send(self.domains, "activate_domain")
+                seen["started"] = [list(work.calls) for work in works]
+                seen["stop"] = await send(self.domains, "deactivate_domain")
+                # Shutdown stops a live session too, so Stop's calls are kept apart.
+                seen["stopped"] = [list(work.calls) for work in works]
+            finally:
+                await self.domains.shutdown()
+        finally:
+            if self.application_state is not None:
+                await self.application_state.close()
+
+    monkeypatch.setattr(server_module.BridgeServer, "serve", drive)
+    try:
+        await server_module.serve()
+    finally:
+        service.close()
+    assert len(works) == 1, f"serve() built {len(works)} relay clients"
+    work = works[0]
+    url, headers, repo, runtime, holder, secret = work.args
+    assert (url, repo, runtime, holder) == (
+        "https://relay.test",
+        "owner/name",
+        "bridge",
+        "bridge@laptop",
+    )
+    assert headers["cf-access-token"] == "t"
+    assert secret == (tmp_path / "secret").read_text().strip()
+    ref = "plaza:engineering"
+    (started,), (stopped,) = seen["started"], seen["stopped"]
+    assert seen["start"]["type"] == "domain_state", seen["start"]
+    assert seen["start"]["state"] == "active"
+    assert seen["start"]["work_claim"] == "held"
+    assert [call[:2] for call in started] == [("claim", ref)]
+    assert seen["stop"]["type"] == "domain_state", seen["stop"]
+    assert seen["stop"]["state"] == "inactive"
+    assert stopped[len(started) :] == [("release", ref, dict(outcome="paused"))]

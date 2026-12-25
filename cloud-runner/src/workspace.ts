@@ -128,7 +128,7 @@ export class Workspace extends DurableObject<Env> {
 		return this.exclusive(async () => statusOf(await this.refresh()))
 	}
 
-	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string, sync = true): Promise<{ run: number } | "busy" | "missing" | "diverged" | { fetchError: string }> {
+	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string, sync = true): Promise<{ run: number; resumed: boolean } | "busy" | "missing" | "diverged" | { fetchError: string }> {
 		return this.exclusive(async () => {
 			const record = await this.refresh()
 			const decision = admit(record.state, record.repo !== undefined)
@@ -269,7 +269,7 @@ export class Workspace extends DurableObject<Env> {
 				}
 			}
 
-			return { run: record.run }
+			return { run: record.run, resumed: resume }
 		})
 	}
 
@@ -478,12 +478,12 @@ export class Workspace extends DurableObject<Env> {
 		if (record.persistPending) {
 			const action = persistAction({ pending: true, containerRunning: this.host.running })
 
-			if (action === "abandon" || record.branch === undefined) {
+			if (action === "abandon" || record.repo === undefined || record.branch === undefined) {
 				const { notice, ...fields } = afterAbandon(record.run)
 				this.settle(record, { fields, notice })
 			} else {
 				await this.sweep(record)
-				this.settle(record, afterPush(record.run, await this.host.push(record.branch)))
+				this.settle(record, afterPush(record.run, await this.host.push(record.repo, record.branch)))
 				trySnapshot = true
 			}
 		}

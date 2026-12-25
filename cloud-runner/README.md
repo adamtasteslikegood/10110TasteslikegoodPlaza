@@ -49,10 +49,21 @@ no containers).
 
 ## What survives an instance
 
-After every run that ends or is stopped, the object pushes the clone's `HEAD`
-to the branch and then takes a container snapshot (`snapshotContainer`). The
-status keeps the last pushed commit (`pushed`) or the end of git's stderr
-(`pushError`); neither changes the run's own state. A new instance starts from
+After a run that ends or is stopped, the object pushes the clone's `HEAD` to
+the branch and then takes a container snapshot (`snapshotContainer`); a run
+that ended untrusted, or whose container was gone by then, is not pushed. The
+status keeps the last pushed commit (`pushed`); a push that fails keeps it and
+adds the end of git's stderr (`pushError`). Neither changes the run's own
+state. A push git refuses is no
+error once the branch on GitHub is verified to hold `HEAD` already, as its tip
+or an ancestor of it (PLZG-312): the commit `HEAD` names is read once after
+the refusal and checked against the tip the check's own fetch answers, and
+`origin` must fetch from and push to the workspace's recorded repository and
+nothing else. `pushed` is then that
+commit, which need not be the branch's tip nor a commit this runner pushed, and
+the `pushed` event carries `alreadyOnBranch: true`. Whenever that is not
+verified, the refusal stays the `pushError` and `pushed` keeps its last
+value. A new instance starts from
 the stored snapshot, with the files and Claude Code's session (`restored:
 "snapshot"`). With no snapshot, or one that does not start, it clones the
 branch again, starts a new conversation and says so (`restored: "branch"`,
@@ -336,12 +347,64 @@ the version is `d1e6e606`, and the image is unchanged. On it (logs 16 and 17):
 - The idle stop comes about 15 minutes after the last request: 15.1 to 15.6 minutes for a workspace that had
   only been cloned, and 15.9 to 16.3 for one whose run had ended. Each case was measured once.
 
+**The deploy runs stage 2 (PRs #431 and #435 and what followed) since 2026-12-10** (PLZG-311, Task 11): redeployed
+from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the image pushed (layout mark `2`).
+The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
+including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works**. Nothing is rotated on
+the client: the bridge only reads that file and never creates it or writes a secret into it. Replace the stale copy
+with the value deployed now and keep the file at mode 0600. A bridge that is already running read the file once,
+at start, and keeps sending the old value, so restart it after the file changes; no Worker redeploy is needed.
+`.dev/caller.env` in the owner's checkout ("Where the secrets live") is a copy too. If it still holds the earlier
+value, update it before sourcing it for the commands below. Sourced stale, it goes wrong in one of two ways. The
+secret block puts the stale value back on the Worker; `scripts/acceptance.mjs` then authenticates with that value
+while every client holding the newer one is answered 401, so successful authentication does not show the rotation
+survived. Or, with
+the Worker's secret left alone, `scripts/acceptance.mjs` sends the stale value and is answered 401.
+Cloudflare does not show a secret's value again once it
+is put, so if the deployed value is not at hand, put a new `RUNNER_CALLER_SECRET` on the Worker ("Deploy or
+redeploy" below) and write that same value to every client in the same step; each rotation makes every earlier copy
+stale. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
+bearer or a wrong one answers 401. The deploy before this one was `39dbf4c3` (2026-11-23), which this file
+had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json).
+
+- **No check that needs a model answer passed.** Every model call through the AI Gateway was refused by the
+  Anthropic account behind it (`billing_error`, "Credit balance is too low"). Each run ended `failed` within
+  about 5 s with `total_cost_usd` 0. The redeploy check failed for that reason: no run was going during the
+  redeploy.
+- The acceptance suite passed six of twelve checks: `U`, `2`, `3`, `R`, `S` and `4`. H fails as
+  before; `1`, `T`, `5`, `6` and `7` could not be judged.
+- The way out of a 412 (PLZG-331) was shown on the deploy only as far as it goes without a model. With a commit on
+  each side, a start answered 412 and launched nothing. The same start with `sync: false` answered 202, and
+  because the agent could not act, the run ended with `pushError` (non-fast-forward). The rebase by Claude Code
+  and the push of both commits were not shown.
+- The seven bridge checks of Task 11 were not run.
+- On 2026-12-11 the gateway got a dynamic route that falls back from Anthropic to `zai-org/GLM-5.3-Flash`. The
+  runner cannot reach it. Dynamic routes resolve only on the gateway's OpenAI-compatible `/compat` endpoint, which the
+  egress policy refuses (403). On the `/anthropic/` path the runner uses, the request, even with the model
+  `dynamic/<route>`, goes to Anthropic unchanged and is refused for credit. Claude Code also speaks only the
+  Anthropic Messages format.
+
+**Rerun on 2026-12-11, after the owner topped up the Anthropic credit** (same evidence file). Every call was
+served by Anthropic `claude-sonnet-5.5`, and the gateway logged $0.14 over 21 calls. The acceptance suite passes eleven of
+twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run kept running across the redeploy
+(version `d19de094`, image unchanged) and wrote exit code 0. Cloudflare's deployment list, read on 2026-12-25, still
+showed `d19de094` at 100% with no later deployment. The way out of a 412 (PLZG-331) is now shown
+on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
+fetch and rebase answered 202. The run ended `succeeded` with both commits pushed and `pushed.commit` equal to the
+clone's `HEAD`. The agent's own git command is not in the record, but the result is a rebase's: read on GitHub on
+2026-12-25, the pushed commit `0e4fffa5` is the local change with the remote commit `d9fcc14f` as its only parent,
+and there is no merge commit. The seven bridge checks of Task 11 are still not run. Each is marked so in
+[stage-2.md](../docs/research/cloudflare-durable-objects/stage-2.md), the record the plan names for them.
+
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout
-and is refused. On this redeploy that was seen only for a stand-in: a snapshot of a current instance whose layout
-mark had been removed was refused that way (spike C, log 11). The one workspace really taken across the redeploy
-was started while the old code still answered, and got its old snapshot back (see the known gaps). A run that is in
-progress during such a redeploy may lose its unpushed work, so redeploy with no run active.
+and is refused. That evidence is from November, not from the December redeploys above: on the redeploy of
+2026-11-15 that changed the layout (the non-root agent image, mark `2`) it was seen only for a stand-in: a snapshot of
+a current instance whose layout mark had been removed was refused that way (spike C, log 11, on version `b2ecfa8e`).
+The one workspace really taken across that redeploy was started while the old code still answered, and got its old
+snapshot back (see the known gaps). The redeploys of 2026-12-10 and 2026-12-11 kept layout mark `2`, so they add
+nothing here. A run that is in progress during such a redeploy may lose its unpushed work, so redeploy with no run
+active.
 
 ### Parts
 
@@ -361,7 +424,7 @@ All need `Authorization: Bearer <RUNNER_CALLER_SECRET>`.
 |---|---|
 | `PUT /workspaces/:name` `{repo, branch, allow?}` | create (clone) or confirm the workspace; 422 `No GitHub token is configured for this repository` when `GITHUB_TOKENS` lists none for it |
 | `GET /workspaces/:name` | status |
-| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?, sync?}` | start a run, 202 `{run}`; 409 while one is active. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes. The way out is `sync: false` (default `true`): the run starts without the fetch and the fast-forward, the clone left as it is, so the prompt can tell the agent to fetch and rebase, clear an uncommitted file or remove a stale lock; its `run started` event carries `sync: false`, and a `warning` when the run starts on an instance restored from a snapshot that no task has run on since (changes made to the clone after that snapshot may be missing; on a record stored before PLZG-335 whose instance came from a snapshot, the first run started after the deploy is warned if it is unsynced, even when tasks ran on that instance before the deploy). Nothing else about the run changes: it ends with the same push, which git refuses (`pushError`) if the agent left the clone diverged. `DELETE` still works and still loses what the clone holds. `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
+| `POST /workspaces/:name/runs` `{prompt, fresh?, maxTurns?, conversation?, sync?}` | start a run, 202 `{run, resumed}`; 409 while one is active. `resumed` says how the task was launched, not that Claude Code recalled the conversation: `true` when it was launched with `--resume` on the stored session, `false` when with a new `--session-id`. It is `false` because `fresh` or another key asked for a new conversation, because there was none to resume (a first run), or because the conversation did not survive the instance (a clone, or a snapshot that did not restore), which the status read before the start cannot show (PLZG-318). A `true` is sent at the launch: if Claude Code then finds no such session, the 202 has already said `true`. The clone is first fast-forwarded to the branch on GitHub: 412 when it cannot be (a commit on each side, an uncommitted file in the way, or a stale lock), 502 when the branch cannot be fetched. No run starts in either case: the run's state, number, key and session are unchanged, but the instance may have been started or replaced on the way, and a pending snapshot is kept unless it was replaced. The 412 and 502 bodies are fixed texts; the `run refused` event carries git's reason. A 412 repeats on every start until the clone changes. The way out is `sync: false` (default `true`): the run starts without the fetch and the fast-forward, the clone left as it is, so the prompt can tell the agent to fetch and rebase, clear an uncommitted file or remove a stale lock; its `run started` event carries `sync: false`, and a `warning` when the run starts on an instance restored from a snapshot that no task has run on since (changes made to the clone after that snapshot may be missing; on a record stored before PLZG-335 whose instance came from a snapshot, the first run started after the deploy is warned if it is unsynced, even when tasks ran on that instance before the deploy). Nothing else about the run changes: it ends with the same push, which git refuses (`pushError`) if the agent left the clone diverged. `DELETE` still works and still loses what the clone holds. `conversation` is the caller's key, 1 to 128 letters, digits or hyphens (`[A-Za-z0-9-]{1,128}`): the same key resumes the conversation, another starts a new one; a run that starts a new conversation without a key clears the stored key; the status carries the key a later run would resume |
 | `GET /workspaces/:name/events?after=N` | events after `seq` N, and `next` |
 | `POST /workspaces/:name/stop` | stop the run |
 | `GET /workspaces/:name/diff` | `git diff` of the clone, new files included |
@@ -371,8 +434,15 @@ All need `Authorization: Bearer <RUNNER_CALLER_SECRET>`.
 ### Where the secrets live
 
 - Worker secrets `AI_GATEWAY_TOKEN`, `GITHUB_TOKEN` and `RUNNER_CALLER_SECRET`, on Cloudflare only. `GITHUB_TOKENS`, a JSON object from
-  `owner/repo` (lower case) to a token, replaces `GITHUB_TOKEN` once set: a repository it does not list is refused with 422,
-  and so is a re-`PUT` of an existing workspace whose repository it no longer lists. It holds tokens, so it must be a
+  `owner/repo` to a token, replaces `GITHUB_TOKEN` once set: a repository it does not list is refused with 422,
+  and so is a re-`PUT` of an existing workspace whose repository it no longer lists. Keys are read in any case
+  (`Owner/Repo` and `owner/repo` are one entry; two such keys with different tokens give that repository none).
+  What a value that lists no repository does depends on its form. Absent, or the zero-length string: there is no
+  map and `GITHUB_TOKEN` is used for every repository, so emptying the secret does not withdraw the credential.
+  The empty object `{}`: every repository is refused and nothing is logged. Anything else that is not a JSON
+  object (text that does not parse, white space alone included, or JSON of another kind such as an array or
+  `null`): every repository is refused and the Worker's logs carry `GITHUB_TOKENS is not valid JSON` (or `is not
+  a JSON object`), never the value. `GITHUB_TOKENS` holds tokens, so it must be a
   secret, put as the others are, and never a `vars` entry in a wrangler config.
 - Locally, in the owner's checkout and git-ignored: `.dev/deploy.env` (the two tokens) and `.dev/caller.env`
   (the caller secret, 32 random bytes in hex). Both are mode 600.
@@ -393,6 +463,12 @@ printf %s "$RUNNER_CALLER_SECRET" | npx wrangler secret put RUNNER_CALLER_SECRET
 npx wrangler deploy -c wrangler.dev.jsonc --dry-run
 systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 -- npx wrangler deploy -c wrangler.dev.jsonc
 ```
+
+Where `systemd-run --user` fails with `Failed to connect to bus` (no user session), run the system
+`systemd-run --scope` with the same limits under `sudo`, then drop back to your user with `sudo -u <you>` inside the
+scope so the Docker group still applies. On 2026-12-10 wrangler ran with a short-lived account token scoped
+to Workers Scripts, Workers Containers and Cloudchamber write plus Account Settings read; that was enough to deploy,
+put a secret and list containers.
 
 If `docker login` to `registry.cloudflare.com` fails because the configured
 credential store does not work, run the deploy with a throwaway
@@ -478,8 +554,15 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   `cat /etc/plaza-runner-layout` as root must print the current mark. If either is wrong, replace its instance.
 
 - **Routes can still wait behind a slow push and snapshot.** Each snapshot try is now cut off after 3 minutes and
-  tried at most 3 times, one try per alarm, but a route queued behind the alarm can still wait for the push (up to
-  5 minutes) and one snapshot try. A timed-out snapshot is not cancelled; its late result is ignored. What
+  tried at most 3 times, one try per alarm, but a route queued behind the alarm can still wait for the push and
+  one snapshot try. The push is cut off after 5 minutes, and is then an error. One that git itself refuses before
+  that is followed by the check of PLZG-312, each step with a limit of its own: the reads of HEAD and of `origin`'s
+  URLs (run together, 30 s), the peeling of the id HEAD names to a commit (30 s), the fetch (5 minutes) and the
+  ancestry check (30 s). So the push and its check can take just under 11 and a half minutes at worst, not 5, before
+  the snapshot try. With or without the check, that wait can pass the 300 s for which the bridge keeps asking a
+  runner that does not answer (`OUTAGE_SECONDS` in `bridge/cloud_owner.py`): its Run then ends as `transport_error`
+  while the runner goes on. How long a refusal and the check take on the deploy was not measured. A timed-out
+  snapshot is not cancelled; its late result is ignored. What
   `snapshotContainer` answers to the retry while the first call is still in flight is not known; an error answer is
   final and drops the stored snapshot.
 - **A finished run's unsaved work is destroyed if the intercepts cannot be registered after the object restarts**
@@ -517,12 +600,42 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   those two stops and Cloudflare's lifecycle page. With the fix deployed, a workspace that was only cloned and one
   whose run had ended stopped 15.1 to 15.6 and 15.9 to 16.3 minutes after the last request (log 17), once each,
   which fits that cause.
-- **A branch that moves during a run still ends in a push error** (PLZG-312). Every run ends with a push of the
-  clone's HEAD. A branch that moved before the run is now picked up: a run starts with `git fetch` and a
-  fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch failed) when that cannot be done.
-  One that moves while the run is going is refused by git (`fetch first`) at the closing push: the status carries
-  `pushError`, although the run `succeeded` and had nothing to push. Seen on the deploy (spike C, log 17). The
-  fast-forward and the container test (`test-container/sync.ctest.ts`) were not tried on the deploy.
+- **A closing push that git refuses stays a push error unless the branch is verified to hold the clone's HEAD**
+  (PLZG-312). A closing push of the clone's HEAD is attempted after a run that ends or is stopped; one that ended
+  untrusted, or whose container was gone by then, is not pushed. A branch that moved before the run is picked up: a
+  run starts with `git fetch` and a fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch
+  failed) when that cannot be done. One that moves while the run is going is refused by git (`fetch first`) at the
+  closing push. Seen on the deploy (spike C, log 17): the status carried `pushError`, although the run `succeeded`
+  and had nothing to push. Since PLZG-312 a push that git refuses is followed by a check, and the refusal is cleared
+  only when the check verifies that the branch holds the commit. HEAD is read once and exactly, as the id it names
+  (`git show-ref --verify`), so that a ref that merely shares its name (a tag called `HEAD`, say) is not read in its
+  place when HEAD names nothing, and that id is peeled to a commit (HEAD can name a tag object); `origin` must have
+  one URL for fetch and one for push as git resolves them (`git remote get-url`, with and without `--push`), each
+  exactly the workspace's recorded repository, so that the fetch asks that repository whatever a `pushurl`, a URL
+  rewrite or a hook of the push itself has made of `origin`; the branch is fetched (`git fetch --porcelain`, git
+  2.41 or later; the image has 2.47); and when the tip that fetch answers is that commit or has it as an ancestor,
+  the status carries `pushed` (that commit) and no `pushError`, and the `pushed` event says `alreadyOnBranch: true`.
+  Both sides of the check are the ids read then: a HEAD or a FETCH_HEAD that a process a push hook started changes
+  meanwhile is not read in their place. The fetch's output is read strictly: one record for the fetched ref, with
+  ids as wide as HEAD's, and nothing that is not a record. The ancestry is read from the commits as stored, without
+  the clone's replace refs or graft file. What the two URL reads answer is only compared, never stored or logged; a
+  push error still keeps the end of git's own output, which can name the repository, with URL userinfo (what stands
+  between `://` and `@`) stripped and nothing else. The rule is whether the branch is verified to hold the commit,
+  not whether this run committed. A run that committed nothing still ends with `pushError` when the clone holds an
+  unpushed commit of an earlier run, when the branch was rewritten so that it lost the commit, and whenever the
+  check cannot verify: HEAD or the URLs cannot be read, `origin` has several URLs or one that is not the recorded
+  repository's, or the fetch or the ancestry check fails, even if the branch does hold the commit. A refused push
+  after a run that did commit is accepted when the branch already holds that commit. `pushed` is then a commit the
+  branch holds: not always its tip, nor always one this runner pushed. In every other case the error kept is the
+  push's own and `pushed` keeps its last value. The check still trusts the rest of the clone, which is the agent's
+  to write: git configuration beyond those URLs (a proxy, TLS or name-resolution settings, a credential or remote
+  helper), a change to `origin` between the reads and the fetch, and a commit-graph or object file written by hand;
+  none of these was tried. The push trusts more: an accepted push is answered as pushed wherever `origin` sends it.
+  The bridge checks a reported commit against GitHub's branch itself before it moves its worktree (`fast_forward_to`
+  in `bridge/cloud_git.py`). The runner moves HEAD only by fast-forward, before a run: it never makes a merge
+  commit, rebases, resets or force-pushes. The fast-forward, the closing push's check and their tests
+  (`test-container/sync.ctest.ts` in a container, `test/persist.test.ts` with scripted git) were not tried on the
+  deploy.
 - **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in
@@ -546,14 +659,19 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   does not count), carries a `warning` that such changes may be missing; a synced run is not warned (the owner's
   choice on OFFICE-251, for the recovery run only), so the drop stays silent there. The clone the last run left is
   lost only where any start would lose it, and the run still starts, on a fresh clone of the branch, with `202
-  {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when
+  {run, resumed: false}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when
   the last push failed), and the events say which case it was: no stored snapshot gives `instance started` with
   `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot dropped by the start
   comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`). A caller that waits
   for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced start on an instance
   a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path with the fake host;
   a replacement that restores a snapshot was not tried in a container. `GET .../diff` shows the uncommitted changes
-  but not the unpushed commits; the `run refused` event carries git's reason. Not tried on the deploy. At run start
+  but not the unpushed commits; the `run refused` event carries git's reason. None of this had been tried on the
+  deploy before December 2026. On 2026-12-10 and 2026-12-11 the deploy showed, for a clone with a commit on each
+  side, the 412 with its `run refused` event, the `sync: false` start (202), the `pushError` when the clone is left
+  diverged, and the recovery by Claude Code ("The development deploy" above). Still not tried on the deploy: a 412
+  from an uncommitted file or a stale `.git/index.lock`, and an unsynced start on an instance marked for replacing
+  or restored from a snapshot, with its warning. At run start
   the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_fast_forward_refused` and a 409 as `cloud_run_active`;
   a Run with `recover_sync` sends `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in

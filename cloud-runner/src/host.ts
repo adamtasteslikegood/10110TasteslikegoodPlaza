@@ -63,7 +63,8 @@ export interface Host {
 	clone(repo: string, branch: string): Promise<string | undefined>
 	// Moves the clone to the branch as it is on the remote when that is a fast-forward.
 	sync(branch: string): Promise<Synced>
-	push(branch: string): Promise<Pushed>
+	// repo is the workspace's recorded repository: a refused push is checked against it.
+	push(repo: string, branch: string): Promise<Pushed>
 	snapshot(): Promise<Saved>
 	diff(): Promise<{ ok: boolean; text: string }>
 	// Removes and recreates the task directory, root's alone.
@@ -151,8 +152,8 @@ export class ContainerHost implements Host {
 		return syncBranch(this.c, branch)
 	}
 
-	push(branch: string): Promise<Pushed> {
-		return push(this.c, branch)
+	push(repo: string, branch: string): Promise<Pushed> {
+		return push(this.c, repo, branch)
 	}
 
 	snapshot(): Promise<Saved> {

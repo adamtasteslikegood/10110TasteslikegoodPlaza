@@ -115,7 +115,7 @@ describe("who runs what (PLZG-311)", () => {
 	it("sends every command of a clone, push, diff and test exec in the clone as the agent, with the agent's home", async () => {
 		const { sent, host } = recording("abc\n")
 		await host.clone("https://github.com/o/r", "main")
-		await host.push("main")
+		await host.push("https://github.com/o/r", "main")
 		await host.diff()
 		await host.exec(["git", "status"])
 
