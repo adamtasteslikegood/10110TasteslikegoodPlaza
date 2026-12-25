@@ -373,12 +373,13 @@ class MergeGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_no_output(command)
 
-    def test_parenthesis_that_opens_no_subshell_is_text(self):
+    def test_parenthesis_after_text_in_its_word_does_not_end_the_command(self):
         for command in (
             'gh pr checks 536 && example=("gh" "pr" "view" "--comments")',
             "example=(gh pr view --comments)",
             "example+=(\n  gh pr view -c\n)",
             "declare -a example=(gh pr view -c)",
+            'example=(gh pr view --comments); "${example[@]}"',
         ):
             with self.subTest(command=command):
                 self.assert_no_output(command)
@@ -392,11 +393,27 @@ class MergeGuardTests(unittest.TestCase):
             "shopt -s extglob\ngh pr view +(5) -c",
             "[[ $tool =~ ^(gh|git)$ ]] && gh pr view 536 -c",
             "if (gh pr view 536 -c); then echo ok; fi",
+            "!(gh pr view 536 -c)",
+            "if !(gh pr view 536 -c); then echo ok; fi",
+            "while(gh pr view 536 -c)do break;done",
+            "shopt -s extglob\ngh pr view !(5) -c",
             "view() { gh pr view 536 -c; }; view",
             "view () { gh pr view 536 -c; }; view",
         ):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
+
+    def test_parameter_expansion_follows_only_parentheses_and_hash(self):
+        self.assert_view_comments_denied("gh pr view ${ref/ #/} --comments")
+        for command in (
+            "gh pr view ${ref//;/ } --comments",
+            "gh pr view ${ref/&/and} -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
+    def test_function_body_is_read_where_it_is_defined(self):
+        self.assert_view_comments_denied("view() { gh pr view 536 -c; }")
 
     def test_redirection_is_not_an_argument(self):
         for command in (
@@ -521,6 +538,7 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr view 536 -c$suffix",
             "gh pr view 536 -hc",
             "gh pr view 536 -xc",
+            "gh pr view 536 -{c,w}",
         ):
             with self.subTest(command=command):
                 self.assert_no_output(command)

@@ -62,19 +62,29 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # One pass over the command string that evaluates nothing. It follows
 # single quotes, double quotes and backslash escapes, so a word keeps its
 # literal value after quote removal, and it ends a command only outside
-# quotes: at `;`, `&`, `|`, a newline, a parenthesis, or the start or end
-# of `$(...)` and backticks — those also inside double quotes, where the
-# shell runs them. So a `gh pr comment --body '...'` that only quotes the
-# phrase "gh pr view --comments" is one argument, not a view (PLZG-226),
-# while `--comments="false"` is the value `false` and `"--comments"` is
-# the flag. Unquoted redirections and here-document bodies are left out.
+# quotes: at `;`, `&`, `|`, a newline, a subshell's parenthesis, or the
+# start or end of `$(...)`, backticks and `<(...)` — the first two also
+# inside double quotes, where the shell runs them. So a `gh pr comment
+# --body '...'` that only quotes the phrase "gh pr view --comments" is one
+# argument, not a view (PLZG-226), while `--comments="false"` is the value
+# `false` and `"--comments"` is the flag. Unquoted redirections (`>out`,
+# `2>&-`, `&>log`, `> >(cat)`) and here-document bodies are left out, and
+# a flag after one is still read. A parenthesis after text in its word
+# does not end the command: `name=(...)` is an array literal and so text,
+# while `+(...)` or `!(...)` is read as commands. Inside `${...}` it is
+# text.
 #
 # Bounded on purpose — this is a nudge, not a parser. Only a command whose
 # own first word is `gh` is read, after VAR=value prefixes and shell
-# keywords such as `do`; the arguments of any other command are never
-# commands, so `echo`, `xargs`, `ssh`, `eval` and `bash -c` are not read.
-# Nothing is expanded, so a variable is never a flag, and `$'...'` is not
-# decoded.
+# keywords such as `do` and `time -p`; the arguments of any other command
+# are never commands, so `echo`, `xargs`, `ssh`, `eval` and `bash -c` are
+# not read. Nothing is expanded, so a variable, a glob or `-{c,w}` is
+# never a flag, an array literal is never a command even when it is run
+# later, and `$'...'` is not decoded. A short bundle holding an expansion
+# (`-"$x"`, `-c$x`) is not read at all, since what it becomes is unknown.
+# Inside `${...}` only parentheses and `#` are followed: `;`, `&` or `|`
+# there still ends the command. A function body is read where it is
+# defined, called or not.
 
 # 0 for a pflag true spelling. A false spelling, a value gh rejects
 # (`maybe`) and a value this hook cannot read (`$FLAG`, `$'...'`) all
@@ -194,12 +204,12 @@ pv_command() {
 pv_scan() {
   [ "$pv_depth" -lt 32 ] || return 0
   local pv_depth=$((pv_depth + 1))
-  local end="$1" text="${2:-}" ch run rest word="" has=0 dq=0 act redir=0 next doc=""
-  local brace=0
+  local end="$1" ch run rest word="" has=0 dq=0 act redir=0 next doc=""
+  local text="${2:-}" brace=0
   local -a words=()
   while [ "$pv_deny" -eq 0 ]; do
     # act — 1: end of word · 2: end of command · 3: end of this scan
-    # has — 0: no word · 1: unquoted text only · 2: a quoted or expanded part
+    # has — 0: no word · 1: unquoted text only · 2: quoted or expanded
     act=0
     next=""
     # Inside double quotes only `"`, `\`, `$` and a backtick are special.
@@ -210,8 +220,8 @@ pv_scan() {
     fi
     ch="${pv_s:0:1}"
     pv_s="${pv_s:1}"
-    # Inside an unquoted `${...}` a parenthesis is text.
-    if [ "$brace" -gt 0 ] && [[ "$ch" == [\(\)] ]]; then
+    # Inside an unquoted `${...}` a parenthesis or `#` is text.
+    if [ "$brace" -gt 0 ] && [[ "$ch" == [\(\)#] ]]; then
       has=2
       word+="$ch"
       continue
@@ -230,15 +240,18 @@ pv_scan() {
         fi
         ;;
       '(')
-        # After text in its word `(` opens no subshell: `name=(...)` is an
-        # array literal and `+(...)` a pattern. `name()` starts a function.
+        # After text in its word `(` does not end the command, unless it
+        # is the `()` of a function. `name=(...)` is an array literal, so
+        # text; `!(...)` may be a pattern or a subshell, so it is read.
         run="${pv_s%%[! $'\t']*}"
-        if [ "$has" -ne 0 ] && [ "${pv_s:${#run}:1}" != ")" ]; then
-          word+="\$"
-          pv_scan ')' text
-        else
+        if [ "$has" -eq 0 ] || [ "${pv_s:${#run}:1}" = ")" ]; then
           act=2
           pv_scan ')'
+        else
+          rest=""
+          [[ "$word" != *= ]] || rest=text
+          word+="\$"
+          pv_scan ')' "$rest"
         fi
         ;;
       '}')
