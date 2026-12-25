@@ -737,6 +737,65 @@ async def test_prepare_requires_active_notes_after_storage_observation(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("appeared", [False, True])
+async def test_prepare_rechecks_an_absent_image_without_creating_one(
+    tmp_path, appeared
+):
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_state_coordinator import start
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    facts = inspect_project(root)
+    plaza = facts.common_git_dir / "plaza"
+    plaza.mkdir(mode=0o700)
+    blocker = plaza / "session-memory"
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    try:
+        await settled(server.project)
+        owner = server.application_state
+        assert owner.admission_open and owner.snapshot() is None
+        assert not (plaza / "application-state").exists()
+        blocker.unlink()
+        if appeared:
+            other = StateCoordinator(
+                lambda: LazySQLiteStateRepository(
+                    facts.common_git_dir, facts.project_id
+                )
+            )
+            try:
+                await other.open()
+                await other.commit(start())
+                instance = other.instance_id
+            finally:
+                await other.close()
+        (result,) = await server.dispatch(
+            dict(
+                type="project_setup",
+                agent_id="systems-architect",
+                intent="prepare",
+                request_id="retry",
+            )
+        )
+        assert result["project"]["stage"] == "ready"
+        assert server.application_state is owner and owner.admission_open
+        if appeared:
+            assert owner.instance_id == instance
+            assert owner.snapshot().executions[0].outcome == "interrupted"
+        else:
+            assert owner.snapshot() is None
+            assert not (plaza / "application-state").exists()
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("retry", [False, True])
 async def test_uncertain_open_recovery_retains_private_writer_until_shutdown(
     tmp_path, monkeypatch, retry

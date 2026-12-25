@@ -38,7 +38,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   swapped in at the same path (`workspace_invalid`). A run attachment that
   fails partway (for example a full disk while writing the run marker) now
   removes its own run files, even on a transient validation failure just
-  after creating the lock, so the retry can attach the same run.
+  after creating the lock or a temporary unlink failure publishing its
+  marker, so the retry can attach the same run.
 - A directory swap between notes initialization, run attachment and storage
   recovery no longer lets Prepare publish a false ready state. If the run
   already attached, restoring the original directory lets Prepare validate
@@ -54,14 +55,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   is unconfirmed. In that case the bridge keeps the writer lock, checks the
   saved revision and finishes recovery before admitting work. A store that
   opened keeps its coordinator and gives the replacement notes store its
-  recovery exclusions. A retry still running at the response deadline reports
+  recovery exclusions. If the initial check found no SQLite image, Prepare
+  checks again and recovers newly available history without creating an
+  absent store. A retry still running at the response deadline reports
   preparation in progress rather than an expired review.
 - After storage recovery, Prepare checks that HEAD still has a commit and
   verifies the active notes and run ownership before reporting ready. A failed
   read no longer shows the notes as saved. A restore older than the last
   confirmed notes revision cannot make the project ready. If Prepare fails
-  before reconciliation, it
-  reports that failure separately from any earlier storage warning. The HUD
+  before reconciliation, it reports that failure separately from any earlier
+  storage warning. The HUD
   directs the operator to preserve the files and use Prepare when offered.
 - A Chief review that fails without a code, such as a provider sign-in
   `ConversationFailure`, reports the new `repository_review_failed` instead of

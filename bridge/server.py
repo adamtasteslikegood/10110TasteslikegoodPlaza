@@ -180,10 +180,13 @@ class BridgeServer:
                 if self._config.domain_state_backend == "sqlite"
                 else (lambda: VolatileStateRepository(project_id))
             )
-            self.application_state = StateCoordinator(
-                factory, boot_id=self.domains.boot_id
-            )
-            await self.application_state.open()
+            if self.application_state is None:
+                self.application_state = StateCoordinator(
+                    factory, boot_id=self.domains.boot_id
+                )
+                await self.application_state.open()
+            else:
+                await self.application_state.open(recheck_absent=True)
             observer = getattr(self.project, "observe_application_state", None)
             if observer is not None:
                 await observer(self.application_state.snapshot())
@@ -287,6 +290,19 @@ class BridgeServer:
                 await asyncio.shield(self._state_open_task)
             return
         if self._state_error is None:
+            if (
+                self._config.domain_state_backend == "sqlite"
+                and self.application_state is not None
+                and self.application_state.instance_id is None
+                and self.application_state.admission_open
+                and not self._stopping
+                and self.project.snapshot()["stage"] == "preparing"
+            ):
+                self._state_open_task = asyncio.create_task(
+                    self._open_application_state(), name="application-state-recheck"
+                )
+                await asyncio.shield(self._state_open_task)
+                return
             observer = getattr(self.project, "observe_application_state", None)
             if self.application_state is not None and observer is not None:
                 try:

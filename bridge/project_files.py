@@ -129,6 +129,38 @@ class NewFile(AnchoredFile):
             self._discard(fd)
             raise
 
+    def publish(self, temporary):
+        parent = self.parent_fd
+        owned = os.fstat(self._fd)
+
+        def remove_temporary():
+            info = os.stat(temporary, dir_fd=parent, follow_symlinks=False)
+            if not os.path.samestat(owned, info):
+                raise OSError("project metadata temporary changed")
+            os.unlink(temporary, dir_fd=parent)
+
+        if not os.path.samestat(owned, _check(parent, temporary)):
+            raise OSError("project metadata temporary changed")
+        try:
+            os.link(
+                temporary,
+                self.name,
+                src_dir_fd=parent,
+                dst_dir_fd=parent,
+                follow_symlinks=False,
+            )
+            remove_temporary()
+            if not os.path.samestat(owned, _check(parent, self.name)):
+                raise OSError("project metadata changed during publication")
+        except OSError:
+            try:
+                remove_temporary()
+            except OSError:
+                pass
+            raise
+        finally:
+            os.fsync(parent)
+
     def _discard(self, fd):
         try:
             if os.path.samestat(os.fstat(fd), _check(self.parent_fd, self.name)):
@@ -169,17 +201,7 @@ def atomic_replace(path: Path | AnchoredFile, data: bytes) -> None:
             os.close(fd)
         # Failed writes intentionally leave their temporary for operator inspection.
         if new:
-            try:
-                os.link(
-                    temporary,
-                    path.name,
-                    src_dir_fd=parent,
-                    dst_dir_fd=parent,
-                    follow_symlinks=False,
-                )
-            finally:
-                os.unlink(temporary, dir_fd=parent)
-                os.fsync(parent)
+            path.publish(temporary)
             return
         _check(parent, path.name, missing=True)
         os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)

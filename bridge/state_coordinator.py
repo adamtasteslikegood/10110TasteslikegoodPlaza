@@ -217,7 +217,8 @@ class StateCoordinator:
 
     def _worker_open(self):
         try:
-            self._repository = self._factory()
+            if self._repository is None:
+                self._repository = self._factory()
             self._worker_view = self._repository.load()
             if self._boot_id is not None and self._worker_view is not None:
                 self._worker_recover(self._boot_id, ())
@@ -236,10 +237,15 @@ class StateCoordinator:
             self._health = error.code
             raise
 
-    async def open(self) -> None:
+    async def open(self, *, recheck_absent=False) -> None:
         if self._closing:
             raise StateError("state_store_failed")
-        if self._opening is None:
+        if self._opening is None or (
+            recheck_absent
+            and self.admission_open
+            and self._view is None
+            and not self._operations
+        ):
             self._opening = self._owned(self._open_owned())
         await asyncio.shield(self._opening)
 

@@ -915,6 +915,43 @@ def test_attachment_stat_failure_after_exclusive_creation_allows_retry(
     store.detach_run("run")
 
 
+@pytest.mark.parametrize("replace", [None, "marker", "temporary"])
+def test_attachment_unlink_error_after_publication(memory, monkeypatch, replace):
+    module, store = memory
+    store.initialize()
+    lock, marker = store._run_paths("run")
+    unlink = os.unlink
+    failed = []
+
+    def interrupted(name, **kwargs):
+        if not failed and str(name).startswith(f".{marker.name}."):
+            temp = marker.parent / name
+            assert marker.samefile(temp)
+            failed.append(temp)
+            if replace:
+                other = marker if replace == "marker" else temp
+                unlink(other)
+                other.write_bytes(b"replacement")
+            raise OSError("temporary unlink failed")
+        return unlink(name, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", interrupted)
+    with pytest.raises(module.MemoryError):
+        store.attach_run("run")
+    assert not lock.exists()
+    if replace == "marker":
+        assert marker.read_bytes() == b"replacement"
+        assert not failed[0].exists()
+        return
+    assert not marker.exists()
+    if replace == "temporary":
+        assert failed[0].read_bytes() == b"replacement"
+    else:
+        assert not failed[0].exists()
+    store.attach_run("run")
+    store.detach_run("run")
+
+
 def test_attachment_exit_failure_rolls_back_only_in_the_original_directory(
     tmp_path, monkeypatch
 ):
