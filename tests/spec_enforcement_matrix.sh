@@ -456,6 +456,35 @@ printf '\n*Doc set version:\n9.9.9 on the next line is not the footer value*\n' 
 expect_fail "footer version only on the next line" "footer says Doc set version ''" "$d"
 
 echo
+echo "footer — a Last updated footer names the frontmatter's month (PLZG-385)"
+# The baseline's META-SPEC footer says August 2026 over last_updated 2026-08, and
+# docs/subject.md carries no footer, so a matching footer and a missing one
+# already pass. These cases prove a stale or unreadable month does not.
+d=$(new_case)
+sed -i.bak 's|· Last updated: August 2026|· Last updated: July 2026|' "$d/specs/meta/META-SPEC.md"
+rm -f "$d/specs/meta/META-SPEC.md.bak"
+expect_fail "Doc set footer month behind the frontmatter" "specs/meta/META-SPEC.md: footer says Last updated 'July 2026'" "$d"
+d=$(new_case)
+printf '\n*Last updated: July 2026*\n' >> "$d/docs/subject.md"
+expect_fail "plain italic footer month behind" "docs/subject.md: footer says Last updated 'July 2026'" "$d"
+d=$(new_case)
+printf '\n**Last updated: August 2025**\n' >> "$d/docs/subject.md"
+expect_fail "bold footer a year behind" "docs/subject.md: footer says Last updated 'August 2025'" "$d"
+d=$(new_case)
+printf '\n*Last updated: July 2026*\n' >> "$d/specs/meta/META-SPEC.md"
+expect_fail "stale date footer after a matching one" "specs/meta/META-SPEC.md: footer says Last updated 'July 2026'" "$d"
+d=$(new_case)
+printf '\n*Last updated: Aug 2026*\n' >> "$d/docs/subject.md"
+expect_fail "footer month not spelled out" "docs/subject.md: footer says Last updated 'Aug 2026', which is not '<Month> <YYYY>'" "$d"
+d=$(new_case)
+printf '\n*Last updated: August 20*6*\n' >> "$d/docs/subject.md"
+expect_fail "footer year with a stray star" "docs/subject.md: footer says Last updated 'August 20*6', which is not '<Month> <YYYY>'" "$d"
+d=$(new_case)
+printf '\n*Last updated: August 2026*\n' >> "$d/docs/subject.md"
+printf '\nEnd each doc with a `*Last updated: <month> <year>*` line.\n' >> "$d/docs/subject.md"
+expect_pass "matching footer, convention quoted mid-line" "$d"
+
+echo
 echo "cross-file — the checks must not disable themselves silently"
 # Not merely a missing ci.yml: reindenting is the realistic case, and it left
 # job-existence checking nothing while the run still exited 0.
