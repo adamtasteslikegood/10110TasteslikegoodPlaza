@@ -109,6 +109,8 @@ def bridge_environment() -> dict:
     request can establish that authentication works.
     """
     env = dict(os.environ)
+    # RELAY is on by default; a test run must not claim on the live board.
+    env["PLAZA_RELAY"] = "off"
     from_file = {k: v for k, v in dotenv().items() if k in CREDENTIAL_VARS and v}
     if from_file:
         for name in CREDENTIAL_VARS:

@@ -33,6 +33,229 @@ spec-set versions, and no application release existed before `v0.1.22`.
   and reply reminder now read the command without a pipe so an early
   match on a long reply cannot be lost to `pipefail`.
 
+### Verified — guarded bridge train (#581)
+
+- On 2026-12-25, the owner-approved OAuth-only Haiku probe accepted all 33
+  cases in `dontAsk`, then all 33 in `bypassPermissions`, with no errors on
+  `f0a9cceb3b5ae2a014939163977e0086ffd3dc28`. The unchanged reports in
+  `bridge/tool_guard_acceptance.json` match the bundled CLI and all 25 source
+  fingerprints. Both runtime checks passed. This is not a desktop acceptance run.
+- Ten guarded files changed in `bridge/`: `config.py`, `domain_session.py`,
+  `project_files.py`, `project_memory.py`, `project_service.py`, `server.py`,
+  `state_coordinator.py`, `state_image.py`, `workspace.py` and `workspace_lease.py`.
+
+### Documentation — the in-flight clear says why it comes first (PLZG-337, OFFICE-258)
+
+- `DomainSession._finish_run` now carries the comment PLZG-337 deferred to the
+  next guard-evidence refresh: `_inflight` is cleared before terminal delivery
+  by the owner's ruling in PLZG-328, with a pointer to the client contract in
+  `bridge/PROTOCOL.md`. Comment only; `bridge/domain_session.py` is a guarded
+  source, so it rides this train's single evidence refresh.
+
+### Fixed — Prepare this project retries a failed setup and keeps its cause (PLZG-378, OFFICE-323)
+
+- A failed bootstrap used to need a bridge restart. **Prepare this project** at
+  the Chief Architect now inspects the project again first: a committed
+  repository retries bootstrap with no review and no model call, and only a
+  directory still without commits goes on to the Chief review.
+- If Chief setup fails once publication of `main` has started, this bridge
+  preserves the decision and blocks Prepare and Start for inspection instead
+  of treating a partial initialization as an independently committed project.
+- Prepare on a committed repository no longer replaces the original reason
+  (for example `memory_unavailable`) with `repository_setup_invalid`; a retry
+  reports the reason from that retry. A retry never rebinds a project whose
+  identity changed since the earlier attempt, including a `.git` directory
+  swapped in at the same path (`workspace_invalid`). A run attachment that
+  fails partway (for example a full disk while writing the run marker) now
+  removes its own run files, even on a transient validation failure just
+  after creating the lock or a temporary unlink failure publishing its
+  marker, so the retry can attach the same run.
+- A directory swap between notes initialization, run attachment and storage
+  recovery no longer lets Prepare publish a false ready state. If the run
+  already attached, restoring the original directory lets Prepare validate
+  and reuse that attachment rather than creating another one.
+- SQLite now opens and recovers history under the Git directory validated by
+  Prepare, not a replacement at the same path. Failed run attachment removes
+  only the files it created in the original directory, so restoring that
+  directory permits a retry without touching the replacement.
+- Notes creation and repair use the original directory and refuse a newly
+  occupied filename. A Git binding failure during SQLite recovery remains a
+  setup failure, including when the final write is unconfirmed.
+- Prepare reopens storage after a failed open, except when a recovery write
+  is unconfirmed. In that case the bridge keeps the writer lock, checks the
+  saved revision and finishes recovery before admitting work. A store that
+  opened keeps its coordinator. Prepare validates the original directory,
+  writer, instance and committed view before trusting retained history.
+  A missing Git directory or a failed identity check blocks the attempt,
+  not the next status request or retry. The replacement notes store receives
+  recovery exclusions. If the initial check found no SQLite image, Prepare
+  checks again and recovers newly available history without creating an
+  absent store. A retry still running at the response deadline reports
+  preparation in progress rather than an expired review.
+- After storage recovery, Prepare checks that HEAD still has a commit and
+  verifies the active notes and run ownership before reporting ready. A failed
+  read no longer shows the notes as saved. A restore older than the last
+  confirmed notes revision cannot make the project ready. If Prepare fails
+  before reconciliation, it reports that failure separately from any earlier
+  storage warning. The HUD
+  directs the operator to preserve the files and use Prepare when offered.
+- A Chief review that fails without a code, such as a provider sign-in
+  `ConversationFailure`, reports the new `repository_review_failed` instead of
+  `workspace_invalid`. The HUD and QUICKSTART give each code the Prepare retry
+  as its next step.
+- Rebuilt on #557 and #556 after #553 (PLZG-374) merged. #553's HUD sentence
+  and QUICKSTART row for `repository_setup_invalid` told a project with commits
+  to fix its earlier failure and restart; with the retry that code no longer
+  replaces the earlier one, so both distinguish an interrupted publication,
+  an unusable proposal, and an independent first commit made after the bridge
+  started, where asking again sets the project up without a review
+  (`test_a_project_that_gains_its_first_commit_is_set_up_by_asking_again`).
+  The assertion in `tests/domain_store_test.gd` that pinned #553's sentence
+  changed with it. The `memory_deadline` row keeps #557's limits and gains the
+  retry, and QUICKSTART says #556's `project_bootstrap_failed` event is logged
+  for a failed retry too.
+- From the outside review of the guarded train, each with a test that fails
+  without it. A request dispatched while a retry was still inspecting could use
+  up the retry's storage step on the notes store about to be replaced, leaving
+  the new store without its recovery exclusions; the retry now publishes its
+  generation only once the replacement is in place. The project binding an
+  earlier attempt opened state under no longer changes: a `.git` swapped in
+  between the retry's inspection and its preparation is `workspace_invalid`.
+  A run attachment also removes its files when the run lock was created but not
+  confirmed, and when the operation fails as it ends, and never those of a run
+  an earlier call attached. While a retry's storage
+  callback is still running, a second Prepare is answered "in progress" rather
+  than starting another, and a caller whose deadline passes is told preparation
+  is in progress, not that a review expired. Prepare does not retry interrupted
+  Chief publication or a setup failure after initialization in this bridge
+  run. Preserve the files and inspect the project in either case.
+
+### Changed — the bridge uses the claims relay by default (PLZG-369)
+
+- New setting `RELAY` in `bridge/config.json` (or `PLAZA_RELAY`): `on` (the
+  default), `local` or `off`. In `on` mode a nonblank `RELAY_WORK_REPO` in
+  the environment selects the board, address and credential together from
+  the environment; otherwise all three come from `~/.config/plaza/relay.env`.
+  `local` takes all three only from `relay-local.env` beside it, which may
+  only name this machine. A missing selected file means no claims.
+- The bridge now prints which relay it uses at startup, or why claims are off.
+  Before, a bridge started without the variables skipped the relay silently.
+  The line names the repo and the relay from the validated settings, not from
+  the relay client, so a test's stand-in client needs no `endpoint`.
+- A mistake in a relay file never prints a value (a review finding on #531,
+  reproduced with a placeholder credential): a lost newline joined the token to
+  `RELAY_WORK_BEAT_SECONDS`, and startup printed both in Python's float error;
+  the same joined to `PR_GATE_RELAY_URL` reached the startup line, and joined
+  to `RELAY_WORK_HOLDER` it would have been sent as the holder's name. A line
+  that holds a second setting is now refused when the file is read, a bad
+  number or `SSL_CERT_FILE` is reported by name only, and diagnostics include
+  the file and line where available. A bad `RELAY_WORK_BEAT_SECONDS` in the environment is no
+  longer echoed either. An unreadable process-level `SSL_CERT_FILE` still
+  stops startup before a file's own can apply; the error now says so.
+- From the outside review of the guarded train, each reproduced first: the
+  refusal covers any `NAME=text` inside a value, with spaces round the `=` and
+  for names the file does not use (a joined `GITHUB_TOKEN=…` reached the
+  startup line and the holder name); the relay address must be a bare
+  `https://host[:port]`, so nothing else can be printed or resolved; an
+  unusable `RELAY_WORK_SECRET_FILE` is reported by name, not by its path; and
+  `local` ignores the process's proxy settings, which could have sent a request
+  for this machine's address to another machine. QUICKSTART no longer says two
+  runtimes never work the same domain: a relay that does not answer never
+  stops local work. It now also says that `relay.env` is the user's, not a
+  project's: bridges using that file share its board. The selected board gets
+  the branch, commit and a step of up to 300 characters (status, reason and
+  task prefix) after each Run. Opt out with `PLAZA_RELAY=off`.
+  The owner accepted the credentials file and the per-user
+  default as built on 2026-12-25; `D-045` (PLZG-386) records it.
+
+### Fixed — the bridge's JSON nesting bound no longer depends on the Python version (PLZG-308, OFFICE-229)
+
+- `bridge.workspace._decode` (project memory, project replies, Chief approvals,
+  workspace records and lease markers) relied on Python 3.11's decoder raising
+  `RecursionError` near 1,000 levels. Python 3.12 and later parse far deeper, so on
+  3.14 a reply whose `memory_delta` was nested 10,000 deep decoded as a structured
+  reply, and memory files nested 16,000 deep passed the decoder: five bridge tests
+  failed. `_decode` now checks nesting against its own `MAX_JSON_DEPTH` (256) and
+  raises `RecursionError` beyond it, so the callers that already handled it keep
+  the same public failure on 3.11, 3.14 and 3.15. `test_workspace.py` pins the bound.
+- The lease reader in `bridge/workspace_lease.py` handled only `OSError` and
+  `ValueError`, so the lower bound turned a `plaza-unclean.json` nested 256 to
+  about 1,000 deep from `cleanup_failed` into an uncaught `RecursionError` (a
+  review finding on #541; beyond about 1,000 levels Python 3.11 already leaked
+  it). Every marker read now goes through one helper that reports
+  over-nesting as an invalid marker: the owner's `validate()` and `release()`
+  and an observer get `cleanup_failed`, and a second process still gets
+  `workspace_busy`. An unreadable marker with no lock file beside it, which
+  escaped `observe_reservation` as a raw `ValueError`, is `cleanup_failed`
+  too. `test_workspace_lease.py` covers each path at 256 and 1,000 levels.
+
+### Fixed — the bridge logs a failed project bootstrap with its reason code (PLZG-376, OFFICE-321)
+
+- A failed project bootstrap wrote nothing to the bridge console or the run
+  archive at any log level. The bridge now emits one `project_bootstrap_failed`
+  event (`outcome: failure`, logged at ERROR, so visible at the default `INFO`)
+  carrying the same `reason_code` the HUD shows, e.g. `workspace_invalid` for a
+  bare repository. The recorder accepts `reason_code` only as a lowercase
+  machine token; anything else is archived as `unrecognized`, never as text.
+- QUICKSTART's "Setup: failed" section said the console does not log a failed
+  bootstrap yet; it now names the event.
+- Only the reason code is logged, not the exception message, which can carry
+  local paths.
+
+### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
+
+- Creating the three project notes costs about nine fsyncs inside the
+  one-second memory deadline; at roughly 125 ms per fsync the first start failed
+  with `memory_deadline` and only a restart succeeded. `ProjectMemoryStore.initialize()`
+  now allows 5 s while any note is missing. A start that finds all three notes,
+  and every other memory operation, keeps the 1 s deadline, which also covers
+  the check for missing notes.
+- Tests inject 125 ms fsync latency into a first start, which reaches
+  `stage: ready` with memory `saved`, and check that later starts and loads still
+  fail at 1 s. D-039's bounds are unchanged.
+- `bridge/project_memory.py` is a guarded source, so with owner approval the
+  guard probe was run on 2c0ed9b in both permission modes on 2026-12-23 (33
+  cases each, all accepted, no errors). That run predates the later review
+  fixes; the train verification above supersedes it.
+
+### Fixed — the wire-order bridge tests no longer time out while a slow save is still on time (PLZG-391, OFFICE-337)
+
+- `test_run_admitted_while_terminal_is_pending_is_accepted_after_it` failed on
+  `dev` CI (run 51771541293) with `TimeoutError`: the first Run was still
+  running after the test's 3 s real-time wait. The cause is slow disk I/O, not a
+  hang. After admission a Run makes three atomic memory writes, and under
+  `unhurried_memory` (PLZG-371) its save may take up to 60 s of real time and
+  still meet its deadline; a CI disk that stalls about a second per write
+  passes 3 s. Reproduced locally by adding 1.2 s to each write: the old test
+  failed the same way and its save succeeded.
+- Both wire-order tests now give each save they wait on its own `ORDER_WAIT`
+  (the 60 s slowed deadline plus 15 s): the first Run's save before it clears,
+  the next Run's begin during its admission, and the terminals. They fail only
+  on a save far past its deadline; a forced 8 s stall against a 5 s wait still
+  fails with `TimeoutError`. The deadline is cooperative, so a writer blocked
+  for good still holds `session.stop()` at teardown, as before. The change is
+  test-only; no guarded source moves.
+
+### Changed — `D-045` amends `D-035`: relay settings may come from a per-user file (PLZG-386)
+
+- **Owner ruling of 2026-12-25, doc set 0.2.20.** `D-035` kept credentials in
+  existing environment bindings. `D-045` allows one more source, for the relay
+  only: the bridge may read the relay address and its Access credential from a
+  per-user file outside the repository. In `on` mode the board, address and
+  credential come together from `~/.config/plaza/relay.env` unless the
+  environment names a nonblank `RELAY_WORK_REPO`, in which case all three
+  come from the environment. `local` uses only `relay-local.env` beside it
+  for these three values. Credentials are still never accepted in
+  `bridge/config.json` or written into the effective-settings manifest.
+- The same ruling records that the relay default is per user, not per project:
+  every bridge that user starts with that file in use claims on the one board
+  the file names and, after each Run, sends it the workspace branch, its commit
+  and a step line of at most 300 characters holding the Run's status, reason and the
+  start of its task. `PLAZA_RELAY=off` is the opt-out.
+- Documents only. The behaviour is PLZG-369's and is not in this change; no
+  runtime behaviour changes here. `doc_set_version` goes 0.2.19 to 0.2.20
+  across the set, as `META-SPEC` §8 requires when a locked decision changes.
+
 ### Fixed — a cloud run's refused push is no push error once its branch is verified to hold the clone's HEAD (PLZG-312, OFFICE-233)
 
 - When a cloud run's closing push is attempted (after a run that ends or is
@@ -1115,7 +1338,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   the pr-gate relay's work board, beats while it lives, records a checkpoint
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
-  relay that does not answer never stops local work. Off by default. See
+  relay that does not answer never stops local work. The original off-by-default
+  setting is superseded by PLZG-369 above. See
   `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
   vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
   above).

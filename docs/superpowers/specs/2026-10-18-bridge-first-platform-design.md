@@ -4,8 +4,8 @@ title: Bridge-first platform — local observability and conversation UI
 tier: 2
 authority: implementation
 status: ACTIVE
-doc_set_version: 0.2.19
-last_updated: 2026-10
+doc_set_version: 0.2.20
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [PLATFORM-DECISIONS, DESIGN-25D]
 supersedes: []
@@ -241,6 +241,10 @@ Do not accept credentials in this config or write them into the effective-settin
 manifest; continue using existing environment credential bindings. No guessed
 model IDs, automatic upgrades, or model fallback after an API error.
 
+Amended by `PLATFORM-DECISIONS` `D-045` (owner ruling 2026-12-25): the relay's
+address and Access credential may also be read from a per-user file outside the
+repository. That decision holds the terms; nothing else in this section changes.
+
 ## 6. M10: recording, diagnostics and retention
 
 Each bridge process start creates a unique UTC timestamp plus random run ID:
@@ -456,4 +460,4 @@ the frontend-independent bridge in `D-005`/`D-020`, and frontend-only typewriter
 rendering in `D-007`. This documentation change does not advance a Jira board,
 publish configuration, select a cloud provider, or implement any planned feature.
 
-*Last updated: October 2026*
+*Last updated: December 2026*

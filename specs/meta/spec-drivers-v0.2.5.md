@@ -4,7 +4,7 @@ title: Spec Drivers v0.2.5 — what this doc-set version must produce
 tier: 0
 authority: constitution
 status: ACTIVE
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
@@ -591,9 +591,9 @@ This entry closes when those are ruled and `ROADMAP` is replaced or amended.
 through the bridge to a real Claude invocation of that agent and the response
 renders in the dialogue panel. That is the doc set's `1.0.0` trigger; the application's
 `v0.1.x` tags are a separate axis (`CHANGELOG.md`). **M8 shipped in Sprint 4 and the
-cut has not been made** — the set is still `0.2.x`, now `0.2.19`. Making it is the owner's call.
+cut has not been made** — the set is still `0.2.x`, now `0.2.20`. Making it is the owner's call.
 
 Between here and there, each round closes with the same check: the register has no
 conflict that has been open longer than the round that discovered it.
 
-*Doc set version: 0.2.19 · Last updated: December 2026*
+*Doc set version: 0.2.20 · Last updated: December 2026*

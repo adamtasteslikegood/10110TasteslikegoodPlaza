@@ -167,6 +167,8 @@ Git 2.44+ removes the Git skip; some integration tests also need Godot and an
 imported project, and CI's Godot job requires both for those. Safe project files and
 stable locks require POSIX `O_NOFOLLOW`, `O_DIRECTORY`, directory fsync and
 `fcntl.flock`. Native Windows support is not established by the venv example.
+The Git directory must support same-directory hard links to publish a new
+note or run marker without overwriting an existing file.
 A worktree and readiness hook provide cooperative isolation, not a host/network
 sandbox. The execution checkout, configured project and bridge runtime checkout
 must be canonically disjoint.
@@ -198,14 +200,22 @@ refreshing or restarting alone does not prove safe reuse.
 
 `Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
 bootstrap the configured project. The NPC and domain transcripts carry a
-**Readiness** notice with the same code and the next step. The bridge bootstraps
-only when it starts: fix the cause, then restart the bridge; **Refresh status**
-only reads the result again. `Memory: not loaded` means setup stopped before the
-project notes were read. It is not a memory fault. **Prepare this project** at the
-Chief Architect initializes only a directory without commits and cannot repair an
-existing repository. The bridge console does not log a failed bootstrap yet, so
-the code and these checks are the evidence. Run them as the user that starts the
-bridge:
+**Readiness** notice with the same code and the next step. Fix the cause, then
+press **Prepare this project** at the Chief Architect: it inspects the project
+again, retries bootstrap on a committed repository without a review or model
+call, and asks for the Chief review only when the directory has no commits.
+Restarting the bridge also retries; **Refresh status** only reads the result
+again. If the Chief Architect initialized the project in this bridge run and
+setup then failed (for example while saving notes or rechecking the Git
+directory), Prepare is no longer offered. Inspect the preserved files and
+fix the cause before restarting the bridge.
+`Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. The Chief Architect
+initializes only a directory without commits and cannot repair an
+existing repository. The bridge console and the run archive log a failed
+bootstrap, at startup or on a retry, as one `project_bootstrap_failed` event
+that carries the same code and no other detail, so the code and these checks
+are the evidence. Run them as the user that starts the bridge:
 
 ```bash
 P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
@@ -221,12 +231,15 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 
 | Code | Usual cause |
 |---|---|
-| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `workspace_invalid` | Fix the Git checks or unreadable directory above, then **Prepare this project**. If the project or its Git directory was replaced, restore the original before retrying, or restart the bridge to use the replacement |
+| `repository_review_failed` | The Chief review could not run, usually model sign-in or the provider; the directory is fine and existing files were preserved, so check sign-in and ask again |
 | `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
-| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
-| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
+| `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; **Prepare this project** or a bridge restart retries |
+| `state_store_uncertain` | A recovery write was not confirmed. Preserve the files and inspect the original project. **Prepare this project** reconciles the revision under the same writer lock before admitting work; **Refresh status** does not retry it |
+| `state_store_invalid`, `state_store_failed` | Preserve the files and check the original project and storage against the [M13 operating guide](docs/m13-session-persistence.md). A rollback cannot settle an uncertain write. After correcting the cause, use **Prepare this project** if offered |
+| `timeout` | Setup did not finish in time; ask again with **Prepare this project** |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
-| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review and Git metadata the project does not own; asking again covers the first |
+| `repository_setup_invalid` | If **Prepare this project** is unavailable after Chief approval, preserve the decision, bootstrap marker, Git metadata and files for inspection: publishing `main` may have started without completing setup. Otherwise, if a proposal was too large (more than 256 files or 8 MiB to seed, or over 64 KiB for the proposal), narrow it with the project's `.gitignore` and ask again. A changed proposal needs fresh review. If the project gained its first commit independently, ask again to bootstrap without review. Git metadata the project does not own also prevents setup |
 
 When those checks pass and setup still fails, run this from the Plaza checkout
 in the bridge's Python environment. It performs the bridge's project inspection
@@ -234,8 +247,9 @@ and note creation and nothing after them, so it does not cover a fault in
 `plaza/runs/`, where the bridge records its own run. Like bridge start it
 creates only missing note files and leaves pending work in existing notes
 alone. It prints the underlying error the bridge keeps private. Stop the bridge
-first: the 1 s limit also covers waiting for the notes lock, so a
-`memory_deadline` with no bridge running points at slow storage:
+first: the storage limit (5 s while creating missing notes, 1 s otherwise)
+also covers waiting for the notes lock, so a `memory_deadline` with no bridge
+running points at slow storage:
 
 <!-- setup-check:start -->
 ```bash
@@ -340,6 +354,15 @@ Never apply blanket lock/marker deletion, `git reset --hard`, `git clean`, autom
 worktree removal or a claimed daemon-killed shortcut. There is no generic recovery
 CLI; the M13 offline export/delete tool manages application history only. Establish
 actual cleanup and diagnose damaged ownership/notes before manual repair.
+If a notes backup was restored, **Prepare this project** refuses a revision
+older than the last one confirmed by this bridge. Restore the complete current
+set before retrying. A crash publishing a new note can leave two links to the
+same file, which validation refuses. Stop all writers and back up the directory
+first. Only if the regular note and its `.<note-name>.<32-hex-digits>.tmp`
+sibling are the **only** two links to the same device and inode and the note
+contents and revisions check out, remove just that temporary name. Never
+remove a run lock or marker as part of this repair.
+
 For example, an interrupted `git worktree add` may leave a `creating` ownership
 descriptor at `<git-common-dir>/plaza/workspaces/<domain-id>.json`, with incomplete Git
 registration or an execution directory. Preserve the descriptor, registration,
@@ -541,7 +564,9 @@ The shipped `../.local/bridge-logs` therefore selects `.local/bridge-logs/` in t
 checkout. That directory is Git-ignored; choosing/ignoring a custom external root
 is the operator's responsibility. The committed config remains tracked.
 
-These are all 25 keys and their built-in/shipped defaults:
+These are selected keys and their built-in/shipped defaults (`DOMAIN_STATE_BACKEND`
+is covered above; the `CLOUD_*` keys are in
+[`bridge/PROTOCOL.md`](bridge/PROTOCOL.md)):
 
 | Key | Default | Constraint / meaning |
 |---|---|---|
@@ -570,6 +595,57 @@ These are all 25 keys and their built-in/shipped defaults:
 | `WORKSPACE_ROOT_DIR` | `null` | Existing project directory, or unconfigured domains; relative to selected config directory |
 | `INSTALL_CONTEXT_DIR` | `../.local/plaza-context` | Optional bounded game/work guidance; relative to selected config directory |
 | `PROJECT_GUIDANCE_FILE` | `PLAZA_AGENTS.md` | Main-project relative guidance file; default file may be absent |
+| `RELAY` | `on` | `on`, `local` or `off`; see [Relay claims](#relay-claims) |
+
+### Relay claims
+
+By default the bridge claims each working domain on the pr-gate relay and
+refuses to start one that another runtime is known to hold. In `on` mode, a
+nonblank `RELAY_WORK_REPO` in the environment selects the board, address and
+credential **together from the environment**, ignoring `relay.env`. Otherwise
+the bridge reads all three from `~/.config/plaza/relay.env`. If that file is
+selected but missing, it runs without claims and prints why at startup.
+To use the file, leave `RELAY_WORK_REPO` unset and run:
+
+```bash
+# PR_GATE is your pr-gate checkout, which keeps the relay's git-ignored credentials.
+install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/cf-relay-dev/plaza-bridge.env" ~/.config/plaza/relay.env
+python3 bridge/bridge.py   # prints: Relay claims: on (<owner>/<repo> at https://...)
+```
+
+Set `"RELAY": "off"` in `bridge/config.json` (or `PLAZA_RELAY=off` for one run) to
+stay off the relay. `local` always takes the board, address and credential
+from `relay-local.env`, not the environment. For a local relay, run
+`TLS=1 npm run relay:dev` in pr-gate, then:
+
+```bash
+install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/bridge.env" ~/.config/plaza/relay-local.env
+echo 'RELAY_WORK_REPO=adamtasteslikegood/10110tasteslikegoodplaza' >> ~/.config/plaza/relay-local.env
+PLAZA_RELAY=local python3 bridge/bridge.py
+```
+
+An `SSL_CERT_FILE` in either file is the certificate authority for the relay
+client only; without one it uses the process's `SSL_CERT_FILE`, or the system's.
+The client loads the process's one first, so a process `SSL_CERT_FILE` that
+cannot be read stops startup even when the file names its own.
+
+A mistake in the selected file stops startup. Diagnostics include the file,
+line and setting name where identifiable, never the value, since it may be
+a credential. A value that itself
+holds `NAME=text`, as when a newline is lost, is refused before anything reads
+it, and the address must be a bare `https://host[:port]`. With `local` the
+relay client also ignores the process's proxy settings.
+
+With claims on, Start is refused if another bridge or agent holds the domain, or if
+the relay refuses the credential. A relay that does not answer never stops local work.
+
+Each file is per user, not per project: bridges using the same file claim on
+the same board regardless of `WORKSPACE_ROOT_DIR`. With claims on, after each
+Run the bridge sends the selected board the workspace branch, its commit and a step line of at
+most 300 characters: the Run's status and reason, then the start of its task
+([`bridge/PROTOCOL.md`](bridge/PROTOCOL.md#relay-work-claims)).
+Two bridges on different projects using the same board contend for the same departments.
+Start a bridge with `PLAZA_RELAY=off` for a project that should not appear there.
 
 Numeric settings reject booleans, non-finite values and fractional integer limits.
 Models have no fallback or automatic upgrade. `config.model_for("opus")` resolves
@@ -578,7 +654,7 @@ the explicit tier. The future-use helper `config.advisor_for("sonnet")` resolves
 `haiku < sonnet < opus < fable` order and its provider ID differs from the caller's.
 That relationship is checked when resolving; choosing Fable for ordinary chat
 remains valid. There is **no advisor execution or default advisory routing**.
-Keep credentials in the existing environment/SDK bindings, never in this config
+Keep model credentials in the existing environment/SDK bindings, never in this config
 or other non-secret settings. Native CLI authentication owns the default mode;
 explicit `messages_api` accepts only `ANTHROPIC_API_KEY`.
 

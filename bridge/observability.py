@@ -32,6 +32,15 @@ class RequestContext:
     domain_id: str | None = None
 
 
+def _reason_code(value: object) -> str | None:
+    """A machine reason token, never free text from an exception."""
+    if value is None:
+        return None
+    if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value):
+        return value
+    return "unrecognized"
+
+
 class _MetadataOnly(logging.Filter):
     def __init__(self, token: object):
         super().__init__()
@@ -215,6 +224,7 @@ class BridgeRecorder:
         readiness_category: str | None = None,
         tool_name: str | None = None,
         tool_use_id: str | None = None,
+        reason_code: str | None = None,
     ) -> bool:
         if getattr(self._local, "active", False):
             return False
@@ -301,6 +311,7 @@ class BridgeRecorder:
                     outcome=outcome,
                     duration_ms=duration_ms,
                     domain_state=domain_state,
+                    reason_code=_reason_code(reason_code),
                     **diagnostic_fields(
                         terminal_reason=terminal_reason,
                         readiness_category=readiness_category,

@@ -288,3 +288,59 @@ def test_observation_never_creates_lock_and_free_marker_is_unclean(
     )
     assert observe_reservation(workspace)["cleanup_failed"] is True
     assert not lock.exists()
+
+
+def nested_marker(depth):
+    return '{"v":' + "[" * depth + "0" + "]" * depth + "}"
+
+
+@pytest.mark.parametrize("depth", [256, 1000])
+def test_over_nested_marker_is_cleanup_failed_for_its_owner(tmp_path, depth):
+    from bridge.workspace_lease import observe_reservation
+
+    _, _, work = bootstrap(tmp_path)
+    lease = WorkspaceLease.acquire(work, domain_id="core", domain_session_id="one")
+    marker = work.git_dir / "plaza-unclean.json"
+    marker.write_text(nested_marker(depth))
+    try:
+        for read in (
+            lease.validate,
+            lambda: observe_reservation(work),
+            lambda: lease.release(cleanup_confirmed=True),
+        ):
+            with pytest.raises(WorkspaceError) as error:
+                read()
+            assert error.value.code == "cleanup_failed"
+        assert lease.held and marker.read_text() == nested_marker(depth)
+        result = subprocess.run(
+            [sys.executable, "-c", child_script(work)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "workspace_busy"
+    finally:
+        marker.write_text(json.dumps(lease._record))
+        lease.release(cleanup_confirmed=True)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [nested_marker(256), nested_marker(1000), "{"],
+    ids=["256-deep", "1000-deep", "truncated"],
+)
+@pytest.mark.parametrize("lock_file", [True, False], ids=["lock", "no-lock"])
+def test_unreadable_free_marker_is_cleanup_failed(tmp_path, content, lock_file):
+    from bridge.workspace_lease import observe_reservation
+
+    _, _, work = bootstrap(tmp_path)
+    if not lock_file:
+        (work.git_dir / "plaza-execution.lock").unlink()
+    (work.git_dir / "plaza-unclean.json").write_text(content)
+    with pytest.raises(WorkspaceError) as error:
+        observe_reservation(work)
+    assert error.value.code == "cleanup_failed"
+    with pytest.raises(WorkspaceError) as error:
+        WorkspaceLease.acquire(work, domain_id="core", domain_session_id="two")
+    assert error.value.code == "cleanup_failed"

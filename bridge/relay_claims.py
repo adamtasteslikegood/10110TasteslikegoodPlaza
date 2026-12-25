@@ -1,4 +1,9 @@
-"""Opt-in relay work claims for domain sessions; off unless RELAY_WORK_REPO is set.
+"""Relay work claims for domain sessions: on when this machine holds a credential.
+
+The RELAY setting picks the relay (``relay_settings``): ``on`` reads relay.env in
+~/.config/plaza, ``local`` reads relay-local.env there, ``off`` never connects. A
+missing file means no claims, not an error. RELAY_WORK_REPO in the environment
+replaces relay.env.
 
 Each domain is one claim, ref ``plaza:<domain_id>``, on the work board of the repo
 named by RELAY_WORK_REPO (``owner/name``) at the relay pinned by PR_GATE_RELAY_URL.
@@ -23,15 +28,24 @@ import hashlib
 import math
 import os
 import re
+import shlex
 import socket
+import ssl
 import stat
 import tempfile
 import time
+import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bridge.relay_work import RelayDown, RelayRefused, RelayWork, new_secret
+from bridge.relay_work import (
+    RelayDown,
+    RelayRefused,
+    RelayWork,
+    _NoRedirect,
+    new_secret,
+)
 
 REF_PREFIX = "plaza:"
 MAX_BEAT_SECONDS = 60
@@ -50,7 +64,33 @@ FLUSH_SECONDS = 15.0
 RETRY_SECONDS = 30.0
 # GitHub's own name rules, so the repo can't reshape the claim endpoint's path.
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
-DEFAULT_SECRET_FILE = Path.home() / ".config" / "plaza" / "relay-work-secret"
+CONFIG_DIR = Path.home() / ".config" / "plaza"
+DEFAULT_SECRET_FILE = CONFIG_DIR / "relay-work-secret"
+# One credential file per RELAY mode; "off" has none.
+RELAY_FILES = {"on": "relay.env", "local": "relay-local.env"}
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# Tuning, never a credential or an address, so the environment may set it.
+_OPTIONS = ("RELAY_WORK_HOLDER", "RELAY_WORK_BEAT_SECONDS", "RELAY_WORK_SECRET_FILE")
+_FILE_KEYS = frozenset(
+    {
+        "PR_GATE_RELAY_URL",
+        "PR_GATE_RELAY_CLIENT_ID",
+        "PR_GATE_RELAY_CLIENT_SECRET",
+        "PR_GATE_RELAY_TOKEN",
+        "RELAY_RUNTIME",
+        "RELAY_WORK_REPO",
+        "SSL_CERT_FILE",
+        *_OPTIONS,
+    }
+)
+
+
+# NAME=text inside a value: no relay setting's value has that shape.
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^=\s]")
+# All a relay address may be, so that it is safe to show and to resolve.
+_ORIGIN = re.compile(
+    r"https://(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?/?", re.IGNORECASE
+)
 
 
 class ClaimRefused(Exception):
@@ -59,6 +99,122 @@ class ClaimRefused(Exception):
     def __init__(self, code: str, detail: str = ""):
         super().__init__(detail or code)
         self.code = code
+
+
+class _FileSettings(dict):
+    """Settings read from a file, with the line each one came from."""
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.path = path
+        self.lines: dict[str, int] = {}
+        # RELAY is "local": the client must not leave this machine.
+        self.local = False
+
+
+def _located(settings: Mapping[str, str], error: ValueError) -> ValueError:
+    """The error with its setting's file and line, if the setting came from a file."""
+    message = str(error)
+    line = getattr(settings, "lines", {}).get(message.partition(" ")[0])
+    if line is None:
+        return error
+    return ValueError(f"{message} ({settings.path} line {line})")
+
+
+def _read_settings(path: Path) -> _FileSettings | None:
+    """The relay names in a shell-style env file, or None when there is no file.
+
+    The relay's own ``export NAME=value`` files work as they are. Nothing is run or
+    expanded, other names are ignored, and errors name a line, never its text.
+    """
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"{path} must be a regular file")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        os.chmod(path, 0o600)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} could not be read") from None
+    values = _FileSettings(path)
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith(("#", "unset ")):
+            continue
+        name, equals, raw = line.removeprefix("export ").partition("=")
+        try:
+            words = shlex.split(raw, comments=True)
+        except ValueError:
+            words = None
+        if not equals or words is None or len(words) > 1:
+            raise ValueError(f"{path} line {number} must be NAME=value")
+        value = words[0] if words else ""
+        # A lost newline joins the next line, perhaps a credential under any
+        # name, to this value; it must stop here, before the value is used or
+        # shown anywhere. Base64 padding is not an assignment.
+        if _ASSIGNMENT.search(value) or any(f"{key}=" in value for key in _FILE_KEYS):
+            raise ValueError(f"{path} line {number} holds more than one setting")
+        if name.strip() in _FILE_KEYS:
+            values[name.strip()] = value
+            values.lines[name.strip()] = number
+    return values
+
+
+def relay_settings(
+    mode: str, environ: Mapping[str, str] | None = None
+) -> tuple[Mapping[str, str], str]:
+    """Settings for ``RelayClaims.from_env``, and why they are empty if they are.
+
+    They come whole from one place, so a credential never meets another relay's
+    address: the environment if it names RELAY_WORK_REPO (``on`` only), else the
+    mode's file.
+    """
+    environ = os.environ if environ is None else environ
+    if mode == "off":
+        return {}, 'RELAY is "off"'
+    if mode == "on" and environ.get("RELAY_WORK_REPO", "").strip():
+        return environ, ""
+    path = CONFIG_DIR / RELAY_FILES[mode]
+    values = _read_settings(path)
+    if values is None:
+        return {}, f"{path} does not exist"
+    if not values.get("RELAY_WORK_REPO", "").strip():
+        raise ValueError(f"{path} must set RELAY_WORK_REPO")
+    if mode == "local":
+        url = values.get("PR_GATE_RELAY_URL", "").strip()
+        try:
+            _check_url(url)
+        except ValueError as error:
+            raise _located(values, error) from None
+        if urlsplit(url).hostname not in _LOCAL_HOSTS:
+            raise ValueError(f'RELAY is "local", but {path} names another machine')
+        values.local = True
+    for name in _OPTIONS:
+        if environ.get(name):
+            values[name] = environ[name]
+            values.lines.pop(name, None)
+    return values, ""
+
+
+def _trust(work: RelayWork, cafile: str | None, *, local: bool) -> None:
+    """Trust the CA a settings file names, for this client only.
+
+    A local relay is also reached directly: the process's proxy settings would
+    send a request for this machine's address to another machine.
+    """
+    if cafile:
+        try:
+            work.context = ssl.create_default_context(cafile=cafile)
+        except OSError:
+            raise ValueError("SSL_CERT_FILE could not be used") from None
+    work.opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=work.context),
+        _NoRedirect(),
+        *((urllib.request.ProxyHandler({}),) if local else ()),
+    )
 
 
 def _secret(path: Path) -> str:
@@ -110,6 +266,7 @@ def _check_url(url: str) -> None:
         or parts.fragment
         or "@" in parts.netloc
         or port == 0
+        or _ORIGIN.fullmatch(url) is None
     ):
         raise ValueError(
             "PR_GATE_RELAY_URL must be a plain https origin, such as https://relay.example"
@@ -133,13 +290,26 @@ def _headers(environ: Mapping[str, str]) -> dict[str, str]:
 class RelayClaims:
     """The bridge's relay settings; makes one DomainClaim per domain generation."""
 
-    def __init__(self, work: RelayWork, *, every: float = 30.0):
+    def __init__(self, work: RelayWork, *, every: float = 30.0, board: str = ""):
         self.work, self.every = work, every
+        # The repo and relay claims go to, for the startup line; no credential.
+        self.board = board
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None):
-        """None unless RELAY_WORK_REPO is set; a half-made setting is a ValueError."""
+        """None unless RELAY_WORK_REPO is set; a half-made setting is a ValueError.
+
+        The error names the setting, and its file and line when it came from
+        one, and never shows a value: a value may be, or hold, a credential.
+        """
         environ = os.environ if environ is None else environ
+        try:
+            return cls._from_settings(environ)
+        except ValueError as error:
+            raise _located(environ, error) from None
+
+    @classmethod
+    def _from_settings(cls, environ: Mapping[str, str]):
         repo = environ.get("RELAY_WORK_REPO", "").strip()
         if not repo:
             return None
@@ -150,7 +320,10 @@ class RelayClaims:
         if not url:
             raise ValueError("RELAY_WORK_REPO needs PR_GATE_RELAY_URL")
         _check_url(url)
-        every = float(environ.get("RELAY_WORK_BEAT_SECONDS") or 30)
+        try:
+            every = float(environ.get("RELAY_WORK_BEAT_SECONDS") or 30)
+        except ValueError:
+            every = math.nan
         # Beats must land well inside the relay's 120 s lease, or it lapses.
         if not (math.isfinite(every) and 5 <= every <= MAX_BEAT_SECONDS):
             raise ValueError(
@@ -163,16 +336,28 @@ class RelayClaims:
             raise ValueError("RELAY_WORK_HOLDER must be printable ASCII")
         if len(holder) > HOLDER_MAX:
             raise ValueError(f"RELAY_WORK_HOLDER is at most {HOLDER_MAX} characters")
+        headers = _headers(environ)
+        runtime = environ.get("RELAY_RUNTIME") or "bridge"
         secret_file = environ.get("RELAY_WORK_SECRET_FILE")
-        work = RelayWork(
-            url,
-            _headers(environ),
-            repo,
-            environ.get("RELAY_RUNTIME") or "bridge",
-            holder,
-            _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE),
-        )
-        return cls(work, every=every)
+        try:
+            secret = _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE)
+        except (OSError, ValueError):
+            if not secret_file:
+                raise
+            # The path is a setting's value, so it is not repeated.
+            raise ValueError(
+                "RELAY_WORK_SECRET_FILE must be a regular file holding a secret "
+                "of 32 characters or more, or a path where one can be made"
+            ) from None
+        try:
+            work = RelayWork(url, headers, repo, runtime, holder, secret)
+        except OSError:
+            # The client loads the process's CA before a file's can replace it.
+            raise ValueError("The process's SSL_CERT_FILE could not be used") from None
+        local = getattr(environ, "local", False)
+        if environ is not os.environ and (environ.get("SSL_CERT_FILE") or local):
+            _trust(work, environ.get("SSL_CERT_FILE"), local=local)
+        return cls(work, every=every, board=f"{repo} at {url.rstrip('/')}")
 
     def for_domain(self, domain_id: str, recorder=None) -> "DomainClaim":
         return DomainClaim(self.work, REF_PREFIX + domain_id, self.every, recorder)

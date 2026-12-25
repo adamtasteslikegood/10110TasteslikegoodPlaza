@@ -19,11 +19,21 @@ import time
 from uuid import uuid4
 
 from bridge import project_files as files
-from bridge.workspace import ExecutionWorkspace, ProjectInspection, _decode
+from bridge.workspace import (
+    ExecutionWorkspace,
+    ProjectInspection,
+    WorkspaceError,
+    _decode,
+    _identity,
+)
 
 CAPS = {"todo": 16384, "handoff": 16384, "progress": 32768}
 SECTIONS = ("Goal", "Active work", "Decisions", "Evidence", "Blockers", "Next action")
 STATES = {"pending", "success", "error", "cancelled", "interrupted"}
+# Creating the notes costs about nine fsyncs, later starts one; a slow disk
+# must not fail a project's first start on the one-second operation deadline.
+OPERATION_SECONDS = 1.0
+CREATE_SECONDS = 5.0
 IDENTITIES = (
     "turn_id",
     "request_id",
@@ -239,7 +249,11 @@ class ProjectMemoryStore:
     """One project binding shared by departments; no Git/provider calls under lock."""
 
     def __init__(
-        self, workspace: ExecutionWorkspace | ProjectInspection, *, defer_recovery=False
+        self,
+        workspace: ExecutionWorkspace | ProjectInspection,
+        *,
+        defer_recovery=False,
+        common_identity=None,
     ):
         if isinstance(workspace, ProjectInspection):
             workspace = ProjectMemoryBinding(
@@ -250,6 +264,7 @@ class ProjectMemoryStore:
                 workspace.head_commit,
             )
         self.workspace = workspace
+        self._common_identity = common_identity
         self._base = workspace.common_git_dir / "plaza"
         self._directory = self._base / "session-memory"
         self._runs: dict[str, files.FileLock] = {}
@@ -269,28 +284,61 @@ class ProjectMemoryStore:
         with self._operation():
             self._recovery_exclusions = set(turn_ids)
 
+    def _validate_binding(self):
+        if self._common_identity is not None:
+            try:
+                valid = (
+                    _identity(self.workspace.common_git_dir) == self._common_identity
+                    and _identity(self.workspace.project_root)
+                    == self.workspace.source_identity
+                )
+            except OSError:
+                valid = False
+            if not valid:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
+
     @contextmanager
-    def _operation(self, *, create=False):
-        deadline = time.monotonic() + 1.0
+    def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
+        deadline = (time.monotonic() if started is None else started) + seconds
+        self._validate_binding()
 
         def check():
             if time.monotonic() >= deadline:
                 raise _error("memory_deadline")
+            return notes
 
         try:
             with ExitStack() as stack:
-                for directory in (self._base, self._directory):
-                    with files.directory(directory, create=create):
-                        pass
-                    check()
+                common = self.workspace.common_git_dir
+                git = stack.enter_context(files.directory(common))
+                info = os.fstat(git)
+                if self._common_identity not in (None, (info.st_dev, info.st_ino)):
+                    raise WorkspaceError(
+                        "workspace_invalid", "Configured project identity changed"
+                    )
+                base = stack.enter_context(
+                    files.directory(self._base, create=create, anchor=(common, git))
+                )
                 lock = files.FileLock.acquire(
-                    self._base / "memory.lock", deadline=deadline
+                    self._base / "memory.lock", deadline=deadline, parent_fd=base
                 )
                 stack.callback(lock.close)
+                notes = stack.enter_context(
+                    files.directory(
+                        self._directory, create=create, anchor=(self._base, base)
+                    )
+                )
                 check()
                 yield check, stack
+                self._validate_binding()
+                lock.validate()
+                with files.directory(self._directory) as current:
+                    if not os.path.samestat(os.fstat(notes), os.fstat(current)):
+                        raise _error()
                 check()
-        except MemoryError:
+        except (MemoryError, WorkspaceError):
             raise
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             raise _error() from None
@@ -469,10 +517,11 @@ class ProjectMemoryStore:
     def _read(self, check, *, repair=False):
         state, documents, revisions, missing = _empty(), {}, set(), []
         for kind, cap in CAPS.items():
-            check()
+            parent = check()
             try:
                 text = files.read_regular(
-                    self._directory / f"{kind.upper()}.md", max_bytes=cap
+                    files.AnchoredFile(self._directory / f"{kind.upper()}.md", parent),
+                    max_bytes=cap,
                 ).decode("utf-8")
             except FileNotFoundError:
                 if not repair:
@@ -499,7 +548,11 @@ class ProjectMemoryStore:
                 data = rendered[kind].encode("utf-8")
                 if len(data) > CAPS[kind]:
                     raise _error()
-                files.atomic_replace(self._directory / f"{kind.upper()}.md", data)
+                with files.NewFile(
+                    self._directory / f"{kind.upper()}.md", check()
+                ) as note:
+                    files.atomic_replace(note, data)
+                self._validate_binding()
                 check()
                 documents[kind] = rendered[kind]
         return state, revision, documents, bool(missing)
@@ -507,14 +560,32 @@ class ProjectMemoryStore:
     def _snapshot(self, revision, documents):
         return MemorySnapshot(self.workspace.project_id, revision, **documents)
 
-    def load(self) -> MemorySnapshot:
+    def load(self, *, owner_run_id=None) -> MemorySnapshot:
         """Read only; never reconcile pending owners or repair canonical files."""
         with self._operation() as (check, _):
+            if owner_run_id is not None:
+                self._owned(owner_run_id)
             _, revision, documents, _ = self._read(check)
             return self._snapshot(revision, documents)
 
+    def _complete(self):
+        try:
+            with files.directory(self._directory) as parent:
+                for kind in CAPS:
+                    os.stat(f"{kind.upper()}.md", dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            pass
+        return True
+
     def initialize(self) -> MemorySnapshot:
-        with self._operation(create=True) as (check, stack):
+        started = time.monotonic()
+        seconds = OPERATION_SECONDS if self._complete() else CREATE_SECONDS
+        with self._operation(create=True, seconds=seconds, started=started) as (
+            check,
+            stack,
+        ):
             state, revision, documents, repaired = self._read(check, repair=True)
             # Missing-neighbor repair promises byte-for-byte survivor preservation.
             if not repaired and self._reconcile(state, check, stack):
@@ -544,26 +615,41 @@ class ProjectMemoryStore:
             raise _error()
 
     def attach_run(self, owner_run_id: str) -> files.FileLock:
-        """Attach a never-reused bridge run ID. Clean close uses detach_run."""
-        with self._operation() as (check, _):
-            path, marker = self._run_paths(owner_run_id)
-            with files.directory(path.parent, create=True):
-                pass
-            check()
-            if os.path.lexists(path) or os.path.lexists(marker):
-                raise _error()
-            lock = files.FileLock.acquire(path)
-            try:
-                check()
-                files.atomic_replace(
-                    marker, _json(self._marker(owner_run_id)).encode("utf-8")
-                )
-                check()
-                self._runs[owner_run_id] = lock
-                return lock
-            except BaseException:
+        """Attach a never-reused bridge run ID. Clean close uses detach_run.
+
+        A run that never attached leaves no files, so a retry of project setup
+        can attach the same run ID.
+        """
+        lock = None
+        try:
+            with ExitStack() as rollback:
+                with self._operation() as (check, _):
+                    path, marker = self._run_paths(owner_run_id)
+                    common = self.workspace.common_git_dir
+                    git = rollback.enter_context(files.directory(common))
+                    if self._common_identity is not None:
+                        info = os.fstat(git)
+                        if (info.st_dev, info.st_ino) != self._common_identity:
+                            raise _error()
+                    parent = rollback.enter_context(
+                        files.directory(path.parent, create=True, anchor=(common, git))
+                    )
+                    entry = rollback.enter_context(files.NewFile(path, parent))
+                    note = rollback.enter_context(files.NewFile(marker, parent))
+                    check()
+                    lock = files.FileLock.acquire(entry)
+                    check()
+                    files.atomic_replace(
+                        note, _json(self._marker(owner_run_id)).encode("utf-8")
+                    )
+                    check()
+                    lock.validate()
+            self._runs[owner_run_id] = lock
+            return lock
+        except BaseException:
+            if lock is not None:
                 lock.close()
-                raise
+            raise
 
     def _owned(self, owner):
         lock = self._runs.get(owner)
@@ -737,9 +823,10 @@ class ProjectMemoryStore:
                     raise _error("memory_capacity")
                 sections[optional] = _excerpt(sections[optional], max(64, size // 2))
         for kind, text in documents.items():
-            check()
+            parent = check()
             files.atomic_replace(
-                self._directory / f"{kind.upper()}.md", text.encode("utf-8")
+                files.AnchoredFile(self._directory / f"{kind.upper()}.md", parent),
+                text.encode("utf-8"),
             )
             check()
         return self._snapshot(revision + 1, documents)
@@ -989,6 +1076,8 @@ class ProjectMemoryStore:
             return result
         except MemoryError as error:
             return MemorySaveResult(False, None, error.code)
+        except WorkspaceError:
+            return MemorySaveResult(False, None, "memory_unavailable")
 
     def checkpoint_lifecycle(
         self, *, domain_id: str, domain_session_id: str, event: str
@@ -1013,6 +1102,8 @@ class ProjectMemoryStore:
             return result
         except MemoryError as error:
             return MemorySaveResult(False, None, error.code)
+        except WorkspaceError:
+            return MemorySaveResult(False, None, "memory_unavailable")
 
     def checkpoint_setup(
         self, proposal, approval, initial_commit: str

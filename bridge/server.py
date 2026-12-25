@@ -37,9 +37,11 @@ from bridge.domain_session import deliver
 from bridge.connection import ConnectionState
 from bridge.project_service import ProjectService, REFERRAL
 from bridge.project_memory import TurnIntent
+from bridge.workspace import WorkspaceError
 from bridge.readiness import owned_io
-from bridge.relay_claims import RelayClaims
+from bridge.relay_claims import RelayClaims, relay_settings
 from bridge.application_state import StateError
+from bridge.state_image import StateBindingError
 from bridge.state_coordinator import (
     StateCoordinator,
     LazySQLiteStateRepository,
@@ -112,8 +114,11 @@ class BridgeServer:
         self._recorder = recorder
         self._closed = False
         self.application_state = state_coordinator
+        self._uncertain_owner = None
         self._state_open_task = None
         self._state_error = None
+        self._state_binding_invalid = False
+        self._state_generation = 0
         self.bindings = bindings if bindings is not None else BindingRegistry()
         self.conversation = ConversationEngine(
             config=self._config, registry=self.bindings
@@ -122,7 +127,8 @@ class BridgeServer:
             self._config,
             runtime_root=Path(__file__).resolve().parent.parent,
             owner_run_id=str(uuid.uuid4()),
-            on_ready=self._ensure_application_state,
+            prepare_storage=self._prepare_storage,
+            on_bootstrap_failed=self._project_bootstrap_failed,
         )
         self.domains = DomainManager(
             config=self._config,
@@ -153,6 +159,7 @@ class BridgeServer:
             error_type=(
                 self.application_state.health
                 if self.application_state is not None
+                and not self._state_binding_invalid
                 else self._state_error
             ),
         )
@@ -163,27 +170,64 @@ class BridgeServer:
             if binding is None:
                 return
             common_git_dir, project_id = binding
+            common_identity = getattr(self.project, "common_git_identity", None)
             factory = (
-                (lambda: LazySQLiteStateRepository(common_git_dir, project_id))
+                (
+                    lambda: LazySQLiteStateRepository(
+                        common_git_dir, project_id, common_identity=common_identity
+                    )
+                )
                 if self._config.domain_state_backend == "sqlite"
                 else (lambda: VolatileStateRepository(project_id))
             )
-            self.application_state = StateCoordinator(
-                factory, boot_id=self.domains.boot_id
-            )
-            await self.application_state.open()
+            if self.application_state is None:
+                self.application_state = StateCoordinator(
+                    factory, boot_id=self.domains.boot_id
+                )
+                await self.application_state.open()
+            else:
+                await self.application_state.open(recheck_absent=True)
             observer = getattr(self.project, "observe_application_state", None)
             if observer is not None:
                 await observer(self.application_state.snapshot())
-        except StateError as error:
-            self._state_error = error.code
+        except (WorkspaceError, StateError) as error:
+            self._state_binding_invalid = isinstance(
+                error, (WorkspaceError, StateBindingError)
+            )
+            self._state_error = (
+                error.code if isinstance(error, StateError) else "state_store_invalid"
+            )
+            if isinstance(error, StateError) and error.uncertain:
+                self._uncertain_owner, self.application_state = (
+                    self.application_state,
+                    None,
+                )
+            elif self._state_binding_invalid and self.application_state is not None:
+                try:
+                    await self.application_state.close()
+                except Exception:
+                    return
+                self.application_state = None
         except Exception:
             # Invalidated project facts cannot become guessed storage paths.
             self._state_error = "state_store_invalid"
 
+    async def _prepare_storage(self):
+        await self._ensure_application_state()
+        if self._state_binding_invalid:
+            raise WorkspaceError(
+                "workspace_invalid", "Application state binding changed"
+            )
+        if self._uncertain_owner is not None:
+            raise StateError(self._state_error)
+
     async def _ensure_application_state(self):
-        """Ready callback, also the explicit seam for injected ProjectServices."""
+        """Share storage opening between project preparation and dispatch."""
         if self._stopping:
+            return
+        generation = getattr(self.project, "generation", 0)
+        if generation != self._state_generation:
+            await self._retry_application_state(generation)
             return
         if self._state_open_task is not None:
             opening = self._state_open_task
@@ -207,9 +251,89 @@ class BridgeServer:
             # may provide one; this is not a retry of a failed storage open.
             self._state_open_task = None
 
+    async def _resume_recovery(self):
+        """Reconcile an unconfirmed recovery write under its original writer."""
+        owner = self._uncertain_owner
+        try:
+            if await self.project.application_state_binding() is None:
+                return
+            await owner.reconcile()
+            await owner.recover(self.domains.boot_id)
+            await self.project.observe_application_state(owner.snapshot())
+        except (StateError, WorkspaceError, OSError) as error:
+            self._state_binding_invalid = isinstance(
+                error, (StateBindingError, WorkspaceError, OSError)
+            )
+            self._state_error = (
+                error.code if isinstance(error, StateError) else "state_store_invalid"
+            )
+            return
+        self._state_binding_invalid = False
+        self._state_error = None
+        self.application_state, self._uncertain_owner = owner, None
+
+    async def _retry_application_state(self, generation):
+        """After an explicit Prepare retry: reopen storage whose open failed.
+
+        A store that opened keeps its coordinator and gives the replacement
+        notes store its recovery exclusions. An uncertain write retains writer
+        authority for reconciliation. Other failed opens can be closed and retried.
+        """
+        self._state_generation = generation
+        if self._state_open_task is not None:
+            await asyncio.shield(self._state_open_task)
+        if self._uncertain_owner is not None:
+            if not self._stopping and self.project.snapshot()["stage"] == "preparing":
+                self._state_open_task = asyncio.create_task(
+                    self._resume_recovery(), name="application-state-reconcile"
+                )
+                await asyncio.shield(self._state_open_task)
+            return
+        if self._state_error is None:
+            if (
+                self._config.domain_state_backend == "sqlite"
+                and self.application_state is not None
+                and not self._stopping
+                and self.project.snapshot()["stage"] == "preparing"
+            ):
+                if self.application_state.instance_id is not None:
+                    await self.application_state.reconcile()
+                elif self.application_state.admission_open:
+                    self._state_open_task = asyncio.create_task(
+                        self._open_application_state(), name="application-state-recheck"
+                    )
+                    await asyncio.shield(self._state_open_task)
+                    return
+            observer = getattr(self.project, "observe_application_state", None)
+            if self.application_state is not None and observer is not None:
+                try:
+                    await observer(self.application_state.snapshot())
+                except WorkspaceError:
+                    raise
+                except Exception:
+                    # Recovery stays deferred, which is the fail-closed policy.
+                    pass
+            if self.application_state is not None:
+                return
+        else:
+            failed = self.application_state
+            if failed is not None:
+                try:
+                    await failed.close()
+                except Exception:
+                    return
+            self.application_state = None
+            self._state_error = None
+            self._state_binding_invalid = False
+            self._state_open_task = None
+        await self._ensure_application_state()
+
     def _event(self, name, context=None, **metadata):
         if self._recorder is not None:
             self._recorder.event(name, context, **metadata)
+
+    def _project_bootstrap_failed(self, reason):
+        self._event("project_bootstrap_failed", outcome="failure", reason_code=reason)
 
     def _context(self, data, connection_id):
         domain = _is_domain_request(data)
@@ -819,9 +943,10 @@ class BridgeServer:
             await _drain(task)
         if self._state_open_task is not None:
             await _drain(self._state_open_task)
-        if self.application_state is not None:
+        owner = self.application_state or self._uncertain_owner
+        if owner is not None:
             try:
-                await self.application_state.close()
+                await owner.close()
             except BaseException as error:
                 failure = failure or error
         try:
@@ -910,26 +1035,36 @@ async def serve(*, stop_event: asyncio.Event | None = None):
     """Process composition root: load once, then construct network clients."""
     try:
         config = load_config()
-        claims = RelayClaims.from_env()
+        relay, relay_off = relay_settings(config.relay)
+        claims = RelayClaims.from_env(relay)
         # None unless CLOUD_DOMAINS names a department; a half-made setting stops here.
         cloud = CloudRunner.from_env(config)
     except (ConfigError, ValueError, OSError) as exc:
         print(f"Bridge configuration error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
+    # Always said, so a bridge that is not claiming never looks like one that is.
+    print(
+        (
+            f"Relay claims: off ({relay_off})"
+            if claims is None
+            else f"Relay claims: {config.relay} ({claims.board})"
+        ),
+        file=sys.stderr,
+    )
     recorder = BridgeRecorder(
         config,
         Path.cwd().name,
         redactions=(
             *(os.environ.get(name, "") for name in _SDK_ENV_PASSTHROUGH),
             *_relay_redactions(os.environ),
+            *_relay_redactions(relay),
             *(() if cloud is None else cloud.redactions()),
         ),
     )
     server = None
     clean = False
     try:
-        # Relay claims and cloud departments are opt-in; without them the
-        # composition is unchanged.
+        # Without relay claims or cloud departments the composition is unchanged.
         extra = {} if claims is None else dict(claims=claims)
         if cloud is not None:
             extra["cloud"] = cloud

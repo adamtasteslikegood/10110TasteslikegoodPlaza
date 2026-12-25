@@ -424,6 +424,10 @@ class Credential(unittest.TestCase):
                 with mock.patch.dict(os.environ, shell, clear=True):
                     return live.bridge_environment()
 
+    def test_the_bridge_it_starts_never_claims_on_the_live_relay(self):
+        for shell in ({}, {"PLAZA_RELAY": "on", "RELAY_WORK_REPO": "o/n"}):
+            self.assertEqual(self.environment("", shell)["PLAZA_RELAY"], "off")
+
     def test_dotenv_wins_and_the_shells_credential_is_dropped(self):
         env = self.environment(
             "CLAUDE_CODE_OAUTH_TOKEN='fresh'\nATLASSIAN_URL=x\n",
@@ -442,7 +446,7 @@ class Credential(unittest.TestCase):
 
     def test_native_cli_login_needs_no_environment_credential(self):
         env = self.environment("ATLASSIAN_URL=x\n", {"PATH": "/bin"})
-        self.assertEqual(env, {"PATH": "/bin"})
+        self.assertEqual(env, {"PATH": "/bin", "PLAZA_RELAY": "off"})
 
 
 class InterpreterReadiness(unittest.TestCase):
