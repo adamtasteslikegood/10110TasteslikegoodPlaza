@@ -360,6 +360,49 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "base_rewind_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["bad-\U0010ffff"])
 
+    def rewind_dropping_pr_files(self, names):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        for name in names:
+            (self.repo / name).write_text("pr")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "many names")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        return before, head, self.run_scope(before=before, base_sha=base)
+
+    def test_non_ascii_name_past_a_4k_read_boundary_is_passed_on_unchanged(self):
+        names = [f"{index:02d}" + "a" * 253 for index in range(15)]
+        names += ["15" + "a" * 198, "16" + "z" * 51 + "\u00e9"]
+        joined = "\0".join(names).encode()
+        self.assertEqual(joined.index("\u00e9".encode()), 4094)
+        _, _, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), names)
+
+    def test_selected_paths_too_long_for_one_prompt_keep_the_unscoped_delta(self):
+        names = [f"{index:04d}-" + "n" * 105 for index in range(600)]
+        self.assertGreater(len(json.dumps(names, separators=(",", ":"))), 65536)
+        prompt = len(workflow_prompt().encode())
+        self.assertLess(prompt + 65536, 131072)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_paths_just_under_the_prompt_bound_stay_in_scope(self):
+        names = [f"{index:04d}-" + "n" * 105 for index in range(570)]
+        self.assertLess(len(json.dumps(names, separators=(",", ":"))), 65536)
+        _, _, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), names)
+        self.assertEqual(result["path_count"], "570")
+
     def test_selected_file_replaced_by_a_base_directory_stays_one_name(self):
         before = self.start_pr("pkg")
         self.git("checkout", "-q", "main")
@@ -539,12 +582,28 @@ class ReviewPromptTests(unittest.TestCase):
                 return " ".join(paragraph.split())
         self.fail(f"prompt has no {reason} branch")
 
+    def selected_paths(self):
+        opening = "When the scope reason is base_sync_pr_paths or base_rewind_pr_paths,"
+        for paragraph in workflow_prompt().split("\n\n"):
+            if paragraph.startswith(opening):
+                return " ".join(paragraph.split())
+        self.fail("prompt has no selected-paths paragraph")
+
+    def test_selected_paths_are_written_into_the_prompt_once(self):
+        paths = "${{ steps.scope.outputs.paths }}"
+        self.assertEqual(workflow_prompt().count(paths), 1)
+        text = self.selected_paths()
+        self.assertIn(paths, text)
+        self.assertIn("untrusted filenames", text)
+        self.assertIn("Each name is one exact file", text)
+        self.assertIn("selected only if the array lists them too", text)
+
     def test_path_scoped_branches_compare_selected_paths_before_and_after(self):
         scope = "${{ steps.scope.outputs.%s }}"
         for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
             with self.subTest(reason=reason):
                 text = self.branch(reason)
-                self.assertIn(scope % "paths", text)
+                self.assertIn("for the selected paths above", text)
                 for revisions in (
                     scope % "range",
                     scope % "fork" + "..HEAD",
@@ -556,9 +615,6 @@ class ReviewPromptTests(unittest.TestCase):
         for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
             with self.subTest(reason=reason):
                 text = self.branch(reason)
-                self.assertIn("untrusted filenames", text)
-                self.assertIn("Each name is one exact file", text)
-                self.assertIn("those files are not selected", text)
                 scoped = list(re.finditer("-- <path>", text))
                 self.assertGreaterEqual(len(scoped), 3)
                 for match in scoped:

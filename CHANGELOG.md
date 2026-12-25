@@ -38,18 +38,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Merge-from-base pushes and rebases use the same rule, so a conflict
   resolution or rebase that drops the PR's own change to a file now keeps that
   file in scope rather than skipping it.
-- If a path comparison fails (a diff or sort error), or a selected filename
-  is not valid UTF-8 and so cannot be passed on as JSON without changing it,
-  the push stays an unscoped `latest_push_only` delta with a warning. It is
-  never reported as a verified `base_sync_only` or `base_rewind_only` skip.
+- If a path comparison fails (a diff or sort error), a selected filename is
+  not valid UTF-8 and so cannot be passed on as JSON without changing it, or
+  the selected list is longer than 64 KiB as JSON, the push stays an unscoped
+  `latest_push_only` delta with a warning. It is never reported as a verified
+  `base_sync_only` or `base_rewind_only` skip. One Python process now decodes
+  and encodes the list; `jq -Rs`, which did it before, could replace a
+  non-ASCII character that fell across its read buffer.
 - The reviewer prompt passes the selected paths as untrusted filenames and
   uses `git --literal-pathspecs` for every path-scoped command, so pathspec
-  magic or a glob in a filename cannot select other files. It also says each
-  name is one exact file, because a literal pathspec still lists the files
-  under a directory of that name. The status comment reports how many paths
-  were selected for review, not their names. Its status line says whether the
-  review completed, was explicitly skipped or is incomplete; `incomplete` does
-  not confirm whether the model ran.
+  magic or a glob in a filename cannot select other files. The list is written
+  into the prompt once, for both path-scoped cases, so it does not double the
+  prompt's size. The prompt also says each name is one exact file, because a
+  literal pathspec still lists the files under a directory of that name; those
+  count only if the list names them too. The status comment reports how many
+  paths were selected for review, not their names. Its status line says
+  whether the review completed, was explicitly skipped or is incomplete;
+  `incomplete` does not confirm whether the model ran.
 
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
