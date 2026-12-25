@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — merged PRs comment on their Jira ticket again, and a failed comment fails the job (PLZG-383)
+
+- `jira-auto-transition.yml` read `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN`,
+  which are blank in Actions, so every merge comment went out unauthenticated,
+  Jira answered 404, and the job still ended green. It now sends the
+  pre-encoded `ATLASSIAN_API_TOKEN_BASE64` credential that `confluence-docs.yml`
+  and `flow-snapshot-refresh.yml` already use. A missing secret or any failed
+  comment now raises an error annotation and fails the job instead of printing
+  a line. The workflow still only comments; Done stays a human transition.
+
 ### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
 
 - `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached

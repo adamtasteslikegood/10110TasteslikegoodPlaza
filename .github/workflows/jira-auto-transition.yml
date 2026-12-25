@@ -31,8 +31,10 @@ jobs:
       - name: Comment on linked Jira issues
         if: steps.keys.outputs.keys != ''
         env:
-          ATLASSIAN_EMAIL: ${{ secrets.ATLASSIAN_EMAIL }}
-          ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN }}
+          # The pre-encoded Basic credential confluence-docs.yml proves on every
+          # dev push. The email + token pair this step used to read is blank in
+          # Actions, and Jira answers an unauthenticated comment with 404.
+          ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}
           ISSUE_KEYS: ${{ steps.keys.outputs.keys }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -42,14 +44,20 @@ jobs:
           # drive status). This step adds a merge comment for visibility only.
           SITE="https://tasteslikegood.atlassian.net"
 
+          if [ -z "$ATLASSIAN_API_TOKEN_BASE64" ]; then
+            echo "::error title=Jira merge comment::ATLASSIAN_API_TOKEN_BASE64 is not set; no merge comment posted on $ISSUE_KEYS"
+            exit 1
+          fi
+
+          FAILED=""
           for KEY in $ISSUE_KEYS; do
             echo "Commenting on $KEY..."
 
             BODY=$(printf '{"body":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"PR #%s merged into %s: "},{"type":"text","text":"%s","marks":[{"type":"link","attrs":{"href":"%s"}}]}]}]}}' \
               "$PR_NUMBER" "$TARGET_BRANCH" "$PR_URL" "$PR_URL")
 
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-              -u "$ATLASSIAN_EMAIL:$ATLASSIAN_API_TOKEN" \
+            HTTP_CODE=$(curl -s -o /tmp/jira-response.json -w "%{http_code}" \
+              -H "Authorization: Basic $ATLASSIAN_API_TOKEN_BASE64" \
               -X POST "$SITE/rest/api/3/issue/$KEY/comment" \
               -H "Content-Type: application/json" \
               -d "$BODY")
@@ -57,6 +65,14 @@ jobs:
             if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
               echo "  $KEY: merge comment added"
             else
-              echo "  $KEY: comment failed (HTTP $HTTP_CODE)"
+              echo "::error title=Jira merge comment::$KEY: comment failed (HTTP $HTTP_CODE)"
+              head -c 500 /tmp/jira-response.json || true
+              echo
+              FAILED="$FAILED $KEY"
             fi
           done
+
+          if [ -n "$FAILED" ]; then
+            echo "No merge comment on:$FAILED"
+            exit 1
+          fi
