@@ -52,8 +52,9 @@ no containers).
 After a run that ends or is stopped, the object pushes the clone's `HEAD` to
 the branch and then takes a container snapshot (`snapshotContainer`); a run
 that ended untrusted, or whose container was gone by then, is not pushed. The
-status keeps the last pushed commit (`pushed`) or the end of git's stderr
-(`pushError`); neither changes the run's own state. A push git refuses is no
+status keeps the last pushed commit (`pushed`); a push that fails keeps it and
+adds the end of git's stderr (`pushError`). Neither changes the run's own
+state. A push git refuses is no
 error once the branch on GitHub is verified to hold `HEAD` already, as its tip
 or an ancestor of it (PLZG-312): the commit `HEAD` names is read once after
 the refusal and checked against the tip the check's own fetch answers, and
@@ -606,27 +607,28 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   failed) when that cannot be done. One that moves while the run is going is refused by git (`fetch first`) at the
   closing push. Seen on the deploy (spike C, log 17): the status carried `pushError`, although the run `succeeded`
   and had nothing to push. Since PLZG-312 a push that git refuses is followed by a check, and the refusal is cleared
-  only when the check verifies that the branch holds the commit. HEAD is read once, to a commit id; `origin` must
-  have one URL for fetch and one for push as git resolves them (`git remote get-url`, with and without `--push`),
-  each exactly the workspace's recorded repository, so that the fetch asks that repository whatever a `pushurl`, a
-  URL rewrite or a hook of the push itself has made of `origin`; the branch is fetched (`git fetch --porcelain`, git
-  2.41 or later; the image has 2.47); and when the tip that fetch answers is that commit or has it as an ancestor,
-  the status carries `pushed` (that commit) and no `pushError`, and the `pushed` event says `alreadyOnBranch: true`.
-  Both sides of the check are the ids read then: a HEAD or a FETCH_HEAD that a process a push hook started changes
-  meanwhile is not read in their place. The fetch's output is read strictly: one record for the fetched ref, with
-  ids as wide as HEAD's, and nothing that is not a record. The ancestry is read from the commits as stored, without
-  the clone's replace refs or graft file. What the two URL reads answer is only compared, never stored or logged; a
-  push error still keeps the end of git's own output, which can name the repository, with any credential cut. The
-  rule is whether the branch is verified to hold the commit, not whether this run committed. A run that committed
-  nothing still ends with `pushError` when the clone holds an unpushed commit of an earlier run, when the branch was
-  rewritten so that it lost the commit, and whenever the check cannot verify: HEAD or the URLs cannot be read,
-  `origin` has several URLs or one that is not the recorded repository's, or the fetch or the ancestry check fails,
-  even if the branch does hold the commit. A refused push after a run that did commit is accepted when the branch
-  already holds that commit. `pushed` is then a commit the branch holds: not always its tip, nor always one this
-  runner pushed. In every other case the error kept is the push's own and `pushed` keeps its last value. The check
-  still trusts the rest of the clone, which is the agent's to write: git configuration beyond those URLs (a proxy,
-  TLS or name-resolution settings, a credential or remote helper), a change to `origin` between the reads and the
-  fetch, and a commit-graph or object file written by hand; none of these was tried. The push trusts more: an
+  only when the check verifies that the branch holds the commit. HEAD is read once, to the id of the commit it names
+  (a tag object it names is peeled); `origin` must have one URL for fetch and one for push as git resolves them
+  (`git remote get-url`, with and without `--push`), each exactly the workspace's recorded repository, so that the
+  fetch asks that repository whatever a `pushurl`, a URL rewrite or a hook of the push itself has made of `origin`;
+  the branch is fetched (`git fetch --porcelain`, git 2.41 or later; the image has 2.47); and when the tip that
+  fetch answers is that commit or has it as an ancestor, the status carries `pushed` (that commit) and no
+  `pushError`, and the `pushed` event says `alreadyOnBranch: true`. Both sides of the check are the ids read then: a
+  HEAD or a FETCH_HEAD that a process a push hook started changes meanwhile is not read in their place. The fetch's
+  output is read strictly: one record for the fetched ref, with ids as wide as HEAD's, and nothing that is not a
+  record. The ancestry is read from the commits as stored, without the clone's replace refs or graft file. What the
+  two URL reads answer is only compared, never stored or logged; a push error still keeps the end of git's own
+  output, which can name the repository, with URL userinfo (what stands between `://` and `@`) stripped and nothing
+  else. The rule is whether the branch is verified to hold the commit, not whether this run committed. A run that
+  committed nothing still ends with `pushError` when the clone holds an unpushed commit of an earlier run, when the
+  branch was rewritten so that it lost the commit, and whenever the check cannot verify: HEAD or the URLs cannot be
+  read, `origin` has several URLs or one that is not the recorded repository's, or the fetch or the ancestry check
+  fails, even if the branch does hold the commit. A refused push after a run that did commit is accepted when the
+  branch already holds that commit. `pushed` is then a commit the branch holds: not always its tip, nor always one
+  this runner pushed. In every other case the error kept is the push's own and `pushed` keeps its last value. The
+  check still trusts the rest of the clone, which is the agent's to write: git configuration beyond those URLs (a
+  proxy, TLS or name-resolution settings, a credential or remote helper), a change to `origin` between the reads and
+  the fetch, and a commit-graph or object file written by hand; none of these was tried. The push trusts more: an
   accepted push is answered as pushed wherever `origin` sends it. The bridge checks a reported commit against
   GitHub's branch itself before it moves its worktree (`fast_forward_to` in `bridge/cloud_git.py`). The runner moves
   HEAD only by fast-forward, before a run: it never makes a merge commit, rebases, resets or force-pushes. The

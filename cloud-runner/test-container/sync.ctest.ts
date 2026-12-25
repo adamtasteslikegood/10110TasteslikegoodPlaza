@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { agentHome, asAgent, repositoryDirectory } from "../src/container"
 import { ContainerHost } from "../src/host"
-import { push, syncBranch } from "../src/persist"
+import { push, pushErrorText, syncBranch } from "../src/persist"
 import { containerOf, inBox, startBox, stopBox } from "./box"
 
 // What a run starts from: the clone moved to the branch as it is on the remote,
@@ -301,7 +301,58 @@ describe("push", () => {
 		expect(await remoteTip()).toBe(moved)
 	})
 
-	it("answers the push's own error when the branch cannot be fetched either", async () => {
+	it("answers the commit HEAD names, not the tag object, when HEAD is an annotated tag of a commit the branch holds (PLZG-312)", async () => {
+		const local = await levelled()
+		const moved = await pushedFromOutside("past-the-tag")
+		expect((await inClone("git tag -a -m tagged tagged-head && git symbolic-ref HEAD refs/tags/tagged-head")).exitCode).toBe(0)
+
+		try {
+			const tag = (await inClone("git rev-parse --verify HEAD")).stdout.trim()
+			expect((await inClone(`git cat-file -t ${tag}`)).stdout.trim()).toBe("tag")
+			const answer = await push(container, origin, "main")
+			expect((await agentSh(`git --git-dir=${origin} cat-file -e ${tag}`)).exitCode).not.toBe(0)
+			expect(answer).toEqual({ commit: local, alreadyOnBranch: true })
+			expect((await agentSh(`git --git-dir=${origin} cat-file -t ${local}`)).stdout.trim()).toBe("commit")
+			expect(await remoteTip()).toBe(moved)
+		} finally {
+			expect((await inClone("git symbolic-ref HEAD refs/heads/main && git tag -d tagged-head")).exitCode).toBe(0)
+		}
+	})
+
+	it("answers the push's own error when the fetch fails too, and has tried it (PLZG-312)", async () => {
+		const unreachable = "http://127.0.0.1:9/none.git"
+		await levelled()
+		// The container, with every git command it ran and how it ended.
+		const seen: { git: string[]; exitCode: number; stderr: string }[] = []
+		const watched = {
+			running: true,
+			exec: async (command: string[], options: ContainerExecOptions = {}) => {
+				const sent = await container.exec(command, options)
+				const output = async () => {
+					const answered = await sent.output()
+					seen.push({ git: command.slice(command.indexOf("git") + 1), exitCode: answered.exitCode, stderr: new TextDecoder().decode(answered.stderr) })
+					return answered
+				}
+				return { output }
+			},
+		} as unknown as Container
+		expect((await inClone(`git remote set-url origin ${unreachable}`)).exitCode).toBe(0)
+
+		try {
+			const answer = await push(watched, unreachable, "main")
+			const [pushed] = seen.filter(({ git }) => git[0] === "push")
+			const [fetched] = seen.filter(({ git }) => git[0] === "fetch")
+			expect(pushed.exitCode).not.toBe(0)
+			expect(fetched.git).toEqual(["fetch", "--porcelain", "origin", "refs/heads/main"])
+			expect(fetched.exitCode).not.toBe(0)
+			expect(seen.some(({ git }) => git[0] === "merge-base")).toBe(false)
+			expect(answer).toEqual({ error: pushErrorText(pushed.stderr, pushed.exitCode) })
+		} finally {
+			expect((await inClone(`git remote set-url origin ${origin}`)).exitCode).toBe(0)
+		}
+	})
+
+	it("answers the push's own error, without the credential, when origin's URL is not the workspace's repository", async () => {
 		await levelled()
 		const url = (await inClone("git remote get-url origin")).stdout.trim()
 		await committed("gone")

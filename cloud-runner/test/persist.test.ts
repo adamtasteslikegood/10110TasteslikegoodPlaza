@@ -217,7 +217,8 @@ describe("push, when git refuses it (PLZG-312)", () => {
 	const refusalStored = `${rejected}'https://github.com/o/r'`
 
 	type Answer = { exitCode: number; stdout?: string; stderr?: string }
-	type Clone = { head: string; fetchHead: string }
+	// tag: the annotated tag object HEAD names, when it names clone.head through one.
+	type Clone = { head: string; fetchHead: string; tag?: string }
 
 	// What each tip on the remote holds: main is at `tip`, which lacks `later`;
 	// another branch is at `side`, which holds it. merge-base takes main's name too.
@@ -235,9 +236,11 @@ describe("push, when git refuses it (PLZG-312)", () => {
 	const originUrl = "https://github.com/o/r"
 	const credentialedUrl = withUserinfo("x-access-token", FAKE_TOKEN)
 	const mirrorUrl = "/tmp/mirror.git"
-	const urls = (fetch: string[], push: string[]) => ({
-		remote: (args: string[]): Answer => ({ exitCode: 0, stdout: (args.includes("--push") ? push : fetch).map((url) => `${url}\n`).join("") }),
+	// What the two reads of origin's URLs write: fetch's and push's, as given.
+	const rawUrls = (fetch: string, push: string) => ({
+		remote: (args: string[]): Answer => ({ exitCode: 0, stdout: args.includes("--push") ? push : fetch }),
 	})
+	const urls = (fetch: string[], push: string[]) => rawUrls(fetch.map((url) => `${url}\n`).join(""), push.map((url) => `${url}\n`).join(""))
 
 	// A clone whose push git refuses. HEAD is clone.head; origin has one URL; a
 	// fetch of the branch answers `tip` as git's --porcelain does and leaves it
@@ -248,14 +251,15 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		const clone: Clone = { head, fetchHead: none }
 		const sent: string[][] = []
 		const env: Record<string, Record<string, string> | undefined> = {}
-		const commitOf = (name: string) => (name === "HEAD" ? clone.head : name === "FETCH_HEAD" ? clone.fetchHead : name)
+		const objectOf = (name: string) => (name === "HEAD" ? (clone.tag ?? clone.head) : name === "FETCH_HEAD" ? clone.fetchHead : name)
+		const commitOf = (name: string) => (name === "HEAD^{commit}" || objectOf(name) === clone.tag ? clone.head : objectOf(name))
 		const answers: Record<string, (args: string[]) => Answer> = {
 			push: () => ({ exitCode: 1, stderr: refusal }),
 			fetch: () => {
 				clone.fetchHead = tip
 				return { exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n  ${first} ${tip} refs/remotes/origin/main\n` }
 			},
-			"rev-parse": (args) => ({ exitCode: 0, stdout: `${commitOf(args.at(-1) ?? "")}\n` }),
+			"rev-parse": (args) => ({ exitCode: 0, stdout: `${args.at(-1) === "HEAD^{commit}" ? clone.head : objectOf(args.at(-1) ?? "")}\n` }),
 			...urls([originUrl], [originUrl]),
 			"merge-base": (args) => ({ exitCode: (holds[commitOf(args[2])] ?? []).includes(commitOf(args[1])) ? 0 : 1 }),
 		}
@@ -301,6 +305,14 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
 	})
 
+	it("answers the commit HEAD names, not a tag object HEAD names it through", async () => {
+		const { container, sent, clone, env } = refused(first)
+		clone.tag = "e".repeat(40)
+		expect(await push(container, originUrl, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(sent.find(([subcommand]) => subcommand === "rev-parse")).toEqual(["rev-parse", "--verify", "HEAD^{commit}"])
+		expect(env["rev-parse"]).toMatchObject({ GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null", HOME: "/home/agent" })
+	})
+
 	it("keeps the push's own error, scrubbed, when HEAD cannot be resolved", async () => {
 		const unresolved = { "rev-parse": () => ({ exitCode: 128, stdout: "HEAD\n", stderr: "fatal: ambiguous argument 'HEAD': unknown revision" }) }
 		const { container } = refused(first, unresolved)
@@ -338,6 +350,10 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		["origin fetches from another repository than it pushes to", urls([originUrl], [mirrorUrl])],
 		["origin has a second push URL", urls([originUrl], [originUrl, mirrorUrl])],
 		["origin has a second fetch URL", urls([originUrl, mirrorUrl], [originUrl, mirrorUrl])],
+		["origin's fetch URL has a blank entry after it", rawUrls(`${originUrl}\n\n`, `${originUrl}\n`)],
+		["origin's fetch URL has a blank entry before it", rawUrls(`\n${originUrl}\n`, `${originUrl}\n`)],
+		["origin's push URL has a blank entry after it", rawUrls(`${originUrl}\n`, `${originUrl}\n\n`)],
+		["origin's push URL has a blank entry before it", rawUrls(`${originUrl}\n`, `\n${originUrl}\n`)],
 		["origin's one URL, for fetch and push alike, is another repository's than the workspace's", urls([mirrorUrl], [mirrorUrl])],
 		["origin's one URL is the workspace's with a credential in it", urls([credentialedUrl], [credentialedUrl])],
 		["origin has no URL", urls([], [])],

@@ -163,20 +163,21 @@ const storedHistoryEnv = { ...gitEnv, GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FIL
 
 // HEAD's commit, when the branch on the remote holds it as its tip or an
 // ancestor of it; else undefined. Both sides of the check are commit ids read
-// once: HEAD's, and the branch's tip as this fetch's own output names it. The
-// clone can change meanwhile (a process a push hook started can move HEAD, or
+// once: the commit HEAD names (HEAD can name a tag object, which only the clone
+// has, so it is peeled), and the branch's tip as this fetch's own output names
+// it. The clone can change meanwhile (a process a push hook started can move HEAD, or
 // fetch something else into FETCH_HEAD), so neither name is read again. The
 // fetch must ask the workspace's recorded repository: origin, which is the
 // agent's to configure (a pushurl, a rewrite, a hook of the push itself), must
 // have one URL for fetch and one for push as git itself resolves them, each
 // repo exactly. What these two reads answer is only compared, never stored or
-// logged. The ancestry check reads the history as it is stored, without the
-// clone's replace refs or graft file. Any failure counts as no, so the push's
-// own error is the one kept.
+// logged. The read of HEAD and the ancestry check read the history as it is
+// stored, without the clone's replace refs or graft file. Any failure counts as
+// no, so the push's own error is the one kept.
 async function headOnBranch(git: Git, repo: string, branch: string): Promise<string | undefined> {
 	try {
 		const [head, fetchUrls, pushUrls] = await Promise.all([
-			git(["rev-parse", "--verify", "HEAD"]),
+			git(["rev-parse", "--verify", "HEAD^{commit}"], execTimeout.short, storedHistoryEnv),
 			git(["remote", "get-url", "--all", "origin"]),
 			git(["remote", "get-url", "--push", "--all", "origin"]),
 		])
@@ -193,10 +194,11 @@ async function headOnBranch(git: Git, repo: string, branch: string): Promise<str
 	}
 }
 
-// The one line a command that succeeded wrote, or undefined for none or several.
+// The one line a command that succeeded wrote: some text and at most the
+// newline that ends it. undefined for anything else, a blank line included.
 function onlyLine(result: { exitCode: number; stdout: string }): string | undefined {
-	const lines = result.stdout.split("\n").filter((line) => line !== "")
-	return result.exitCode === 0 && lines.length === 1 ? lines[0] : undefined
+	const line = /^([^\n]+)\n?$/.exec(result.stdout)
+	return result.exitCode === 0 && line !== null ? line[1] : undefined
 }
 
 // The commit a `git fetch --porcelain` of one ref answers for it (git 2.41 on;
