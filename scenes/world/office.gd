@@ -22,17 +22,25 @@ const FLOOR_COLOR_WAR_ROOM := Color(0.21, 0.17, 0.19)
 const FLOOR_COLOR_ENGINEERING := Color(0.17, 0.21, 0.19)
 const WALL_COLOR := Color(0.38, 0.38, 0.43)
 
+## Each room's rect, named once. FLOORS paints it and ROOMS makes it a place, so
+## resizing a room here moves its floor and its Area2D together.
+const LOBBY_RECT := Rect2(0, 0, 640, 480)
+const SERVER_ROOM_RECT := Rect2(760, 0, 440, 480)
+const PLAYER_OFFICE_RECT := Rect2(-460, 60, 320, 360)
+const WAR_ROOM_RECT := Rect2(120, -440, 400, 300)
+const ENGINEERING_FLOOR_RECT := Rect2(-100, 600, 840, 400)
+
 ## Walkable areas, purely visual.
 const FLOORS: Array[Dictionary] = [
-	{"rect": Rect2(0, 0, 640, 480), "color": FLOOR_COLOR_LOBBY},
+	{"rect": LOBBY_RECT, "color": FLOOR_COLOR_LOBBY},
 	{"rect": Rect2(640, 190, 120, 100), "color": FLOOR_COLOR_CORRIDOR},
-	{"rect": Rect2(760, 0, 440, 480), "color": FLOOR_COLOR_SERVER},
+	{"rect": SERVER_ROOM_RECT, "color": FLOOR_COLOR_SERVER},
 	{"rect": Rect2(-140, 190, 140, 100), "color": FLOOR_COLOR_CORRIDOR},
-	{"rect": Rect2(-460, 60, 320, 360), "color": FLOOR_COLOR_OFFICE},
+	{"rect": PLAYER_OFFICE_RECT, "color": FLOOR_COLOR_OFFICE},
 	{"rect": Rect2(270, -140, 100, 140), "color": FLOOR_COLOR_CORRIDOR},
-	{"rect": Rect2(120, -440, 400, 300), "color": FLOOR_COLOR_WAR_ROOM},
+	{"rect": WAR_ROOM_RECT, "color": FLOOR_COLOR_WAR_ROOM},
 	{"rect": Rect2(270, 480, 100, 120), "color": FLOOR_COLOR_CORRIDOR},
-	{"rect": Rect2(-100, 600, 840, 400), "color": FLOOR_COLOR_ENGINEERING},
+	{"rect": ENGINEERING_FLOOR_RECT, "color": FLOOR_COLOR_ENGINEERING},
 ]
 
 ## The rooms themselves, as the areas a body is in when it is "in the room".
@@ -40,11 +48,11 @@ const FLOORS: Array[Dictionary] = [
 ## how tests/room_probe.gd -- and later the map -- know a room exists. A floor
 ## polygon is only paint; this is what says the space is a place.
 const ROOMS: Array[Dictionary] = [
-	{"id": "lobby", "rect": Rect2(0, 0, 640, 480)},
-	{"id": "server-room", "rect": Rect2(760, 0, 440, 480)},
-	{"id": "player-office", "rect": Rect2(-460, 60, 320, 360)},
-	{"id": "war-room", "rect": Rect2(120, -440, 400, 300)},
-	{"id": "engineering-floor", "rect": Rect2(-100, 600, 840, 400)},
+	{"id": "lobby", "rect": LOBBY_RECT},
+	{"id": "server-room", "rect": SERVER_ROOM_RECT},
+	{"id": "player-office", "rect": PLAYER_OFFICE_RECT},
+	{"id": "war-room", "rect": WAR_ROOM_RECT},
+	{"id": "engineering-floor", "rect": ENGINEERING_FLOOR_RECT},
 ]
 
 ## Solid geometry. Each rect becomes a StaticBody2D plus a matching visual, so

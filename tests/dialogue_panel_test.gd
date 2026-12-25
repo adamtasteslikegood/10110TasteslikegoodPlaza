@@ -12,11 +12,13 @@ var composer: LineEdit
 var server := TCPServer.new()
 var peer: WebSocketPeer
 var sent := 0
-var watchdog_deadline := Time.get_ticks_msec() + 20000
 
 func _ready() -> void:
 	preload("res://tests/character_fixture.gd").extras()
-	get_tree().process_frame.connect(watchdog)
+	preload("res://tests/watchdog.gd").start(self, 20.0, func():
+		check(false, "watchdog: panel acceptance did not finish")
+		finish()
+	)
 	var script = load("res://scenes/hud/dialogue_panel.gd")
 	if not check(script != null and script.can_instantiate(), "panel script loads"):
 		finish()
@@ -42,14 +44,6 @@ func _ready() -> void:
 	await input_geometry_checks()
 	await review_regressions()
 	finish()
-
-## Wall clock, not game time: --fixed-fps runs frames unthrottled. The tree
-## signal still fires while paused, unlike this node's _process.
-func watchdog() -> void:
-	if Time.get_ticks_msec() >= watchdog_deadline:
-		get_tree().process_frame.disconnect(watchdog)
-		check(false, "watchdog: panel acceptance did not finish")
-		finish()
 
 func check(ok: bool, label: String) -> bool:
 	checks += 1

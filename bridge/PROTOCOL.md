@@ -424,14 +424,19 @@ A half-made setting stops the bridge at startup with a configuration error.
   says it was lost (lapsed or taken over), the bridge stops beating and records
   nothing more to it; the running Run is not interrupted. The usual cause is a
   laptop sleep or a network drop longer than the lease.
-- Before each later Run is admitted, a claim that is not held (lost, or never
-  obtained because the relay did not answer at Start) is claimed again with the
+- Outside the 30 s wait described below, before each later Run is admitted, a
+  claim that is not held (lost, or never obtained because the relay did not
+  answer at Start) is claimed again with the
   same holder, checkout and branch. Claimed: the Run goes ahead, beats resume and
   its checkpoint is recorded (logged `reclaimed`, or `took_over`). Held by another
   runtime: that Run is refused with `work_claimed`, and so is a refused credential
   or an unusable answer (`relay_refused`); the session stays up, so results stay
   readable, Stop works, and a later Run tries again. No answer: the Run goes
-  ahead unclaimed, as at Start, and the next Run tries again. A Stop at any point
+  ahead unclaimed, as at Start, and for the next 30 s later Runs go ahead
+  unclaimed without asking, so an outage costs one failed re-claim attempt per
+  wait rather than one per Run; the first Run after the wait asks again. Only a
+  re-claim's no answer starts the wait (Start's does not, and a refusal or an
+  unusable answer never does), and a claim obtained clears it. A Stop at any point
   in that re-claim, including while the old beats are being stopped, waits for
   the relay's answer (up to 15 s) and releases a claim it recorded; past that,
   the claim lapses after the lease, and a re-claim that begins or answers after
@@ -471,9 +476,14 @@ redacted from archives like provider credentials.
 
 Off unless `CLOUD_DOMAINS` is set. A listed department runs its Claude agent on
 the cloud runner (`cloud-runner/`, a Cloudflare Worker) instead of in this
-bridge; every other department is exactly as above. Nothing here is deployed
-or live-checked yet: the development deploy still runs the runner's earlier
-code, so the feature is implemented and unit-tested only.
+bridge; every other department is exactly as above. The development deploy
+has run the runner's stage 2 code since 2026-12-10, and the runner's own
+acceptance passed eleven of twelve checks there on 2026-12-11
+([evidence](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)).
+The bridge side described here has not been checked against it: the seven
+bridge checks of the stage 2 plan are not run
+([record](../docs/research/cloudflare-durable-objects/stage-2.md)), so on the
+bridge the feature is implemented and unit-tested only.
 
 Settings (`bridge/config.json`, or `PLAZA_<KEY>` in the environment):
 
@@ -548,6 +558,9 @@ Where each command goes:
 - Run sends the task; a recap goes with it whenever the runner does not hold
   this session's conversation. The runner's conversation key comes from the
   session id, so End starts a new conversation and keeps the workspace. The
+  runner can still lose the conversation after the status read, when the run
+  start replaces its instance; its 202 then says `resumed: false`, and the
+  bridge logs that the Run went without the recap. It does not resend it. The
   bridge polls every 3 s. After the run it fast-forwards the worktree to
   exactly the commit the runner reports as pushed; anything that is not a
   fast-forward is an error, never a merge. A branch here that already holds

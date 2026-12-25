@@ -275,6 +275,25 @@ func _check_office_built(instance: Node) -> void:
 				% [built, expected]
 			)
 		)
+	# A room is a place in ROOMS and paint in FLOORS over one rect of its own.
+	# Both sides come from the tables, so a row in either that names another
+	# room's rect fails here while every count above still adds up.
+	var placed := {}
+	for room in consts["ROOMS"]:
+		var painted := 0
+		for entry in consts["FLOORS"]:
+			if entry["rect"] == room["rect"]:
+				painted += 1
+		if painted != 1:
+			_fail(
+				(
+					"room %s has %d FLOORS rows over its ROOMS rect, expected exactly 1"
+					% [room["id"], painted]
+				)
+			)
+		if placed.has(room["rect"]):
+			_fail("rooms %s and %s share one ROOMS rect" % [placed[room["rect"]], room["id"]])
+		placed[room["rect"]] = room["id"]
 
 
 func _check_hud_ready(instance: Node) -> void:

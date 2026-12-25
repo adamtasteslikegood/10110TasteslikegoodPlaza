@@ -23,7 +23,7 @@ import stat
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote, urlsplit
 
 from bridge.agent_bindings import DOMAIN_IDS
@@ -42,6 +42,16 @@ _TRANSPORT = (
     TimeoutError,
     OSError,
 )
+
+
+class RunStarted(NamedTuple):
+    """A run start's 202. ``resumed``: how the runner launched the run, to resume
+    the stored conversation (True) or with a new one (False). It is not proof
+    that Claude Code recalled the conversation. None when the runner did not say
+    (one deployed before PLZG-318)."""
+
+    run: int
+    resumed: bool | None
 
 
 class RunnerDown(Exception):
@@ -221,7 +231,7 @@ class CloudRunner:
         conversation: str,
         max_turns: int,
         sync: bool = True,
-    ) -> int:
+    ) -> RunStarted:
         body = {"prompt": prompt, "conversation": conversation, "maxTurns": max_turns}
         if not sync:
             body["sync"] = False
@@ -229,7 +239,8 @@ class CloudRunner:
         run = answer.get("run")
         if not isinstance(run, int) or isinstance(run, bool):
             raise RunnerRefused(202, "the runner did not name the run")
-        return run
+        resumed = answer.get("resumed")
+        return RunStarted(run, resumed if isinstance(resumed, bool) else None)
 
     def events(self, name: str, after: int) -> tuple[list[dict], int]:
         answer = self._send("GET", self._path(name, f"/events?after={int(after)}"))

@@ -125,7 +125,11 @@ export class FakeHost implements Host {
 		return this.syncResult
 	}
 
-	async push(branch: string): Promise<Pushed> {
+	// The repository each push was given.
+	pushedTo: string[] = []
+
+	async push(repo: string, branch: string): Promise<Pushed> {
+		this.pushedTo.push(repo)
 		this.calls.push(`push ${branch}`)
 		this.fail("push")
 		return { commit: `commit-${this.count(`push ${branch}`)}` }

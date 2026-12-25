@@ -169,6 +169,333 @@ spec-set versions, and no application release existed before `v0.1.22`.
   cases each, all accepted, no errors). A later review fix changed the source
   again, so the evidence must be re-run before merge.
 
+### Fixed — a cloud run's refused push is no push error once its branch is verified to hold the clone's HEAD (PLZG-312, OFFICE-233)
+
+- When a cloud run's closing push is attempted (after a run that ends or is
+  stopped; not one that ended untrusted or whose container was gone) and
+  another writer moved the branch during a run that committed nothing, git
+  refused the push (`fetch first`) and the runner's status carried `pushError`,
+  although the run had nothing to push; the bridge then treats the cloud note
+  as unsynced and can refuse a later Start (`cloud_sync_failed`). A push git
+  refuses is now followed by a check, and the refusal is cleared only when the
+  check verifies it: HEAD is read once to a commit id, `origin` must fetch from
+  and push to the workspace's recorded repository and nothing else, the branch
+  is fetched, and when the tip that fetch answers is that commit or has it as
+  an ancestor (read without the clone's replace refs or graft file) the status
+  carries `pushed` (that commit) and no `pushError`; the `pushed` event says
+  `alreadyOnBranch: true`. Both ids are read once, so a HEAD or FETCH_HEAD that
+  changes during the check is never used in their place. The rule is whether
+  the branch is verified to hold the commit, not whether the run committed:
+  `pushed` may be behind the branch's tip and need not be a commit the runner
+  pushed, and a run with nothing new still ends with `pushError` when the clone
+  holds an earlier unpushed commit, when the branch was rewritten so that it
+  lost the commit, or when the check cannot verify (the reads, the fetch or the
+  ancestry check fail, or `origin` has a URL that is not the recorded
+  repository's). The push's own error is then kept, with the last `pushed`. A
+  refused push can now be followed by a fetch with its own 5-minute limit, so
+  routes can wait just under 11 and a half minutes behind the two, not 5
+  (`cloud-runner/README.md`, known gaps). Container tests in
+  `cloud-runner/test-container/sync.ctest.ts`, and the moved HEAD, the replaced
+  FETCH_HEAD, the repointed `origin` and the failed reads with scripted git in
+  `cloud-runner/test/persist.test.ts`; not tried on the deploy. What the check
+  still trusts in the agent's clone is listed in `cloud-runner/README.md`
+  (known gaps).
+
+### Added — a test for `serve()` with relay claims on (PLZG-302, OFFICE-224)
+
+- `test_serve_builds_claims_from_the_environment_and_a_domain_holds_one` in
+  `bridge/tests/test_relay_claims.py` sets the relay variables, runs the real
+  `serve()` with a fake relay in place of `RelayWork`, and starts and stops a
+  domain through the server it builds. It checks that `RelayClaims.from_env`
+  read the environment and built one relay client; that Start answers an
+  active `domain_state` holding the claim, with one relay call by then, the
+  claim of `plaza:engineering` (written out, not built from the bridge's own
+  prefix); and that Stop answers an inactive `domain_state` with one more
+  call, the release as `paused`, before the server shuts down, so a rejected
+  Stop cannot pass on shutdown's own release. The fake listener shuts the
+  domains and the state store down even when a step fails. The test first
+  clears relay settings a developer may have exported
+  (`PR_GATE_RELAY_CLIENT_ID`, `PR_GATE_RELAY_CLIENT_SECRET`, `RELAY_RUNTIME`,
+  `RELAY_WORK_BEAT_SECONDS`), and its fake relay carries an `endpoint` as
+  `RelayWork` does. Before this, no test covered `serve()` → `BridgeServer` →
+  `DomainManager` with claims on. The test fails if `serve()` drops the claims
+  or `BridgeServer` stops passing them on. Test-only change. The owner-played
+  Godot run with claims on is still open on PLZG-302.
+
+### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
+
+- With relay work claims on, a claim that is not held was asked for again
+  before every Run. When the relay did not answer, every Run made its own
+  failed re-claim attempt for as long as the outage lasted, and an attempt that
+  times out holds its Run for at least the client's 10 s socket timeout (a
+  refused connection or a 5xx can return sooner). Now a re-claim that gets no
+  answer starts a 30 s wait (`RETRY_SECONDS` in `bridge/relay_claims.py`),
+  counted from that no answer, during which Runs go ahead unclaimed without
+  asking; the first Run after it asks again. An outage now costs one failed
+  re-claim attempt per wait, not one per Run. Only no answer starts the wait: a
+  claim held elsewhere (`work_claimed`) or a refused credential
+  (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
+  and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
+  states the wait.
+- Both Godot notices now say so. The lost-claim and unclaimed notices used to
+  promise a claim check before the next Run, or before each Run; they now
+  promise it only outside the 30-second wait after an unanswered retry, and add
+  that when the relay gives no answer, Runs continue unclaimed for 30 seconds
+  before the next check, so nobody expects another holder to block a Run the
+  bridge will not ask about. The notice text is the only Godot change; the
+  wire is unchanged.
+- `bridge/tests/test_relay_claims.py` holds the 30 s as a number of its own,
+  measured from the re-claim's no answer, so the constant cannot drift from
+  what `bridge/PROTOCOL.md` and the notices say; and a re-claim refused with
+  403 or answered unusably is asked for again by the very next Run.
+  `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held and
+  rejects the old unconditional promise in either notice on both surfaces.
+
+### Changed — `bridge/relay_work.py` re-vendored from the upstream client that carries the User-Agent fix (PLZG-304, OFFICE-226)
+
+- The PLZG-303 `User-Agent` fix was already upstream in codex-pr-review-gate-cc
+  (PR #63, `ae4db1d` and `08b9108`), but the vendored file's header still named
+  PR #59 (`f10c59a`) and listed the fix as a local change "to be sent upstream".
+  The header now names main `08b9108` and lists one local change, the error
+  contract in the docstring; the `User-Agent` comment is upstream's wording. No
+  code changes in the client, so the next re-vendor keeps the fix.
+- That contract now says how `_send` sorts an answer once its body has been
+  read and decoded: a 5xx is `RelayDown` without being parsed as JSON, and below
+  500 a body that isn't JSON is `RelayRefused`. It claims nothing past that
+  step: an error raised while an error answer's body is read, or while a
+  successful answer's is decoded, still reaches the caller as it is. A test
+  through the real client sorts one HTML page by status, `RelayRefused` on 403
+  and `RelayDown` on 502, so a re-vendor that takes an HTML 5xx for a refusal
+  fails.
+
+### Changed — the cloud runner's run start says whether it resumed (PLZG-318, OFFICE-239 item 3)
+
+- `POST /workspaces/:name/runs` answers 202 `{run, resumed}`. `resumed` says
+  how the run was launched, not that Claude Code recalled the conversation:
+  `true` with `--resume` on the stored session, `false` with a new session
+  id. It is `false` when the run started a new conversation, including when
+  the instance that held it was replaced at the start (a clone, or a snapshot
+  that did not restore), which the status read before the start cannot show.
+- The bridge logs `the runner started a new conversation; this Run has no
+  recap` when a Run it sent without the recap did not resume. A runner deployed
+  before this change sends no `resumed`, and the bridge reads that as unknown.
+
+### Fixed — cloud runner reads `GITHUB_TOKENS` keys in any case and logs a malformed map (PLZG-316, OFFICE-237)
+
+- `cloud-runner/src/tokens.ts` compared the requested repository in lower case
+  but the map's keys as written, so `{"Owner/Repo": "…"}` found no token and the
+  create answered 422. Keys are now compared in lower case too; two keys that
+  differ only in case and hold different tokens give that repository no token,
+  with a log line naming the repository.
+- A non-empty `GITHUB_TOKENS` that is not valid JSON, or not a JSON object,
+  still refuses every repository, and now logs which of the two it is. The parse
+  error itself is not logged, since its message can quote the secret. Unchanged,
+  and now spelled out in `cloud-runner/README.md`: an absent or zero-length
+  `GITHUB_TOKENS` uses `GITHUB_TOKEN` for every repository, and the empty
+  object `{}` refuses every repository with no log line.
+
+### Changed — the development runner is redeployed with stage 2; its acceptance passes eleven of twelve checks (PLZG-311)
+
+- The development cloud runner was redeployed from `dev` at aae68c8 on
+  2026-12-10 and its caller secret rotated. A copy of the caller secret saved
+  before then, including `~/.config/plaza/cloud-runner-secret`, is stale:
+  replace it with the deployed value and restart a bridge that is running.
+  That file is only a copy the bridge reads, at start, so nothing is rotated
+  locally. Rotating `RUNNER_CALLER_SECRET` on Cloudflare again makes every
+  copy stale, so do that only with every client updated in the same step.
+  On that first day the runner acceptance suite passed six of twelve checks.
+  Every check that needs a model answer failed because the AI Gateway's
+  Anthropic account had no credit, and no model cost was charged. The 412
+  refusal and the `sync: false` start (PLZG-331) were shown on the deploy;
+  the agent's rebase was not. The bridge checks of Task 11 were not run.
+  Evidence: `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
+- Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
+  checks pass (H as before), the redeploy check passes, and after a 412 the
+  `sync: false` run, prompted to fetch and rebase, succeeds. The runner's
+  closing push reported `pushed.commit` equal to the clone's `HEAD`. The
+  pushed history is linear: the local commit sits directly on top of the
+  remote one, with no merge commit. The agent's own git command was not
+  recorded. Model cost was $0.14. The bridge checks of Task 11 are still not
+  run.
+- `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md`, `bridge/PROTOCOL.md` and
+  the roadmap's 2026-12-06 state check now carry that status instead of "not
+  deployed". The seven bridge checks are each marked not run in
+  `docs/research/cloudflare-durable-objects/stage-2.md`.
+  Cloudflare's deployment list, read on 2026-12-25, showed version `d19de094`
+  (deployed 2026-12-11) still serving.
+
+### Changed — each room's rect is written once in `office.gd` (PLZG-267, OFFICE-195)
+
+- `scenes/world/office.gd` repeated the five room rects verbatim in `FLOORS` and
+  `ROOMS`, so resizing a room in one table would leave its Area2D out of step
+  with its painted floor. Each rect is now a named constant (`LOBBY_RECT`,
+  `SERVER_ROOM_RECT`, `PLAYER_OFFICE_RECT`, `WAR_ROOM_RECT`,
+  `ENGINEERING_FLOOR_RECT`) that both tables reference. No geometry changed.
+- `tests/smoke_test.gd` now fails unless each `ROOMS` rect is painted by
+  exactly one `FLOORS` row and no two rooms share a rect. It reads both
+  tables, so it copies no coordinates. A row in either table that named
+  another room's constant passed every earlier check.
+
+### Fixed — every Godot test watchdog counts wall-clock time (PLZG-364, OFFICE-309)
+
+- Seven test scenes still started their watchdog with
+  `get_tree().create_timer(...)`, which counts game time:
+  `character_domain_test`, `domain_history_ui_test`, `domain_panel_test`,
+  `domain_transport_test`, `godot_bridge_integration`,
+  `godot_domain_integration` and `transport_client_test`. All seven, and
+  `dialogue_panel_test` (PLZG-363), now call one helper,
+  `tests/watchdog.gd`, which checks a wall-clock deadline on the tree's
+  `process_frame` and so also fires while the tree is paused. Durations and
+  failure messages are unchanged.
+- `transport_client_test` now proves the helper on every run. It starts a
+  0.2 s watchdog with the tree paused and game time slowed to 0.01, waits on a
+  wall-clock deadline of its own, and checks that the callback ran exactly
+  once and not before 0.2 s had passed.
+- Observed at `--time-scale 8` on Godot 4.7.1, five runs each, the same every
+  run. On `dev`, `domain_panel_test` ended about 3 s after launch with
+  `5 failures / 52 checks`; one of the five was the 22 s game-time watchdog,
+  and the 52 include the watchdog's own check. On this branch it ran to the
+  end with `4 failures / 163 checks` and no watchdog failure.
+- With a hang injected right after the watchdog starts
+  (`await get_tree().create_timer(1e6).timeout`), each of the eight exited 1
+  with only its watchdog message. The process ended 0.25 to 0.46 s after the
+  stated seconds in 24 local runs: no flags, `--fixed-fps 60`, and
+  `--fixed-fps 60` with the tree paused. That is a measurement on one machine,
+  not a bound, and the 400 s live setting of `godot_domain_integration` was
+  not run. Test-only change.
+- Not fixed here: checks that fail the same way on `dev` and on this branch,
+  under flags CI does not use. At `--time-scale 8`, `domain_panel_test` fails
+  `focus release preserves visible running task`,
+  `Tab skips disabled controls and reaches separate End`,
+  `Shift Tab reverses enabled controls` and
+  `unrelated departure preserves anchor`. At `--fixed-fps 60`,
+  `domain_transport_test` fails `progressing setup polls once: preparing` and
+  `discovery response never recursively polls` (three runs each).
+
+### Fixed — wire-order bridge tests no longer race the memory-save deadline (PLZG-371, OFFICE-316)
+
+- `test_back_to_back_runs_reach_the_socket_in_order` has failed intermittently
+  on CI under load: the first Run's save outlasted project memory's one-second
+  operation deadline (`memory_deadline`), so the second Run failed readiness with
+  `memory_unavailable` and the order was never reached. This test and its
+  in-memory sibling now take an `unhurried_memory` fixture that runs the clock
+  `bridge.project_memory` and `bridge.project_files` read 60 times slower. The
+  fix is test-only: both modules are guarded sources, so changing them would
+  stale the committed M12 guard evidence. The deadline itself stays covered by
+  `test_project_memory.py` and `test_short_lock_contention.py`.
+- Two tests pin the fixture without sleeping. A hand-stepped clock jumps
+  1.5 s inside each memory write: at real speed the save ends
+  `memory_deadline`, and under the fixture the store and the lock wait each
+  see 1.5 / 60 s and the save succeeds. Their own setup writes run on a slowed
+  clock too, so a slow disk cannot fail them before the save they test.
+
+### Documentation — cloud sessions skip the Git-backed bridge tests (PLZG-370, OFFICE-315)
+
+- Claude Code cloud sessions ship Git 2.43, so `python -m pytest bridge/tests`
+  there gave 1359 passed and 788 skipped at `901dc7d`, 781 of the skips for
+  missing `--no-lazy-fetch` and 7 for missing Godot. `CLAUDE.md`'s command
+  table and QUICKSTART's M12 Git requirements now say that the Git-backed
+  tests skip there, so a green run there has not exercised them. Other tests
+  still run. Git 2.44+ removes the Git skip; some integration tests also need
+  Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1`, and its Godot
+  job requires both for those tests. The counts stay out of both documents:
+  they change with every test added.
+- `CLAUDE.md` stays under its ~200-line budget: two hard-wrapped paragraphs are
+  reflowed to one line each, with no wording changed.
+
+### Fixed — CLAUDE.md keeps its version citations on the right axis (PLZG-120, OFFICE-46)
+
+- `CLAUDE.md` § CI workflows said the smoke test "passed vacuously until v0.2.8",
+  dating a CI behaviour change with a doc-set number; the two-axis note above says
+  that conflates the axes. It now names the two changes themselves, both from
+  2026-07-26: `94f9d05` replaced the CI stub that only echoed a string with a
+  real smoke test, and `ec6d9d3` made that test add the scene to the tree
+  instead of checking the instantiated scene off-tree.
+- The two decision-register moves in § Which document wins ("fixed v0.2.7",
+  "fixed v0.2.9") were doc-set changes all along and now say "doc set" explicitly.
+  The other `v0.2.x` citations the ticket listed were already gone from `CLAUDE.md`.
+  `CLAUDE.md` keeps its line count.
+
+### Fixed — CLAUDE.md no longer calls the branching policy aspirational (PLZG-148, OFFICE-74)
+
+- `CLAUDE.md` (doc map and § Branching) and the `specs/README.md` index all
+  treated `specs/branching-strategy.md` as intended policy, and `CLAUDE.md`
+  also said it "says ClaudeForge throughout". That stopped being true when doc
+  set v0.2.6 rewrote it: the word appears once, in its past-tense §9
+  provenance, and §1 separates enforced rules from convention. All three now
+  point at §1 for that split and at §8 for the workflows not yet built.
+  `CLAUDE.md` keeps its line count.
+- §1 is a dated reading, and its `main` rows are behind: it says protection on
+  `main` is not configured, while `gh api
+  repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/main`
+  returned ruleset `18798438`'s `pull_request` rule and its
+  `required_status_checks` rule (context `Spec Enforcement Matrix`) on
+  2026-12-25. The pointers therefore call §1 a snapshot and tell the reader
+  to check the live rules before asserting one. Refreshing §§1, 2, 5 and 8 is
+  not part of this change.
+
+### Fixed — the Sprint 5 charter freezes only the gate's close-time checks (PLZG-271, OFFICE-199)
+
+- The note under the title of `specs/sprint-5-charter.md` said the whole of
+  `scripts/sprint_5_gate.py` "is expected to fail now". The `PLZG-268` freeze
+  covers close-time evidence only, as `.claude/pr-workflow.md` already says;
+  the script's docstring names `t2`, `t3` and `t4` as the checks that drift.
+  The note now names those three as the frozen checks, and `t1` and `t5` as
+  live checks whose failure is a finding.
+- `t6` is neither: it runs `t1` to `t4` in order and then
+  `scripts/validate_delivery_coordinates.py`, stopping at the first failure.
+  It stops at `t2` today, which is the frozen drift; a stop at `t1` would be a
+  finding, and the snapshot check it no longer reaches is live and is run
+  directly.
+- Read on 2026-12-25: `t1` and `t5` passed against Jira; `t3` failed as
+  expected (26 governed documents, limit 19), `t4` on seven documents with no
+  cross-check row, and `t6` at `t2`.
+
+### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
+
+- `claude-review.yml` now treats a push whose merge base with the base branch
+  moved backward as its own scope. A force-push that drops an earlier merge of
+  `dev` does that, and so does a rebase onto an older base; the step sees only
+  the move, so it says the range may remove base-branch work, not that it
+  does. Before, when the runner had the previous head, such a push was an
+  ordinary delta, so the model could be reviewing the removal of every `dev`
+  file that merge had brought in (a PR #512 review finding). Without the
+  previous head it was a full review. Now the scope is only the push's paths
+  that the PR changes against its old or new merge base
+  (`base_rewind_pr_paths`), or the model run is skipped when there are none
+  (`base_rewind_only`, status `skipped_base_rewind_only`). A PR-authored file
+  the rewind removes stays in scope, which is what the earlier strict-ancestor
+  test protected.
+- A fresh checkout attempts a bounded fetch of the previous head, without
+  credentials or submodule recursion. If that head is still missing after the
+  fetch, the existing full-review fallback applies.
+- Merge-from-base pushes and rebases use the same rule, so a conflict
+  resolution or rebase that drops the PR's own change to a file now keeps that
+  file in scope rather than skipping it.
+- If a path comparison fails (a diff or sort error), a selected filename is
+  not valid UTF-8 and so cannot be passed on as JSON without changing it, or
+  the selected list is longer than 64 KiB as an ASCII-escaped JSON string (a
+  conservative measure of the copy the action's inputs carry), the push stays
+  an unscoped `latest_push_only` delta with a warning. It is never reported as
+  a verified `base_sync_only` or `base_rewind_only` skip.
+- The path comparisons and the reviewer's path-scoped diff commands pass
+  `--ignore-submodules=none`, so a submodule pin counts even when the PR's
+  `.gitmodules` says to ignore it.
+- One Python process now decodes and encodes the list, in isolated mode
+  (`-I`) so it imports nothing from the PR checkout; `jq -Rs`, which did it
+  before, could replace a non-ASCII character that fell across its read
+  buffer.
+- The reviewer prompt passes the selected paths as untrusted filenames and
+  uses `git --literal-pathspecs` for every path-scoped command, so pathspec
+  magic or a glob in a filename cannot select other files. The list is written
+  into the prompt once, for both path-scoped cases, so it does not double the
+  prompt's size. The prompt also says each name is one exact file, because a
+  literal pathspec still lists the files under a directory of that name; those
+  count only if the list names them too. The status comment reports how many
+  paths were selected for review, not their names. Its status line says
+  whether the review completed, was explicitly skipped or is incomplete;
+  `incomplete` does not confirm whether the model ran.
+
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
 - A governed document that ends with a `Doc set version:` footer must repeat its
@@ -366,13 +693,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
-  still has the old head (otherwise a force-push falls back to a full review,
-  as before). A rewind past an earlier merge stays an ordinary delta. The review then
+  has the old head (since PLZG-359 above it tries a bounded fetch of that
+  head first; a force-push whose old head is still missing after the fetch
+  falls back to a full review). The review then
   covers only the paths in the push that the PR itself changes against its
-  base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
-  skips the model run. Before this, the delta review described other PRs'
-  work, and on PR #503 its "no changes needed" verdict was about PR #507's
-  code.
+  merge base (since PLZG-359 above, its old or new merge base, so a change the
+  push dropped counts), such as a conflict resolution in `CHANGELOG.md`. If
+  there are none, it skips the model run. Before this, the delta review
+  described other PRs' work, and on PR #503 its "no changes needed" verdict
+  was about PR #507's code.
 - The status comment names the new scopes (`base_sync_pr_paths`,
   `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
   says a limited review is no verdict on the base branch.
@@ -578,7 +907,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   ends with the closing push in the status; one that leaves the clone diverged
   ends with `pushError`. The Workspace runs in Node with in-memory storage
   (`test-container/workers-stub.ts`). The development deploy has not run the
-  sequence yet.
+  sequence yet. (True when written on 2026-12-08. The deploy ran it on
+  2026-12-10 and 2026-12-11: see the PLZG-311 redeploy entry in this
+  section.)
 
 ### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
 
@@ -723,6 +1054,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 
 - Not deployed: the development deploy still runs the earlier code.
+  (True when written in November 2026. Deployed on 2026-12-10: see the
+  PLZG-311 redeploy entry in this section.)
 - `GITHUB_TOKENS`, an optional secret, maps `owner/repo` to a GitHub token.
   With it set, `PUT /workspaces/:name` answers 422 for a repository it does
   not name. Without it, `GITHUB_TOKEN` is used as before.
@@ -774,7 +1107,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   unchanged reports. That run used the claude.ai account login, not an API
   key.
 - Not deployed or live-checked: the development deploy still runs the earlier
-  runner code.
+  runner code. (True when written in November 2026. The runner was redeployed
+  on 2026-12-10 and passed eleven of twelve of its own acceptance checks on
+  2026-12-11; the seven bridge checks are not run: see the PLZG-311 redeploy
+  entry in this section.)
 
 ### Decided — the six stage 2 proposals for the cloud runner (PLZG-311)
 
@@ -895,9 +1231,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   running Run still finishes undisturbed, but the next Run now claims the domain
   again first, with the same holder, checkout and branch. If another runtime
   holds it, that Run is refused with `work_claimed` and the session stays up; if
-  the relay does not answer, the Run goes ahead unclaimed and the next one tries
-  again. A session whose relay did not answer at Start now also claims at its
-  first Run.
+  the relay does not answer, the Run goes ahead unclaimed and a later one tries
+  again (since PLZG-307, the first Run after a 30 s wait rather than the very
+  next one). A session whose relay did not answer at Start now also claims at
+  its first Run.
 - `domain_state` carries `work_claim` (`held`, `lost`, `unclaimed`) when claims
   are on, and both Godot surfaces show a notice for a lost or unclaimed domain.
 
@@ -915,8 +1252,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
   relay that does not answer never stops local work. Off by default. See
-  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` is vendored
-  from codex-pr-review-gate-cc PR #59.
+  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
+  vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
+  above).
 
 ### Added — bounded SQLite application sessions (PLZG-290, implementation branch)
 
@@ -1097,7 +1435,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Review follow-up pushes from the event's previous PR head to its validated
   current head, including every commit in that push. Earlier failed reviews do
   not force replay; completion certifies only that range. Missing previous-head
-  objects fall back to full review; open/ready/label/manual reviews remain full.
+  objects fall back to full review (since PLZG-359, only when still missing
+  after a bounded fetch); open/ready/label/manual reviews remain full.
 - Bound full reviews to high effort, 20 turns, 8 minutes and approximately $3
   SDK-estimated cost; deltas use low effort, 8 turns, 4 minutes and approximately
   $1. These cost estimates can overshoot and are not billing caps. No automatic
@@ -1172,7 +1511,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   decisions remain owner work. Missing model credentials still skip cleanly.
 - Follow-up pushes use low-effort review of changes since a genuine completed
   review checkpoint. Skipped/failed reviews, force-pushed history and merge ranges
-  fall back to a full review. Dispatch validates its PR and records the actual
+  fall back to a full review (historical: superseded by the bounded-review entry
+  above and by PLZG-355/PLZG-359). Dispatch validates its PR and records the actual
   reviewed head. Scope regression tests now run in CI.
 
 ### Added — bridge-first platform design for review
