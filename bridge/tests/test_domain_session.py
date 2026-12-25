@@ -3,15 +3,18 @@
 import asyncio
 import json
 import threading
+import time
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
 
+from bridge import project_files, project_memory
 from bridge.config import default_config
 from bridge.domain_session import DomainSession
-from bridge.project_memory import MemorySaveResult
+from bridge.project_memory import MemorySaveResult, TurnIntent
 from bridge.readiness import owned_io
 from bridge.tests.domain_fakes import (
     FakeProjectService,
@@ -53,6 +56,87 @@ async def setup(tmp_path, monkeypatch):
     service.close()
 
 
+@pytest.fixture
+def unhurried_memory(monkeypatch):
+    """Order tests need each save to succeed, not to beat the 1 s deadline.
+
+    Under CI load a save can outlast the deadline (OFFICE-316): the first Run
+    then ends memory_deadline and the next fails readiness, so the order is
+    never reached. The store reads its deadline from its own time module, so
+    that clock runs 60 times slower here, as does the lock wait sharing it.
+    The guarded production source stays untouched; test_project_memory.py and
+    test_short_lock_contention.py cover the deadline itself.
+    """
+    clock = slowed_clock()
+    monkeypatch.setattr("bridge.project_memory.time", clock)
+    monkeypatch.setattr("bridge.project_files.time", clock)
+
+
+def slowed_clock():
+    start = time.monotonic()
+    return SimpleNamespace(
+        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
+    )
+
+
+def save_across_slow_writes(tmp_path, monkeypatch):
+    """Finish a turn while a hand-stepped real clock jumps 1.5 s in each write.
+
+    Returns the save result and, per write, how far the clock moved for the
+    store and for the lock wait in project_files. The setup writes run on a
+    slowed clock, so a slow disk cannot end them memory_deadline first; the
+    caller's clocks are back in place before the save under test.
+    """
+    selected = project_memory.time, project_files.time
+    setup_clock = slowed_clock()
+    monkeypatch.setattr(project_memory, "time", setup_clock)
+    monkeypatch.setattr(project_files, "time", setup_clock)
+    service = FakeProjectService(tmp_path)
+    try:
+        turn = TurnIntent(
+            "turn", "request", service.owner_run_id, "builder", None, None, "task"
+        )
+        service.memory.begin_turn(turn)
+        monkeypatch.setattr(project_memory, "time", selected[0])
+        monkeypatch.setattr(project_files, "time", selected[1])
+        real = [time.monotonic()]
+        monkeypatch.setattr(time, "monotonic", lambda: real[0])
+        write = project_files.atomic_replace
+        moved = []
+
+        def slow(path, data):
+            clocks = project_memory.time.monotonic, project_files.time.monotonic
+            before = [clock() for clock in clocks]
+            real[0] += 1.5
+            moved.append([clock() - was for clock, was in zip(clocks, before)])
+            write(path, data)
+
+        monkeypatch.setattr(project_files, "atomic_replace", slow)
+        result = service.memory.finish_turn(
+            turn.turn_id, outcome="success", output="ok", delta=None
+        )
+        return result, moved
+    finally:
+        service.close()
+
+
+def test_slow_write_misses_the_deadline_at_real_speed(tmp_path, monkeypatch):
+    """The failure the order tests are kept away from, without sleeping."""
+    result, moved = save_across_slow_writes(tmp_path, monkeypatch)
+    assert not result.saved and result.error_type == "memory_deadline"
+    assert moved == [pytest.approx([1.5, 1.5])]
+
+
+def test_unhurried_memory_lets_the_same_slow_writes_save(
+    unhurried_memory, tmp_path, monkeypatch
+):
+    """The store and its lock wait both see 1.5 s of real time as 1.5 / 60 s."""
+    result, moved = save_across_slow_writes(tmp_path, monkeypatch)
+    assert result.saved and result.error_type is None
+    assert len(moved) > 1
+    assert moved == [pytest.approx([1.5 / 60, 1.5 / 60])] * len(moved)
+
+
 @pytest.mark.asyncio
 async def test_admission_precedes_immediate_terminal(setup):
     session, service, owners = setup
@@ -77,7 +161,9 @@ async def test_admission_precedes_immediate_terminal(setup):
 
 
 @pytest.mark.asyncio
-async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup):
+async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
+    unhurried_memory, setup
+):
     """_finish_run clears _inflight before delivering the terminal (PLZG-328).
 
     No await separates the clear from settle_owned creating the delivery task,
@@ -114,7 +200,7 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(setup
 
 
 @pytest.mark.asyncio
-async def test_back_to_back_runs_reach_the_socket_in_order(setup):
+async def test_back_to_back_runs_reach_the_socket_in_order(unhurried_memory, setup):
     """The PLZG-328 order holds on the wire, not only on an in-memory sink.
 
     Both Runs enter through ConnectionState.submit with the connection's own

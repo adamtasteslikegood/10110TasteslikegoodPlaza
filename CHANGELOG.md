@@ -17,6 +17,23 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — wire-order bridge tests no longer race the memory-save deadline (PLZG-371, OFFICE-316)
+
+- `test_back_to_back_runs_reach_the_socket_in_order` has failed intermittently
+  on CI under load: the first Run's save outlasted project memory's one-second
+  operation deadline (`memory_deadline`), so the second Run failed readiness with
+  `memory_unavailable` and the order was never reached. This test and its
+  in-memory sibling now take an `unhurried_memory` fixture that runs the clock
+  `bridge.project_memory` and `bridge.project_files` read 60 times slower. The
+  fix is test-only: both modules are guarded sources, so changing them would
+  stale the committed M12 guard evidence. The deadline itself stays covered by
+  `test_project_memory.py` and `test_short_lock_contention.py`.
+- Two tests pin the fixture without sleeping. A hand-stepped clock jumps
+  1.5 s inside each memory write: at real speed the save ends
+  `memory_deadline`, and under the fixture the store and the lock wait each
+  see 1.5 / 60 s and the save succeeds. Their own setup writes run on a slowed
+  clock too, so a slow disk cannot fail them before the save they test.
+
 ### Documentation — cloud sessions skip the Git-backed bridge tests (PLZG-370, OFFICE-315)
 
 - Claude Code cloud sessions ship Git 2.43, so `python -m pytest bridge/tests`
