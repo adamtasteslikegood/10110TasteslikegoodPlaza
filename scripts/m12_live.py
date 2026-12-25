@@ -852,6 +852,7 @@ def bridge_environment():
     environment = dict(os.environ)
     for name in (
         "PLAZA_REQUIRE_GODOT",
+        "PLAZA_REQUIRE_GIT",
         "PLAZA_TEST_BRIDGE_URL",
         "PLAZA_TEST_PROGRESS",
         "PLAZA_M12_CONTROL",
