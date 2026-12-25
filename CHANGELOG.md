@@ -47,7 +47,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `local` ignores the process's proxy settings, which could have sent a request
   for this machine's address to another machine. QUICKSTART no longer says two
   runtimes never work the same domain: a relay that does not answer never
-  stops local work.
+  stops local work. It now also says that `relay.env` is the user's, not a
+  project's: every bridge that user starts claims on the one board it names and
+  sends it the branch, commit and task line of each Run, unless started with
+  `PLAZA_RELAY=off`. Whether the default should instead be tied to a project
+  is with the owner.
 
 ### Fixed — domain chat controls work before the first editor import (PLZG-365)
 
