@@ -201,7 +201,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   conservative measure of the copy the action's inputs carry), the push stays
   an unscoped `latest_push_only` delta with a warning. It is never reported as
   a verified `base_sync_only` or `base_rewind_only` skip.
-- The path comparisons and the reviewer's diff commands pass
+- The path comparisons and the reviewer's path-scoped diff commands pass
   `--ignore-submodules=none`, so a submodule pin counts even when the PR's
   `.gitmodules` says to ignore it.
 - One Python process now decodes and encodes the list, in isolated mode
