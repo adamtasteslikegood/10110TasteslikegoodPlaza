@@ -24,6 +24,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   with its painted floor. Each rect is now a named constant (`LOBBY_RECT`,
   `SERVER_ROOM_RECT`, `PLAYER_OFFICE_RECT`, `WAR_ROOM_RECT`,
   `ENGINEERING_FLOOR_RECT`) that both tables reference. No geometry changed.
+- `tests/smoke_test.gd` now fails unless each `ROOMS` rect is painted by
+  exactly one `FLOORS` row and no two rooms share a rect. It reads both
+  tables, so it copies no coordinates. A row in either table that named
+  another room's constant passed every earlier check.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
