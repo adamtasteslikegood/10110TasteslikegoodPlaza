@@ -42,8 +42,7 @@ MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_LINK_RE = re.compile(r"^(https?:|mailto:|#)")
 FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:[ \t]*([^\s*·]*)", re.M)
 FOOTER_UPDATED_RE = re.compile(
-    r"^\*{1,2}(?:Doc set version:[^\n]*?·[ \t]*)?Last updated:[ \t]*([^\n*]*?)[ \t]*\*{0,2}[ \t]*$",
-    re.M,
+    r"^\*{1,2}(?:Doc set version:[^\n]*?·[ \t]*)?Last updated:([^\n]*)$", re.M
 )
 MONTHS = (
     "January",
@@ -379,7 +378,8 @@ def check_footer_dates(documents: dict, problems: list) -> None:
         if not isinstance(declared, str):
             continue
         for match in FOOTER_UPDATED_RE.finditer(document_body(info["text"])):
-            footer = match.group(1)
+            footer = match.group(1).strip().removesuffix("**").removesuffix("*")
+            footer = footer.rstrip()
             parts = footer.split()
             if (
                 len(parts) != 2

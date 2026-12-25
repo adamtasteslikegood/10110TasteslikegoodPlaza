@@ -477,6 +477,9 @@ d=$(new_case)
 printf '\n*Last updated: Aug 2026*\n' >> "$d/docs/subject.md"
 expect_fail "footer month not spelled out" "which is not '<Month> <YYYY>'" "$d"
 d=$(new_case)
+printf '\n*Last updated: August 20*6*\n' >> "$d/docs/subject.md"
+expect_fail "footer year with a stray star" "which is not '<Month> <YYYY>'" "$d"
+d=$(new_case)
 printf '\n*Last updated: August 2026*\n' >> "$d/docs/subject.md"
 printf '\nEnd each doc with a `*Last updated: <month> <year>*` line.\n' >> "$d/docs/subject.md"
 expect_pass "matching footer, convention quoted mid-line" "$d"

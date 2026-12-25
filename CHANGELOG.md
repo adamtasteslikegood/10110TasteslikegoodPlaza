@@ -25,10 +25,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   half of the footer unchecked. Every such footer line is read, not only the six
   that also carry `Doc set version`: 24 of the 26 governed documents have one
   and all 24 agree today. A footer that is not `<Month> <YYYY>`, such as
-  `Aug 2026`, fails too, so a typo cannot switch the check off. Footers stay
-  optional, and the convention quoted mid-sentence is not read as a footer.
-  `tests/spec_enforcement_matrix.sh` gains five cases that must fail and one
-  that must pass; with the check removed, all five turn red.
+  `Aug 2026` or `20*6`, fails too, so a typo cannot switch the check off.
+  Footers stay optional, and the convention quoted mid-sentence is not read as
+  a footer. `tests/spec_enforcement_matrix.sh` gains six cases that must fail
+  and one that must pass; with the check removed, all six turn red.
 
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
@@ -44,7 +44,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   and five cases that must fail: a stale italic footer, a stale bold one, a
   stale one below a matching one, a footer whose version is blank, and one
   whose version sits on the next line. With the check removed, all five turn
-  red. The `Last updated` half of the footer is still unchecked.
+  red. The `Last updated` half of the footer was left unchecked here; PLZG-385
+  checks it.
 
 ### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
 
