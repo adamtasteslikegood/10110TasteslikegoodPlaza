@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { inspectPush, policyFor, refusal, withCredential } from "../src/outbound"
 import { checkPush, MAX_COMMAND_BYTES, MAX_PUSH_BYTES } from "../src/pushguard"
 import type { Env } from "../src/types"
@@ -77,6 +77,26 @@ describe("withCredential", () => {
 
 		expect(other.headers.get("authorization")).toBeNull()
 		expect(none.headers.get("authorization")).toBeNull()
+	})
+
+	it("github: reads the map's keys whatever their case", () => {
+		const mixed = { ...env, GITHUB_TOKENS: '{"Acme/App":"mixed-token-value"}' } as Env
+		const out = withCredential(request({ authorization: "Bearer forged" }), "github", mixed, "/acme/app")
+
+		expect(out.headers.get("authorization")).toBe(`Basic ${btoa("x-access-token:mixed-token-value")}`)
+	})
+
+	it("github: keys differing only in case with different tokens send no Authorization, and never GITHUB_TOKEN", () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			const clash = { ...env, GITHUB_TOKENS: '{"Acme/App":"first-token-value","acme/app":"second-token-value"}' } as Env
+			const out = withCredential(request({ authorization: "Bearer forged" }), "github", clash, "/acme/app")
+
+			expect(out.headers.get("authorization")).toBeNull()
+			expect(log.mock.calls).toEqual([["GITHUB_TOKENS lists acme/app more than once with different tokens, so it has none"]])
+		} finally {
+			log.mockRestore()
+		}
 	})
 
 	it("requires the repository path, so a caller cannot forget it (final review F7)", () => {

@@ -455,9 +455,14 @@ redacted from archives like provider credentials.
 
 Off unless `CLOUD_DOMAINS` is set. A listed department runs its Claude agent on
 the cloud runner (`cloud-runner/`, a Cloudflare Worker) instead of in this
-bridge; every other department is exactly as above. Nothing here is deployed
-or live-checked yet: the development deploy still runs the runner's earlier
-code, so the feature is implemented and unit-tested only.
+bridge; every other department is exactly as above. The development deploy
+has run the runner's stage 2 code since 2026-12-10, and the runner's own
+acceptance passed eleven of twelve checks there on 2026-12-11
+([evidence](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)).
+The bridge side described here has not been checked against it: the seven
+bridge checks of the stage 2 plan are not run
+([record](../docs/research/cloudflare-durable-objects/stage-2.md)), so on the
+bridge the feature is implemented and unit-tested only.
 
 Settings (`bridge/config.json`, or `PLAZA_<KEY>` in the environment):
 
@@ -532,6 +537,9 @@ Where each command goes:
 - Run sends the task; a recap goes with it whenever the runner does not hold
   this session's conversation. The runner's conversation key comes from the
   session id, so End starts a new conversation and keeps the workspace. The
+  runner can still lose the conversation after the status read, when the run
+  start replaces its instance; its 202 then says `resumed: false`, and the
+  bridge logs that the Run went without the recap. It does not resend it. The
   bridge polls every 3 s. After the run it fast-forwards the worktree to
   exactly the commit the runner reports as pushed; anything that is not a
   fast-forward is an error, never a merge. A branch here that already holds

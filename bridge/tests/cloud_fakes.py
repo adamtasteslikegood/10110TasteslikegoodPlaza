@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from bridge.cloud_runner import RunStarted
+
 
 class FakeRunner:
     """The five CloudRunner methods, recording calls; ``script`` sets the answers.
@@ -49,11 +51,13 @@ class FakeRunner:
         conversation: str,
         max_turns: int,
         sync: bool = True,
-    ) -> int:
+    ) -> RunStarted:
         self.calls.append(("start_run", name, prompt, conversation, max_turns))
         self.syncs.append(sync)
         self._runs += 1
-        return self._answer("start_run", self._runs)
+        answer = self._answer("start_run", self._runs)
+        # A scripted run number stands for a runner that does not say whether it resumed.
+        return answer if isinstance(answer, RunStarted) else RunStarted(answer, None)
 
     def events(self, name: str, after: int) -> tuple[list[dict], int]:
         self.calls.append(("events", name, after))
