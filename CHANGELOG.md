@@ -43,6 +43,39 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
   session can start.
 
+### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
+
+- Creating the three project notes costs about nine fsyncs inside the
+  one-second memory deadline; at roughly 125 ms per fsync the first start failed
+  with `memory_deadline` and only a restart succeeded. `ProjectMemoryStore.initialize()`
+  now allows 5 s while any note is missing. A start that finds all three notes,
+  and every other memory operation, keeps the 1 s deadline, which also covers
+  the check for missing notes.
+- Tests inject 125 ms fsync latency into a first start, which reaches
+  `stage: ready` with memory `saved`, and check that later starts and loads still
+  fail at 1 s. D-039's bounds are unchanged.
+- `bridge/project_memory.py` is a guarded source, so with owner approval the
+  guard probe was run on 2c0ed9b in both permission modes on 2026-12-23 (33
+  cases each, all accepted, no errors). A later review fix changed the source
+  again, so the evidence must be re-run before merge.
+
+### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
+
+- After a bridge restart the game could keep the previous bridge's
+  `Memory: saved` beside a new failure (`Setup: failed (memory_unavailable) ·
+  Memory: saved`), because the client store merged memory status across the
+  reconnect. A new connection's first workspace observation now sets current
+  memory status; within a connection an older revision still cannot regress it.
+- `repository_setup_invalid` no longer tells every project to narrow its
+  contents and restart. A project with commits has nothing to initialize; a
+  project without commits whose proposal was too large can narrow the seed with
+  `.gitignore` and ask the Chief Architect again on the same bridge.
+- QUICKSTART's "Setup: failed" section gains a row for that code and a second
+  check that runs the bridge's own inspection and note creation and prints the
+  underlying error the bridge keeps private. It defers recovery as bridge start
+  does, so pending work in existing notes is left alone.
+  `tests/test_quickstart_setup_check.py` runs it.
+
 ### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
 
 - Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
