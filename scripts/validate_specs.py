@@ -40,7 +40,7 @@ SCENE_ID_RE = re.compile(r"\bSB-\d{2}\b")
 DECISION_ID_RE = re.compile(r"\bD-\d{3}\b")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_LINK_RE = re.compile(r"^(https?:|mailto:|#)")
-FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:\s*([^\s*·]+)", re.M)
+FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:[ \t]*([^\s*·]*)", re.M)
 
 
 class Problem:

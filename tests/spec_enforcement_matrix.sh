@@ -442,6 +442,13 @@ expect_fail "italic footer behind the frontmatter" "footer says Doc set version 
 d=$(new_case)
 printf '\n**Doc set version: 9.9.8 · Last updated: August 2026**\n' >> "$d/docs/subject.md"
 expect_fail "bold footer behind the frontmatter" "footer says Doc set version '9.9.8'" "$d"
+d=$(new_case)
+sed -i.bak 's|^\*Doc set version: 9.9.9|*Doc set version: |' "$d/specs/meta/META-SPEC.md"
+rm -f "$d/specs/meta/META-SPEC.md.bak"
+expect_fail "footer with a blank version" "footer says Doc set version ''" "$d"
+d=$(new_case)
+printf '\n*Doc set version:\n9.9.9 on the next line is not the footer value*\n' >> "$d/docs/subject.md"
+expect_fail "footer version only on the next line" "footer says Doc set version ''" "$d"
 
 echo
 echo "cross-file — the checks must not disable themselves silently"

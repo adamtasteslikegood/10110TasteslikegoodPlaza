@@ -25,9 +25,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   footer before, so PLZG-132 and PLZG-137 left five documents declaring two
   versions of themselves for two releases. Footers stay optional; italic and bold
   forms are both read, from the body only. `tests/spec_enforcement_matrix.sh`
-  gains a matching footer in its baseline and two cases that must fail on a stale
-  one; with the check removed, both turn red. The `Last updated` half of the
-  footer is still unchecked.
+  gains a matching footer in its baseline and four cases that must fail: a stale
+  italic footer, a stale bold one, a footer whose version is blank, and one
+  whose version sits on the next line. With the check removed, all four turn
+  red. The `Last updated` half of the footer is still unchecked.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
