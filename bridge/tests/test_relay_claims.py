@@ -925,8 +925,8 @@ def test_the_client_names_itself_so_cloudflare_does_not_block_it(tmp_path):
     assert sent["user-agent"] == "plaza-bridge/9"
 
 
-def test_the_client_reads_the_status_before_the_body():
-    """One HTML page: on 502 the relay is down, on 403 it refused (PLZG-304)."""
+def test_the_client_sorts_the_same_html_page_by_status():
+    """On 403 it refused; on 502 the relay is down, never a refusal (PLZG-304)."""
     import io
     import urllib.error
 
