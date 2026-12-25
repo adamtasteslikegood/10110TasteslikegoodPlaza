@@ -79,6 +79,14 @@ _FILE_KEYS = frozenset(
 )
 
 
+# NAME=text inside a value: no relay setting's value has that shape.
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^=\s]")
+# All a relay address may be, so that it is safe to show and to resolve.
+_ORIGIN = re.compile(
+    r"https://(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?/?", re.IGNORECASE
+)
+
+
 class ClaimRefused(Exception):
     """Start must not proceed: ``code`` is a domain protocol error code."""
 
@@ -94,6 +102,8 @@ class _FileSettings(dict):
         super().__init__()
         self.path = path
         self.lines: dict[str, int] = {}
+        # RELAY is "local": the client must not leave this machine.
+        self.local = False
 
 
 def _located(settings: Mapping[str, str], error: ValueError) -> ValueError:
@@ -136,9 +146,10 @@ def _read_settings(path: Path) -> _FileSettings | None:
         if not equals or words is None or len(words) > 1:
             raise ValueError(f"{path} line {number} must be NAME=value")
         value = words[0] if words else ""
-        # A lost newline joins the next setting, perhaps a credential, to this
-        # value; it must stop here, before the value is used or shown anywhere.
-        if any(f"{key}=" in value for key in _FILE_KEYS):
+        # A lost newline joins the next line, perhaps a credential under any
+        # name, to this value; it must stop here, before the value is used or
+        # shown anywhere. Base64 padding is not an assignment.
+        if _ASSIGNMENT.search(value) or any(f"{key}=" in value for key in _FILE_KEYS):
             raise ValueError(f"{path} line {number} holds more than one setting")
         if name.strip() in _FILE_KEYS:
             values[name.strip()] = value
@@ -174,6 +185,7 @@ def relay_settings(
             raise _located(values, error) from None
         if urlsplit(url).hostname not in _LOCAL_HOSTS:
             raise ValueError(f'RELAY is "local", but {path} names another machine')
+        values.local = True
     for name in _OPTIONS:
         if environ.get(name):
             values[name] = environ[name]
@@ -181,15 +193,21 @@ def relay_settings(
     return values, ""
 
 
-def _trust(work: RelayWork, cafile: str) -> None:
-    """Trust the CA a settings file names, for this client only."""
-    try:
-        context = ssl.create_default_context(cafile=cafile)
-    except OSError:
-        raise ValueError("SSL_CERT_FILE could not be used") from None
-    work.context = context
+def _trust(work: RelayWork, cafile: str | None, *, local: bool) -> None:
+    """Trust the CA a settings file names, for this client only.
+
+    A local relay is also reached directly: the process's proxy settings would
+    send a request for this machine's address to another machine.
+    """
+    if cafile:
+        try:
+            work.context = ssl.create_default_context(cafile=cafile)
+        except OSError:
+            raise ValueError("SSL_CERT_FILE could not be used") from None
     work.opener = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=context), _NoRedirect()
+        urllib.request.HTTPSHandler(context=work.context),
+        _NoRedirect(),
+        *((urllib.request.ProxyHandler({}),) if local else ()),
     )
 
 
@@ -242,6 +260,7 @@ def _check_url(url: str) -> None:
         or parts.fragment
         or "@" in parts.netloc
         or port == 0
+        or _ORIGIN.fullmatch(url) is None
     ):
         raise ValueError(
             "PR_GATE_RELAY_URL must be a plain https origin, such as https://relay.example"
@@ -314,14 +333,24 @@ class RelayClaims:
         headers = _headers(environ)
         runtime = environ.get("RELAY_RUNTIME") or "bridge"
         secret_file = environ.get("RELAY_WORK_SECRET_FILE")
-        secret = _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE)
+        try:
+            secret = _secret(Path(secret_file) if secret_file else DEFAULT_SECRET_FILE)
+        except (OSError, ValueError):
+            if not secret_file:
+                raise
+            # The path is a setting's value, so it is not repeated.
+            raise ValueError(
+                "RELAY_WORK_SECRET_FILE must be a regular file holding a secret "
+                "of 32 characters or more, or a path where one can be made"
+            ) from None
         try:
             work = RelayWork(url, headers, repo, runtime, holder, secret)
         except OSError:
             # The client loads the process's CA before a file's can replace it.
             raise ValueError("The process's SSL_CERT_FILE could not be used") from None
-        if environ is not os.environ and environ.get("SSL_CERT_FILE"):
-            _trust(work, environ["SSL_CERT_FILE"])
+        local = getattr(environ, "local", False)
+        if environ is not os.environ and (environ.get("SSL_CERT_FILE") or local):
+            _trust(work, environ.get("SSL_CERT_FILE"), local=local)
         return cls(work, every=every, board=f"{repo} at {url.rstrip('/')}")
 
     def for_domain(self, domain_id: str, recorder=None) -> "DomainClaim":

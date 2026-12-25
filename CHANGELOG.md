@@ -83,6 +83,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   file and line. A bad `RELAY_WORK_BEAT_SECONDS` in the environment is no
   longer echoed either. An unreadable process-level `SSL_CERT_FILE` still
   stops startup before a file's own can apply; the error now says so.
+- From the outside review of the guarded train, each reproduced first: the
+  refusal covers any `NAME=text` inside a value, with spaces round the `=` and
+  for names the file does not use (a joined `GITHUB_TOKEN=…` reached the
+  startup line and the holder name); the relay address must be a bare
+  `https://host[:port]`, so nothing else can be printed or resolved; an
+  unusable `RELAY_WORK_SECRET_FILE` is reported by name, not by its path; and
+  `local` ignores the process's proxy settings, which could have sent a request
+  for this machine's address to another machine. QUICKSTART no longer says two
+  runtimes never work the same domain: a relay that does not answer never
+  stops local work.
 
 ### Fixed — the bridge's JSON nesting bound no longer depends on the Python version (PLZG-308, OFFICE-229)
 

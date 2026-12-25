@@ -390,7 +390,8 @@ The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
 - `on` (the default): the hosted relay, with the settings in
   `~/.config/plaza/relay.env`.
 - `local`: a relay on this machine, with the settings in
-  `~/.config/plaza/relay-local.env`; an address on another machine is refused.
+  `~/.config/plaza/relay-local.env`; an address on another machine is refused,
+  and the process's proxy settings are not used.
 - `off`: never connect, whatever the environment or the files hold.
 
 With no file, the bridge runs without claims. At startup it prints `Relay claims:`
