@@ -110,6 +110,39 @@ async def test_existing_project_bootstraps_and_memory_revision_survives_failed_s
 
 
 @pytest.mark.asyncio
+async def test_first_start_on_a_slow_disk_reaches_ready_with_saved_memory(
+    tmp_path, monkeypatch
+):
+    import os
+    import time
+
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    original = os.fsync
+
+    def fsync(fd):
+        time.sleep(0.125)
+        original(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    try:
+        snapshot = service.snapshot()
+        assert snapshot["stage"] == "ready", snapshot
+        assert snapshot["memory"]["status"] == "saved"
+        assert snapshot["memory"]["error_type"] is None
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
 async def test_chief_cleanup_failure_survives_retired_setup_into_server_shutdown(
     tmp_path, runtime_config, runtime_archive, monkeypatch
 ):

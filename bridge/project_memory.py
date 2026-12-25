@@ -24,6 +24,10 @@ from bridge.workspace import ExecutionWorkspace, ProjectInspection, _decode
 CAPS = {"todo": 16384, "handoff": 16384, "progress": 32768}
 SECTIONS = ("Goal", "Active work", "Decisions", "Evidence", "Blockers", "Next action")
 STATES = {"pending", "success", "error", "cancelled", "interrupted"}
+# Creating the notes costs about nine fsyncs, later starts one; a slow disk
+# must not fail a project's first start on the one-second operation deadline.
+OPERATION_SECONDS = 1.0
+CREATE_SECONDS = 5.0
 IDENTITIES = (
     "turn_id",
     "request_id",
@@ -270,8 +274,8 @@ class ProjectMemoryStore:
             self._recovery_exclusions = set(turn_ids)
 
     @contextmanager
-    def _operation(self, *, create=False):
-        deadline = time.monotonic() + 1.0
+    def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
+        deadline = (time.monotonic() if started is None else started) + seconds
 
         def check():
             if time.monotonic() >= deadline:
@@ -513,8 +517,24 @@ class ProjectMemoryStore:
             _, revision, documents, _ = self._read(check)
             return self._snapshot(revision, documents)
 
+    def _complete(self):
+        try:
+            with files.directory(self._directory) as parent:
+                for kind in CAPS:
+                    os.stat(f"{kind.upper()}.md", dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            pass
+        return True
+
     def initialize(self) -> MemorySnapshot:
-        with self._operation(create=True) as (check, stack):
+        started = time.monotonic()
+        seconds = OPERATION_SECONDS if self._complete() else CREATE_SECONDS
+        with self._operation(create=True, seconds=seconds, started=started) as (
+            check,
+            stack,
+        ):
             state, revision, documents, repaired = self._read(check, repair=True)
             # Missing-neighbor repair promises byte-for-byte survivor preservation.
             if not repaired and self._reconcile(state, check, stack):

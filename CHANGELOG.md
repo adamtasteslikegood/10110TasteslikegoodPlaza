@@ -17,6 +17,22 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
+
+- Creating the three project notes costs about nine fsyncs inside the
+  one-second memory deadline; at roughly 125 ms per fsync the first start failed
+  with `memory_deadline` and only a restart succeeded. `ProjectMemoryStore.initialize()`
+  now allows 5 s while any note is missing. A start that finds all three notes,
+  and every other memory operation, keeps the 1 s deadline, which also covers
+  the check for missing notes.
+- Tests inject 125 ms fsync latency into a first start, which reaches
+  `stage: ready` with memory `saved`, and check that later starts and loads still
+  fail at 1 s. D-039's bounds are unchanged.
+- `bridge/project_memory.py` is a guarded source, so with owner approval the
+  guard probe was run on 2c0ed9b in both permission modes on 2026-12-23 (33
+  cases each, all accepted, no errors). A later review fix changed the source
+  again, so the evidence must be re-run before merge.
+
 ### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
 
 - `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached
