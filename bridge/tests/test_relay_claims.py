@@ -976,6 +976,13 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
     from bridge import server as server_module
     from bridge.tests.test_domain_lifecycle_v2 import send
 
+    for name in (
+        "PR_GATE_RELAY_CLIENT_ID",
+        "PR_GATE_RELAY_CLIENT_SECRET",
+        "RELAY_RUNTIME",
+        "RELAY_WORK_BEAT_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("RELAY_WORK_REPO", "owner/name")
     monkeypatch.setenv("RELAY_WORK_HOLDER", "bridge@laptop")
     monkeypatch.setenv("RELAY_WORK_SECRET_FILE", str(tmp_path / "secret"))
@@ -986,6 +993,7 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
     def relay(*args):
         work = FakeWork()
         work.args = args
+        work.endpoint = f"{args[0]}/v1/{args[2]}/work"
         works.append(work)
         return work
 
@@ -1002,6 +1010,8 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
         await self._ensure_application_state()
         seen["start"] = await send(self.domains, "activate_domain")
         seen["stop"] = await send(self.domains, "deactivate_domain")
+        # Shutdown stops a live session too, so Stop's own calls are kept apart.
+        seen["calls"] = list(works[0].calls)
         await self.domains.shutdown()
         await self.application_state.close()
 
@@ -1022,6 +1032,8 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
     assert secret == (tmp_path / "secret").read_text().strip()
     assert seen["start"]["work_claim"] == "held"
     assert work.calls[0][:2] == ("claim", REF_PREFIX + "engineering")
+    assert seen["stop"]["type"] == "domain_state", seen["stop"]
+    assert seen["stop"]["state"] == "inactive"
     assert ("release", REF_PREFIX + "engineering", dict(outcome="paused")) in (
-        work.calls
+        seen["calls"]
     )
