@@ -244,6 +244,8 @@ class MergeGuardTests(unittest.TestCase):
     def test_near_misses_keep_the_view_deny(self):
         for command in (
             "gh pr comment $(gh pr view 227 -c) --body 'x'",
+            "gh pr comment 226 --body 'note' && gh pr view 227 -c -R 'o/r'",
+            "gh pr comment 226\ngh pr view 227 -c\ngh pr review 226 -b 'x'",
             'gh pr comment 226 --body "${BODY:-"See #536"}" && gh pr view 227 --comments',
             'gh pr comment 536 --body "$(case view in view) gh pr view 227 --comments ;; esac)"',
             "gh pr checks 536 && coproc REVIEW if gh pr view 536 --comments ; then :; fi",
