@@ -1001,3 +1001,286 @@ async def test_application_state_binding_uses_revalidated_project_facts(
         await service.application_state_binding()
     service._project = original
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retries_failed_bootstrap_without_review_and_keeps_its_reason(
+    tmp_path,
+):
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = repository(tmp_path)
+    head = git(root, "rev-parse", "HEAD")
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+
+    output = await service.interact_setup("systems-architect", "retry")
+    assert "memory_unavailable" in output
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+
+    blocker.unlink()
+    output = await service.interact_setup("systems-architect", "retry")
+    assert "ready" in output
+    assert service.snapshot()["stage"] == "ready"
+    assert service.snapshot()["reason"] is None
+    assert service.require_memory().load().revision >= 1
+    assert reviewer.await_count == 0
+    assert git(root, "rev-parse", "HEAD") == head
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_a_project_that_gains_its_first_commit_is_set_up_by_asking_again(
+    tmp_path,
+):
+    """The repository_setup_invalid guidance: ask again, no restart, no review."""
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "README.md").write_text("seed")
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert service.snapshot()["stage"] == "needs_architect"
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.name", "Fixture")
+    git(root, "config", "user.email", "fixture@example.invalid")
+    git(root, "add", "README.md")
+    git(root, "commit", "-m", "first")
+    head = git(root, "rev-parse", "HEAD")
+
+    await service.interact_setup("systems-architect", "first")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "repository_setup_invalid"
+
+    output = await service.interact_setup("systems-architect", "again")
+    assert "ready" in output
+    assert service.snapshot()["stage"] == "ready"
+    assert service.snapshot()["reason"] is None
+    assert reviewer.await_count == 0
+    assert git(root, "rev-parse", "HEAD") == head
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_each_failed_bootstrap_retry_reports_its_reason_code(tmp_path):
+    """PLZG-376's log line covers a Prepare retry as well as startup."""
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    reasons = []
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+        on_bootstrap_failed=reasons.append,
+    )
+    await settled(service)
+    assert reasons == ["memory_unavailable"]
+    await service.interact_setup("systems-architect", "retry")
+    assert reasons == ["memory_unavailable"] * 2
+    blocker.unlink()
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "ready"
+    assert reasons == ["memory_unavailable"] * 2
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_bootstrap_retry_never_rebinds_a_replaced_project(tmp_path):
+    import shutil
+
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = repository(tmp_path)
+    (root / ".git" / "plaza").write_text("not a directory")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    original = service._project
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    shutil.rmtree(root)
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "workspace_invalid"
+    assert service._project is original
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["provider", "timeout"])
+async def test_failed_chief_review_is_named_and_retried_by_prepare(tmp_path, failure):
+    from bridge.conversation_backend import ConversationFailure
+    from bridge.project_service import ProjectService
+
+    root = tmp_path / "project"
+    root.mkdir()
+    calls = []
+
+    async def review(proposal):
+        calls.append(proposal)
+        if len(calls) == 1:
+            if failure == "provider":
+                raise ConversationFailure("not signed in", "auth_error")
+            await asyncio.Future()
+        return dict(
+            proposal_id=proposal.proposal_id,
+            digest=proposal.digest,
+            approved=True,
+            reason="Approved retry",
+        )
+
+    service = ProjectService(
+        replace(
+            default_config(), workspace_root_dir=root, conversation_timeout_seconds=1
+        ),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=review,
+    )
+    await settled(service)
+    await service.interact_setup("systems-architect", "first")
+    await service._setup_task
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == (
+        "repository_review_failed" if failure == "provider" else "timeout"
+    )
+    assert not (root / ".git").exists()
+
+    await service.interact_setup("systems-architect", "again")
+    await service._setup_task
+    assert len(calls) == 2
+    assert service.snapshot()["stage"] == "ready"
+    assert "Approved retry" in service.require_memory().load().progress
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retries_after_a_partial_run_attachment(tmp_path, monkeypatch):
+    from bridge import project_files
+    from bridge.project_service import ProjectService
+
+    original = project_files.atomic_replace
+    failures = []
+
+    def full_disk_for_run_marker(path, data):
+        if path.parent.name == "runs" and not failures:
+            failures.append(path)
+            original(path, data)
+            raise OSError(28, "No space left on device")
+        return original(path, data)
+
+    monkeypatch.setattr(project_files, "atomic_replace", full_disk_for_run_marker)
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=repository(tmp_path)),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert failures
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    assert not list(failures[0].parent.iterdir())
+
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "ready"
+    assert reviewer.await_count == 0
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_bootstrap_retry_never_binds_a_swapped_git_directory(tmp_path):
+    import shutil
+
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    (root / ".git" / "plaza").write_text("not a directory")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    original = service._project
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    other = repository(tmp_path, "other")
+    (root / ".git").rename(tmp_path / "aside.git")
+    shutil.copytree(other / ".git", root / ".git")
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "workspace_invalid"
+    assert service._project is original
+    assert not (root / ".git" / "plaza").exists()
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_slow_bootstrap_retry_reports_preparation_not_review(
+    tmp_path, monkeypatch
+):
+    import time
+
+    from bridge import project_service as module
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    blocker.unlink()
+    inspect = module.inspect_project
+
+    def slow(path):
+        time.sleep(0.3)
+        return inspect(path)
+
+    monkeypatch.setattr(module, "inspect_project", slow)
+    deadline = asyncio.get_running_loop().time() + 0.05
+    output = await service.interact_setup(
+        "systems-architect", "retry", deadline=deadline
+    )
+    assert output == "Project preparation is in progress."
+    await service._setup_task
+    assert service.snapshot()["stage"] == "ready"
+    assert reviewer.await_count == 0
+    await service.close()

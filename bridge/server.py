@@ -114,6 +114,7 @@ class BridgeServer:
         self.application_state = state_coordinator
         self._state_open_task = None
         self._state_error = None
+        self._state_generation = 0
         self.bindings = bindings if bindings is not None else BindingRegistry()
         self.conversation = ConversationEngine(
             config=self._config, registry=self.bindings
@@ -186,6 +187,10 @@ class BridgeServer:
         """Ready callback, also the explicit seam for injected ProjectServices."""
         if self._stopping:
             return
+        generation = getattr(self.project, "generation", 0)
+        if generation != self._state_generation:
+            await self._retry_application_state(generation)
+            return
         if self._state_open_task is not None:
             opening = self._state_open_task
             await asyncio.shield(opening)
@@ -207,6 +212,38 @@ class BridgeServer:
             # A genuinely unprepared project had no binding. Later bootstrap
             # may provide one; this is not a retry of a failed storage open.
             self._state_open_task = None
+
+    async def _retry_application_state(self, generation):
+        """After an explicit Prepare retry: reopen storage whose open failed.
+
+        A store that opened keeps its coordinator and gives the replacement
+        notes store its recovery exclusions; a failed open is closed, then
+        opened again. Nothing here runs without a retry the player asked for.
+        """
+        self._state_generation = generation
+        if self._state_open_task is not None:
+            await asyncio.shield(self._state_open_task)
+        if self._state_error is None:
+            observer = getattr(self.project, "observe_application_state", None)
+            if self.application_state is not None and observer is not None:
+                try:
+                    await observer(self.application_state.snapshot())
+                except Exception:
+                    # Recovery stays deferred, which is the fail-closed policy.
+                    pass
+            if self.application_state is not None:
+                return
+        else:
+            failed = self.application_state
+            if failed is not None:
+                try:
+                    await failed.close()
+                except Exception:
+                    return
+            self.application_state = None
+            self._state_error = None
+            self._state_open_task = None
+        await self._ensure_application_state()
 
     def _event(self, name, context=None, **metadata):
         if self._recorder is not None:

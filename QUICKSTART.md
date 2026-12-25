@@ -194,15 +194,18 @@ refreshing or restarting alone does not prove safe reuse.
 
 `Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
 bootstrap the configured project. The NPC and domain transcripts carry a
-**Readiness** notice with the same code and the next step. The bridge bootstraps
-only when it starts: fix the cause, then restart the bridge; **Refresh status**
-only reads the result again. `Memory: not loaded` means setup stopped before the
-project notes were read. It is not a memory fault. **Prepare this project** at the
-Chief Architect initializes only a directory without commits and cannot repair an
+**Readiness** notice with the same code and the next step. Fix the cause, then
+press **Prepare this project** at the Chief Architect: it inspects the project
+again, retries bootstrap on a committed repository without a review or model
+call, and asks for the Chief review only when the directory has no commits.
+Restarting the bridge also retries; **Refresh status** only reads the result
+again. `Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. The Chief Architect
+initializes only a directory without commits and cannot repair an
 existing repository. The bridge console and the run archive log a failed
-bootstrap as one `project_bootstrap_failed` event that carries the same code and
-no other detail, so the code and these checks are the evidence. Run them as the
-user that starts the bridge:
+bootstrap, at startup or on a retry, as one `project_bootstrap_failed` event
+that carries the same code and no other detail, so the code and these checks
+are the evidence. Run them as the user that starts the bridge:
 
 ```bash
 P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
@@ -218,12 +221,13 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 
 | Code | Usual cause |
 |---|---|
-| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `workspace_invalid` | One of the Git checks above fails, a directory on the path is unreadable, or the project was replaced since the earlier attempt; fix it, then **Prepare this project** |
+| `repository_review_failed` | The Chief review could not run, usually model sign-in or the provider; the directory is fine and existing files were preserved, so check sign-in and ask again |
 | `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
-| `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; restart the bridge to retry |
-| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
+| `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; **Prepare this project** or a bridge restart retries |
+| `timeout` | Setup did not finish in time; ask again with **Prepare this project** |
 | `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
-| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review and Git metadata the project does not own; asking again covers the first |
+| `repository_setup_invalid` | Appears after **Prepare this project** on a directory the bridge found without commits: the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review, one that gained its first commit after the bridge started, and Git metadata the project does not own; asking again covers the first two, and a project that now has commits is set up without a review. A project that had commits when its setup failed never gets this code: **Prepare this project** retries its bootstrap and reports that retry's own cause |
 
 When those checks pass and setup still fails, run this from the Plaza checkout
 in the bridge's Python environment. It performs the bridge's project inspection

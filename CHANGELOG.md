@@ -17,6 +17,43 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Prepare this project retries a failed setup and keeps its cause (PLZG-378, OFFICE-323)
+
+- A failed bootstrap used to need a bridge restart. **Prepare this project** at
+  the Chief Architect now inspects the project again first: a committed
+  repository retries bootstrap with no review and no model call, and only a
+  directory still without commits goes on to the Chief review.
+- Prepare on a committed repository no longer replaces the original reason
+  (for example `memory_unavailable`) with `repository_setup_invalid`; a retry
+  reports the reason from that retry. A retry never rebinds a project whose
+  identity changed since the earlier attempt, including a `.git` directory
+  swapped in at the same path (`workspace_invalid`). A run attachment that
+  fails partway (for example a full disk while writing the run marker) now
+  removes its own run files, so the retry can attach the same run.
+- After a retry, application state whose open failed with the project is
+  closed and opened again, so Start works without a restart; a store that
+  opened keeps its coordinator and gives the replacement notes store its
+  recovery exclusions. A retry still running at the response deadline reports
+  preparation in progress rather than an expired review.
+- A Chief review that fails without a code, such as a provider sign-in
+  `ConversationFailure`, reports the new `repository_review_failed` instead of
+  `workspace_invalid`. The HUD and QUICKSTART give each code the Prepare retry
+  as its next step.
+- Rebuilt on #557 and #556 after #553 (PLZG-374) merged. #553's HUD sentence
+  and QUICKSTART row for `repository_setup_invalid` told a project with commits
+  to fix its earlier failure and restart; with the retry that code no longer
+  replaces the earlier one, so both now say what is left: an unusable proposal
+  on a directory without commits, or a first commit made after the bridge
+  started, where asking again sets the project up without a review
+  (`test_a_project_that_gains_its_first_commit_is_set_up_by_asking_again`).
+  The assertion in `tests/domain_store_test.gd` that pinned #553's sentence
+  changed with it. The `memory_deadline` row keeps #557's limits and gains the
+  retry, and QUICKSTART says #556's `project_bootstrap_failed` event is logged
+  for a failed retry too.
+- `bridge/project_service.py`, `bridge/project_memory.py` and
+  `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
+  session can start.
+
 ### Changed — the bridge uses the claims relay by default (PLZG-369)
 
 - New setting `RELAY` in `bridge/config.json` (or `PLAZA_RELAY`): `on` (the
