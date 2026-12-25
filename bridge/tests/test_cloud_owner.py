@@ -705,6 +705,63 @@ async def test_a_stop_before_the_run_start_is_clean_and_starts_nothing(
     assert cloud.note() is before
 
 
+@pytest.mark.asyncio
+async def test_a_failed_note_write_before_the_run_start_drops_the_expected_resume(
+    cloud, monkeypatch
+):
+    await cloud.owner.start()
+    cloud.runner.script("status", ended(conversation=KEY))
+    assert not await cloud.owner.conversation_is_new()
+
+    def failed_mark(workspace, *, unsynced):
+        raise CloudSyncError("git_failed", "boom")
+
+    monkeypatch.setattr(cloud_owner, "mark_cloud", failed_mark)
+    outcome = await run(cloud)
+    assert (outcome.status, outcome.reason) == ("error", "cloud_sync_failed")
+    assert "start_run" not in methods(cloud.runner)
+    assert cloud.owner._expect_resume is False
+
+
+@pytest.mark.asyncio
+async def test_a_stop_before_the_run_start_drops_the_expected_resume(
+    cloud, monkeypatch
+):
+    await cloud.owner.start()
+    cloud.runner.script("status", ended(conversation=KEY))
+    assert not await cloud.owner.conversation_is_new()
+    entered, release = threading.Event(), threading.Event()
+    real_mark = cloud_owner.mark_cloud
+
+    def held_mark(workspace, *, unsynced):
+        """execute()'s first note write: held until stop() is in."""
+        if not entered.is_set():
+            entered.set()
+            release.wait(5)
+        return real_mark(workspace, unsynced=unsynced)
+
+    monkeypatch.setattr(cloud_owner, "mark_cloud", held_mark)
+    execution = asyncio.create_task(run(cloud))
+    await until(entered.is_set)
+    stopping = asyncio.create_task(cloud.owner.stop())
+    await until(lambda: not cloud.owner.healthy)
+    release.set()
+    assert await stopping == CleanupOutcome(True, None)
+    outcome = await asyncio.wait_for(execution, 5)
+    assert (outcome.status, outcome.reason) == ("cancelled", "stopped")
+    assert "start_run" not in methods(cloud.runner)
+    assert cloud.owner._expect_resume is False
+
+
+@pytest.mark.asyncio
+async def test_a_stop_with_no_run_drops_the_expected_resume(cloud):
+    await cloud.owner.start()
+    cloud.runner.script("status", ended(conversation=KEY))
+    assert not await cloud.owner.conversation_is_new()
+    assert await cloud.owner.stop() == CleanupOutcome(True, None)
+    assert cloud.owner._expect_resume is False
+
+
 class LogicalClock:
     """The clock CloudOwner reads, moved only by the test.
 

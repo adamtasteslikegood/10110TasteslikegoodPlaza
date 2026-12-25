@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — the expected resume belongs to one attempted start (PLZG-395, OFFICE-341)
+
+- The bridge's cloud owner takes the expected resume that
+  `conversation_is_new()` found at the start of each Run, before writing the
+  cloud note, and drops it on Stop. A Run that ends before its start (a failed
+  note write, or Stop before launch) no longer leaves it set for a later Run.
+  No warning changes today; this is hardening from the review of PR #560.
+
 ### Added — a test for `serve()` with relay claims on (PLZG-302, OFFICE-224)
 
 - `test_serve_builds_claims_from_the_environment_and_a_domain_holds_one` in
