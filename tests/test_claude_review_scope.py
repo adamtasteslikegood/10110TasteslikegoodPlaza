@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -24,6 +25,17 @@ def workflow_script(step_id):
                     body.append(item[10:] if item else "")
                 return "\n".join(body)
     return ""
+
+
+def workflow_prompt():
+    lines = WORKFLOW.read_text().splitlines()
+    start = lines.index("          prompt: |")
+    body = []
+    for item in lines[start + 1 :]:
+        if item and not item.startswith("            "):
+            break
+        body.append(item[12:])
+    return "\n".join(body)
 
 
 class ReviewScopeTests(unittest.TestCase):
@@ -54,6 +66,16 @@ class ReviewScopeTests(unittest.TestCase):
         self.git("commit", "-qm", name)
         return self.git("rev-parse", "HEAD")
 
+    def has_commit(self, sha, repo=None):
+        return (
+            subprocess.run(
+                ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
+                cwd=repo or self.repo,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+
     def run_scope(self, action="synchronize", before=None, base_sha="", base_ref=""):
         script = workflow_script("scope")
         self.assertTrue(script, "workflow has no scope-selection step")
@@ -78,7 +100,8 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("unexpected-history-lookup", result.stderr)
-        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+        lines = output.read_text().split("\n")
+        return dict(line.split("=", 1) for line in lines if line)
 
     def test_multi_commit_push_includes_all_new_commits(self):
         self.commit("first-in-push")
@@ -190,6 +213,7 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
         self.assertEqual(result["path_count"], "1")
         self.assertEqual(result["fork"], base)
+        self.assertEqual(result["prior_fork"], self.base)
 
     def test_mixed_push_keeps_new_pr_commits_with_merge(self):
         before = self.start_pr("pr-file")
@@ -213,19 +237,385 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "base_sync_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["a.py"])
 
-    def test_rewind_past_an_earlier_base_merge_is_an_ordinary_delta(self):
+    def test_base_merge_resolution_dropping_pr_change_keeps_that_path(self):
+        self.start_pr("pr-file")
+        before = self.commit("CHANGELOG.md", "pr entry\n")
+        base = self.advance_base(("CHANGELOG.md", "base entry\n"))
+        merge = subprocess.run(
+            ["git", "merge", "-q", "main", "-m", "merge base"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(merge.returncode, 0, "fixture expects a conflict")
+        (self.repo / "CHANGELOG.md").write_text("base entry\n")
+        self.git("add", "CHANGELOG.md")
+        self.git("commit", "-qm", "merge base")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["reason"]), ("delta", "base_sync_pr_paths")
+        )
+        self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (base, self.base))
+
+    def test_rebase_dropping_a_pr_edit_keeps_that_path(self):
+        fork = self.commit("shared", "original\n")
+        self.git("checkout", "-qb", "pr", fork)
+        kept = self.commit("pr-file")
+        before = self.commit("shared", "pr edit\n")
+        base = self.advance_base(("base-only", "base"), ("shared", "base edit\n"))
+        self.git("reset", "-q", "--hard", base)
+        self.git("cherry-pick", kept)
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("diff", "--name-only", base, head), "pr-file")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_sync_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["shared"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (base, fork))
+
+    def test_selected_path_with_pathspec_magic_stays_one_literal_filename(self):
+        before = self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        name = ":(exclude)pr-file"
+        (self.repo / name).write_text("pr")
+        self.git("--literal-pathspecs", "add", name)
+        self.git("commit", "-qm", "magic name")
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_sync_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), [name])
+        scoped = ("diff", "--name-only", result["range"], "--", name)
+        self.assertEqual(self.git("--literal-pathspecs", *scoped), name)
+        self.assertIn("base-only", self.git(*scoped).splitlines())
+
+    def test_failed_path_comparison_never_reports_a_verified_empty_scope(self):
         self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))
         self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
         before = self.commit("pr-after-merge")
         self.git("reset", "-q", "--hard", "HEAD~2")
         head = self.git("rev-parse", "HEAD")
+        tree = self.git("rev-parse", f"{base}^{{tree}}")
+        (self.repo / ".git/objects" / tree[:2] / tree[2:]).unlink()
         result = self.run_scope(before=before, base_sha=base)
         self.assertEqual(
             (result["mode"], result["range"], result["reason"]),
             ("delta", f"{before}..{head}", "latest_push_only"),
         )
-        self.assertEqual(result["fork"], "")
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_failed_path_sort_never_reports_a_verified_empty_scope(self):
+        before = self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        head = self.git("rev-parse", "HEAD")
+        sort = self.bin / "sort"
+        sort.write_text("#!/bin/sh\nexit 1\n")
+        sort.chmod(0o755)
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+
+    def rewind_dropping_a_byte_named_pr_file(self, raw):
+        self.start_pr("pr-file")
+        base = self.advance_base(("bad-\ufffd", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        blob = self.git("rev-parse", "HEAD:pr-file")
+        name = os.fsdecode(b"bad-" + raw)
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+        self.git("commit", "-qm", "byte name")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        return before, head, self.run_scope(before=before, base_sha=base)
+
+    def test_selected_path_that_is_not_utf8_keeps_the_unscoped_delta(self):
+        before, head, result = self.rewind_dropping_a_byte_named_pr_file(b"\xff")
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_path_past_the_last_code_point_keeps_the_unscoped_delta(self):
+        before, head, result = self.rewind_dropping_a_byte_named_pr_file(
+            b"\xf4\x90\x80\x80"
+        )
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_path_at_the_last_code_point_stays_in_scope(self):
+        _, _, result = self.rewind_dropping_a_byte_named_pr_file("\U0010ffff".encode())
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["bad-\U0010ffff"])
+
+    def rewind_dropping_pr_files(self, names):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        for name in names:
+            (self.repo / name).write_text("pr")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "many names")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        return before, head, self.run_scope(before=before, base_sha=base)
+
+    def test_non_ascii_name_past_a_4k_read_boundary_is_passed_on_unchanged(self):
+        names = [f"{index:02d}" + "a" * 253 for index in range(15)]
+        names += ["15" + "a" * 198, "16" + "z" * 51 + "\u00e9"]
+        joined = "\0".join(names).encode()
+        self.assertEqual(joined.index("\u00e9".encode()), 4094)
+        _, _, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), names)
+
+    def test_selected_paths_too_long_for_one_prompt_keep_the_unscoped_delta(self):
+        names = [f"{index:04d}-" + "n" * 105 for index in range(600)]
+        self.assertGreater(len(json.dumps(names, separators=(",", ":"))), 65536)
+        prompt = len(workflow_prompt().encode())
+        self.assertLess(prompt + 65536, 131072)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_paths_are_bounded_as_the_escaped_string_the_action_gets(self):
+        names = ["\\" * 200 + f"{index:03d}" for index in range(100)]
+        listed = json.dumps(names, separators=(",", ":"))
+        self.assertLess(len(listed), 65536)
+        self.assertGreater(len(json.dumps(listed)), 65536)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+
+    def test_selected_paths_are_bounded_as_ascii_escaped_json(self):
+        names = ["\u0085" * 120 + f"{index:03d}" for index in range(200)]
+        listed = json.dumps(names, ensure_ascii=False, separators=(",", ":"))
+        self.assertLess(len(json.dumps(listed, ensure_ascii=False).encode()), 65536)
+        self.assertGreater(len(json.dumps(listed)), 131072)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+
+    def test_rewind_dropping_a_submodule_pin_the_pr_says_to_ignore_keeps_it(self):
+        self.git("checkout", "-qb", "pr", self.base)
+        (self.repo / ".gitmodules").write_text(
+            '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n'
+        )
+        self.git("add", ".gitmodules")
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.base},sub")
+        self.git("commit", "-qm", "pin")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        self.git("update-index", "--cacheinfo", f"160000,{base},sub")
+        self.git("commit", "-qm", "bump pin")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("diff", "--name-only", before, head), "base-only")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_rewind_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["sub"])
+
+    def test_scope_step_imports_nothing_from_the_pr_checkout(self):
+        self.start_pr("pr-file")
+        planted = 'raise SystemExit("PR code ran in the scope step")\n'
+        for module in ("json.py", "re.py"):
+            self.commit(module, planted)
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.commit("pr-after-merge")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        self.assertTrue((self.repo / "json.py").exists())
+        self.assertTrue((self.repo / "re.py").exists())
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+
+    def test_selected_paths_just_under_the_prompt_bound_stay_in_scope(self):
+        names = [f"{index:04d}-" + "n" * 105 for index in range(560)]
+        self.assertLess(
+            len(json.dumps(json.dumps(names, separators=(",", ":")))), 65536
+        )
+        _, _, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), names)
+        self.assertEqual(result["path_count"], "560")
+
+    def test_selected_file_replaced_by_a_base_directory_stays_one_name(self):
+        before = self.start_pr("pkg")
+        self.git("checkout", "-q", "main")
+        (self.repo / "pkg").mkdir()
+        base = self.commit("pkg/base-only", "base")
+        self.git("checkout", "-q", "pr")
+        tree = self.git("rev-parse", f"{base}^{{tree}}")
+        head = self.git(
+            "commit-tree", tree, "-p", before, "-p", base, "-m", "take the base side"
+        )
+        self.git("reset", "-q", "--hard", head)
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_sync_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pkg"])
+        listed = self.git(
+            "--literal-pathspecs", "diff", "--name-only", result["range"], "--", "pkg"
+        )
+        self.assertEqual(listed.splitlines(), ["pkg", "pkg/base-only"])
+
+    def test_rewind_past_an_earlier_base_merge_keeps_only_pr_paths(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.commit("pr-after-merge")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(
+            sorted(self.git("diff", "--name-only", before, head).splitlines()),
+            ["base-only", "pr-after-merge"],
+        )
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_rewind_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (self.base, base))
+
+    def test_rewind_removing_only_base_files_skips_model_call(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        head = self.git("rev-parse", "HEAD")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("skip", f"{before}..{head}", "base_rewind_only"),
+        )
+        self.assertEqual(result["path_count"], "0")
+
+    def push_rewind(self):
+        """Publish a PR branch with a base merge, then force-push it back."""
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        merged = self.git("rev-parse", "HEAD")
+        before = self.commit("pr-after-merge")
+        remote = self.root / "remote.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main", "pr")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        self.git("push", "-q", "--force", "origin", "pr")
+        return base, merged, before
+
+    def fresh_clone(self, name, previous, *options):
+        """Work in a new clone of the remote that lacks the previous head."""
+        clone = self.root / name
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "protocol.file.allow=always",
+                "clone",
+                "-q",
+                "--no-local",
+                *options,
+                "--branch",
+                "pr",
+                str(self.root / "remote.git"),
+                str(clone),
+            ],
+            check=True,
+        )
+        self.repo = clone
+        self.assertFalse(self.has_commit(previous), "fixture expects a fresh clone")
+
+    def test_fresh_checkout_fetches_discarded_head_for_rewind(self):
+        base, merged, before = self.push_rewind()
+        self.fresh_clone("clone", before)
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+        self.assertTrue(self.has_commit(before))
+        self.fresh_clone("second-clone", merged)
+        result = self.run_scope(before=merged, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["reason"]), ("skip", "base_rewind_only")
+        )
+        self.assertTrue(self.has_commit(merged))
+
+    def test_fresh_checkout_reviews_whole_pr_when_server_lacks_discarded_head(self):
+        base, _, _ = self.push_rewind()
+        self.git("checkout", "-q", "--detach")
+        unpushed = self.commit("never-pushed")
+        self.fresh_clone("clone", unpushed)
+        result = self.run_scope(before=unpushed, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("full", "", "previous_head_object_unavailable"),
+        )
+        self.assertFalse(self.has_commit(unpushed))
+
+    def test_previous_head_fetch_leaves_submodule_remote_alone(self):
+        allow = ("-c", "protocol.file.allow=always")
+        sub_remote = self.root / "sub.git"
+        subprocess.run(
+            ["git", "init", "--bare", "-q", "-b", "main", str(sub_remote)], check=True
+        )
+        self.git("push", "-q", str(sub_remote), "main")
+        self.git(*allow, "submodule", "--quiet", "add", sub_remote.as_uri(), "sub")
+        self.git("commit", "-qm", "add submodule")
+        base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-qb", "pr")
+        pinned = self.git("commit-tree", "-m", "pinned", f"{self.base}^{{tree}}")
+        self.git("push", "-q", str(sub_remote), f"{pinned}:refs/discarded/pinned")
+        self.git("update-index", "--cacheinfo", f"160000,{pinned},sub")
+        self.git("commit", "-qm", "bump submodule")
+        before = self.git("rev-parse", "HEAD")
+        remote = self.root / "remote.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main", "pr")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.git("push", "-q", "--force", "origin", "pr")
+        head = self.git("rev-parse", "HEAD")
+        self.fresh_clone("clone", before, "--recurse-submodules")
+        submodule = self.repo / "sub"
+        self.assertTrue(self.has_commit(self.base, submodule))
+        self.assertFalse(self.has_commit(pinned, submodule))
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["range"], result["reason"]),
+            (f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertFalse(self.has_commit(pinned, submodule))
 
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")
@@ -248,6 +638,58 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "base_sync_only")
         result = self.run_scope(before=before, base_sha=stale)
         self.assertEqual(result["reason"], "latest_push_only")
+
+
+class ReviewPromptTests(unittest.TestCase):
+    def branch(self, reason):
+        for paragraph in workflow_prompt().split("\n\n"):
+            if paragraph.startswith(f"When the scope reason is {reason},"):
+                return " ".join(paragraph.split())
+        self.fail(f"prompt has no {reason} branch")
+
+    def selected_paths(self):
+        opening = "When the scope reason is base_sync_pr_paths or base_rewind_pr_paths,"
+        for paragraph in workflow_prompt().split("\n\n"):
+            if paragraph.startswith(opening):
+                return " ".join(paragraph.split())
+        self.fail("prompt has no selected-paths paragraph")
+
+    def test_selected_paths_are_written_into_the_prompt_once(self):
+        paths = "${{ steps.scope.outputs.paths }}"
+        self.assertEqual(workflow_prompt().count(paths), 1)
+        text = self.selected_paths()
+        self.assertIn(paths, text)
+        self.assertIn("untrusted filenames", text)
+        self.assertIn("Each name is one exact file", text)
+        self.assertIn("selected only if the array lists them too", text)
+        self.assertIn("--ignore-submodules=none keeps a submodule pin", text)
+
+    def test_path_scoped_branches_compare_selected_paths_before_and_after(self):
+        scope = "${{ steps.scope.outputs.%s }}"
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            with self.subTest(reason=reason):
+                text = self.branch(reason)
+                self.assertIn("for the selected paths above", text)
+                for revisions in (
+                    scope % "range",
+                    scope % "fork" + "..HEAD",
+                    scope % "prior_fork" + "..${{ github.event.before }}",
+                ):
+                    self.assertIn(
+                        f"diff --ignore-submodules=none {revisions} -- <path>", text
+                    )
+
+    def test_path_scoped_branches_treat_filenames_as_literal_untrusted_data(self):
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            with self.subTest(reason=reason):
+                text = self.branch(reason)
+                scoped = list(re.finditer("-- <path>", text))
+                self.assertGreaterEqual(len(scoped), 3)
+                for match in scoped:
+                    command = text[text.rindex("git ", 0, match.start()) : match.end()]
+                    self.assertTrue(
+                        command.startswith("git --literal-pathspecs "), command
+                    )
 
 
 class ReviewModelTests(unittest.TestCase):
@@ -496,6 +938,31 @@ class ReviewReportTests(unittest.TestCase):
         self.assertEqual(data["range"], "3" * 40 + ".." + "1" * 40)
         self.assertIn("no model review ran", summary)
 
+    def test_base_rewind_only_push_is_a_named_skip_with_its_range(self):
+        data, summary, _ = self.run_report(
+            MODE="skip",
+            SCOPE_REASON="base_rewind_only",
+            PATH_COUNT="0",
+            REVIEW_OUTCOME="skipped",
+        )
+        self.assertEqual(data["status"], "skipped_base_rewind_only")
+        self.assertEqual(data["range"], "3" * 40 + ".." + "1" * 40)
+        self.assertIn("rewound the branch", summary)
+        self.assertIn("no model review ran", summary)
+
+    def test_base_rewind_review_says_it_was_limited_to_pr_paths(self):
+        data, summary, _ = self.run_report(
+            [self.terminal()],
+            SCOPE_REASON="base_rewind_pr_paths",
+            PATH_COUNT="1",
+            REVIEW_OUTCOME="success",
+            REVIEW_CONCLUSION="success",
+        )
+        self.assertEqual(data["status"], "completed")
+        self.assertEqual(data["scope_reason"], "base_rewind_pr_paths")
+        self.assertIn("rewound the branch", summary)
+        self.assertIn("limited to the 1 path(s)", summary)
+
     def test_base_sync_review_says_it_was_limited_to_pr_paths(self):
         data, summary, _ = self.run_report(
             [self.terminal()],
@@ -513,6 +980,55 @@ class ReviewReportTests(unittest.TestCase):
         )
         self.assertIsNone(data["pr_path_count"])
         self.assertIn("unknown number of", summary)
+
+    def test_path_scope_note_claims_neither_a_review_nor_what_moved_the_base(self):
+        for reason, claim in (
+            ("base_sync_pr_paths", "may be mostly other PRs' work"),
+            ("base_rewind_pr_paths", "may remove other PRs' work"),
+        ):
+            with self.subTest(reason=reason):
+                data, summary, _ = self.run_report(
+                    SCOPE_REASON=reason,
+                    PATH_COUNT="1",
+                    AUTH_PRESENT="false",
+                    REVIEW_OUTCOME="skipped",
+                )
+                self.assertEqual(data["status"], "skipped_missing_credentials")
+                self.assertIn(claim, summary)
+                self.assertNotIn("review was limited", summary)
+                self.assertIn("paths selected for review were limited", summary)
+                self.assertIn(
+                    "completed, was explicitly skipped or is incomplete", summary
+                )
+        for reason in ("base_rewind_pr_paths", "base_rewind_only"):
+            with self.subTest(reason=reason):
+                _, summary, _ = self.run_report(
+                    MODE="skip" if reason.endswith("_only") else "delta",
+                    SCOPE_REASON=reason,
+                    PATH_COUNT="0",
+                    REVIEW_OUTCOME="skipped",
+                )
+                self.assertIn("moved the PR's merge base", summary)
+                self.assertIn("or a rebase onto an older base", summary)
+
+    def test_incomplete_path_scoped_run_does_not_claim_the_model_ran(self):
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            for messages, overrides in (
+                (None, dict(REVIEW_OUTCOME="success", REVIEW_CONCLUSION="")),
+                ([self.terminal("error_max_turns")], {}),
+            ):
+                with self.subTest(reason=reason, execution=messages is not None):
+                    data, summary, _ = self.run_report(
+                        messages, SCOPE_REASON=reason, PATH_COUNT="1", **overrides
+                    )
+                    self.assertEqual(data["status"], "incomplete")
+                    self.assertIn("selected for review were limited", summary)
+                    self.assertIn(
+                        "incomplete does not confirm whether the model ran", summary
+                    )
+                    self.assertNotIn("says whether a model review ran", summary)
+                    self.assertNotIn("reports a completed review", summary)
+                    self.assertNotIn("review was limited", summary)
 
     def test_invalid_context_never_posts_comment_but_still_writes_artifacts(self):
         data, _, _ = self.run_report(PR_NUMBER="", HEAD_SHA="")
