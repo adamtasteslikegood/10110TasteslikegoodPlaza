@@ -188,6 +188,18 @@ checkpointed and setup is ready. A timed-out review never authorizes Git.
 Declined/failed reviews need a new explicit Chief submission. Initialization and
 setup-memory failures preserve files; a successfully initialized repository is
 never initialized again to retry a failed memory save.
+If publication of the reviewed `main` ref may have begun but initialization
+failed, this bridge keeps the decision and blocks further Prepare and Start
+for operator inspection.
+
+After a bootstrap failure, `project_setup` with the Chief retries a committed
+project without review or a model call. A provider failure during review of
+an uncommitted project reports `repository_review_failed`. If startup recovery
+left an unconfirmed SQLite write, the coordinator keeps the writer lock and
+remains unavailable for work. While setup is failed, extras refer the caller
+to the Chief instead of starting a model turn. Only explicit preparation
+retries reconciliation and recovery under that lock; status requests do not.
+A changed binding or incompatible revision blocks admission.
 
 Configured extras turns checkpoint intent and supply labeled prior project notes
 outside conversation history and instruction authority. The same response may
@@ -376,19 +388,36 @@ does not change an established binding.
 | `upgrade_required`, `stale_execution`, `stale_domain_revision` | Protocol version or lifecycle/execution fencing failed |
 | `state_store_busy`, `state_store_invalid`, `state_store_unsupported`, `state_store_quota`, `state_store_failed`, `state_store_uncertain` | Visible storage failure; no automatic fallback or empty recreation |
 | `cleanup_failed` | Cleanup is unconfirmed; ownership/evidence retained |
-| `work_claimed` | Opt-in relay claims: another runtime's bridge or agent holds this domain's live claim; Start is refused, or a later Run once the claim was lost (the session stays up) |
-| `relay_refused` | Opt-in relay claims: the relay refused the claim (credential, grant or request) or gave an answer the bridge can't use; Start is refused, or a later Run needing a re-claim (the session stays up) |
+| `work_claimed` | Relay claims: another runtime's bridge or agent holds this domain's live claim; Start is refused, or a later Run once the claim was lost (the session stays up) |
+| `relay_refused` | Relay claims: the relay refused the claim (credential, grant or request) or gave an answer the bridge can't use; Start is refused, or a later Run needing a re-claim (the session stays up) |
 
 Shutdown drains domains, then owned NPC/setup/IO, then detaches the memory run,
 and closes recording. Pending unsaved intent prevents clean run detach. No path
 resets, cleans, merges, deletes operator edits, or claims host/network sandboxing.
 
-### Relay work claims (opt-in)
+### Relay work claims
 
-Off unless `RELAY_WORK_REPO` (`owner/name`) is set when the bridge starts. Then
-each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
+The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
+
+- `on` (the default): a nonblank `RELAY_WORK_REPO` in the environment selects
+  the board, address and credential together from the environment, ignoring
+  `relay.env`. Otherwise all three come from `~/.config/plaza/relay.env`.
+- `local`: a relay on this machine, with all three values only from
+  `~/.config/plaza/relay-local.env`; an address on another machine is refused,
+  and the process's proxy settings are not used.
+- `off`: never connect, whatever the environment or the files hold.
+
+If a selected file is missing, the bridge runs without claims. At startup it prints `Relay claims:`
+and either the board's repo and relay or why claims are off. Each file holds
+`NAME=value` lines, `export` allowed; the bridge makes it mode 0600 and runs
+nothing in it. A file error names the file, line and setting where identifiable,
+never a value. A line holding a second setting is refused. Each file is
+per user, not per project; bridges using it share its board. See
+[Quick start](../QUICKSTART.md#relay-claims) for setup.
+
+With claims on, each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
 the pr-gate relay (`pr-lifecycle-relay`, adamtasteslikegood/codex-pr-review-gate-cc).
-The settings are pr-lifecycle's own: `PR_GATE_RELAY_URL`, and either
+The settings are `RELAY_WORK_REPO` (`owner/name`) and pr-lifecycle's own: `PR_GATE_RELAY_URL`, and either
 `PR_GATE_RELAY_CLIENT_ID` with `PR_GATE_RELAY_CLIENT_SECRET` (an Access service
 token) or `PR_GATE_RELAY_TOKEN`. Optional: `RELAY_RUNTIME` (default `bridge`),
 `RELAY_WORK_HOLDER` (default `bridge@<host>`, printable ASCII, at most 187 characters; the bridge
@@ -396,6 +425,11 @@ appends a digest of the project checkout, so two checkouts on one machine are tw
 (default 30, from 5 to 60, inside the relay's 120 s lease) and `RELAY_WORK_SECRET_FILE` (default
 `~/.config/plaza/relay-work-secret`, made once with mode 0600, so a restarted
 bridge renews its own claim at once instead of waiting for the lease to lapse).
+Use an absolute path for `RELAY_WORK_SECRET_FILE` in a settings file; `~`
+and `$HOME` are not expanded there.
+Nonempty environment values for the holder, beat interval and secret file
+override those options in either file without changing the selected board,
+address or credential.
 A half-made setting stops the bridge at startup with a configuration error.
 
 - Start claims the domain after the workspace lease, naming the workspace

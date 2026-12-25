@@ -76,6 +76,16 @@ class RepoInitApproval:
     reason: str
 
 
+class PublicationInterrupted(WorkspaceError):
+    """The reviewed main ref may exist but setup did not finish."""
+
+    def __init__(self, stage):
+        super().__init__(
+            "repository_setup_invalid",
+            f"Repository initialization failed after {stage}; files and Git metadata retained for inspection",
+        )
+
+
 def _invalid(
     message="Repository initialization proposal changed; request a fresh review",
 ):
@@ -454,6 +464,7 @@ def initialize_repository(
     lock = None
     stage = "approval validation"
     attempted = False
+    publishing = False
     marker = None
     try:
         approval = parse_init_approval(proposal, asdict(approval))
@@ -573,6 +584,7 @@ def initialize_repository(
             zero = "0" * {b"sha1": 40, b"sha256": 64}[object_format]
             _check_root(proposal)
             _candidate(proposal.root)
+            publishing = True
             git.run("update-ref", "--no-deref", "refs/heads/main", commit, zero)
             stage = "main ref publication"
             record("creating")
@@ -607,6 +619,8 @@ def initialize_repository(
         RuntimeError,
         subprocess.SubprocessError,
     ) as error:
+        if publishing:
+            raise PublicationInterrupted(stage) from None
         if attempted:
             raise _invalid(
                 f"Repository initialization failed after {stage}; files and Git metadata retained for inspection; request a fresh review"
@@ -618,4 +632,9 @@ def initialize_repository(
         ) from None
     finally:
         if lock is not None:
-            lock.close()
+            try:
+                lock.close()
+            except OSError:
+                if publishing:
+                    raise PublicationInterrupted(stage) from None
+                raise

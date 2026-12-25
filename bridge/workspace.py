@@ -207,6 +207,27 @@ def inspect_project(root: Path) -> ProjectInspection:
         raise _invalid("Project inspection failed") from None
 
 
+# The bridge's own bound on JSON nesting. Python 3.11's decoder raised
+# RecursionError near 1,000 levels; 3.12 and later parse far deeper, so the
+# bound is checked here and raised the same way on every version (PLZG-308).
+MAX_JSON_DEPTH = 256
+
+
+def _check_depth(value) -> None:
+    pending = [(value, 1)]
+    while pending:
+        item, depth = pending.pop()
+        if isinstance(item, dict):
+            children = item.values()
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        if depth > MAX_JSON_DEPTH:
+            raise RecursionError("JSON nesting exceeds the bridge's bound")
+        pending.extend((child, depth + 1) for child in children)
+
+
 def _decode(data: bytes) -> dict:
     def unique(pairs):
         result = {}
@@ -220,6 +241,7 @@ def _decode(data: bytes) -> dict:
         raise ValueError("invalid metadata constant")
 
     value = json.loads(data, object_pairs_hook=unique, parse_constant=constant)
+    _check_depth(value)
     if not isinstance(value, dict):
         raise ValueError("metadata must be an object")
     return value

@@ -632,9 +632,10 @@ class DomainSession:
                 raise DomainCommandError("session_unavailable")
             run.preparing = True
             if self._claim is not None:
-                # A claim lost since the last Run is taken again before this
-                # one starts. No answer runs unclaimed, as at Start; a claim
-                # held elsewhere refuses this Run only, and the session stays.
+                # Try to reclaim a lost claim before this Run. No answer lets
+                # it run unclaimed; for RETRY_SECONDS after that, Runs skip
+                # the check and can overlap another holder. A refusal stops
+                # only this Run, not the session.
                 try:
                     await self._claim.reclaim()
                 except ClaimRefused as error:
@@ -899,6 +900,11 @@ class DomainSession:
             # still holds the session, so the next Run can't move the worktree
             # first. The checkpoint is filled in after the delivery attempt.
             checkpoint, _ = await settle_owned(self._claim_checkpoint(run, terminal))
+        # Cleared before the terminal is delivered, by owner ruling (PLZG-328).
+        # A fresh Run admitted from here on is accepted after this terminal on
+        # the same connection; a domain_state read, an inline rejection or a
+        # retained-request replay can still reach the client ahead of it
+        # (PROTOCOL.md, "Replay and connection admission").
         self._inflight = None
         # The reserved place is always filled, even if recording or delivery
         # raises, so a later checkpoint never waits on this one.

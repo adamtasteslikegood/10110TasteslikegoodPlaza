@@ -294,9 +294,13 @@ func failed_project_checks(pane: Node, pane_results: RichTextLabel) -> void:
 	# [reason sent, code shown, memory shown, next step]
 	var cases := [
 		["workspace_invalid", "workspace_invalid", "Memory: not loaded", "restart the bridge"],
-		["memory_deadline", "memory_deadline", "Memory: unavailable", "Restart the bridge"],
+		["memory_deadline", "memory_deadline", "Memory: unavailable", "Retry with Prepare this project"],
+		["state_store_uncertain", "state_store_uncertain", "Memory: not loaded", "Prepare this project"],
+		["state_store_invalid", "state_store_invalid", "Memory: not loaded", "Prepare this project"],
 		["workspace_invalid\nsynthetic-sensitive", "unknown", "Memory: not loaded", "restart the bridge"],
 		["workspace_invalid\n", "unknown", "Memory: not loaded", "restart the bridge"],
+		["memory_unavailable", "memory_unavailable", "Memory: unavailable", "retry with Prepare this project"],
+		["repository_review_failed", "repository_review_failed", "Memory: not loaded", "model sign-in"],
 	]
 	for spec in cases:
 		project_failure = spec[0]

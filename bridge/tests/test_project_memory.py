@@ -422,6 +422,63 @@ def test_partial_revision_is_not_reinitialized(memory, monkeypatch, operation):
     assert all(p.read_bytes() == data for p, data in before.items())
 
 
+def slow_fsync(monkeypatch, seconds):
+    original, calls = os.fsync, []
+
+    def fsync(fd):
+        calls.append(fd)
+        time.sleep(seconds)
+        original(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    return calls
+
+
+def test_first_run_creation_outlasts_the_operation_deadline_on_a_slow_disk(
+    memory, monkeypatch
+):
+    module, store = memory
+    slow_fsync(monkeypatch, 0.125)
+    started = time.monotonic()
+    snapshot = store.initialize()
+    assert time.monotonic() - started > module.OPERATION_SECONDS
+    assert snapshot.revision == 1
+    assert {path.name for path in paths(store).iterdir()} == {
+        "TODO.md",
+        "HANDOFF.md",
+        "PROGRESS.md",
+    }
+    assert store.load() == snapshot
+
+
+def test_later_starts_and_operations_keep_the_operation_deadline(memory, monkeypatch):
+    module, store = memory
+    store.initialize()
+    slow_fsync(monkeypatch, module.OPERATION_SECONDS + 0.05)
+    for operation in (store.initialize, store.load):
+        with pytest.raises(module.MemoryError) as error:
+            operation()
+        assert error.value.code == "memory_deadline"
+
+
+def test_a_later_start_counts_the_notes_probe_against_its_deadline(memory, monkeypatch):
+    module, store = memory
+    store.initialize()
+    original, stalls = os.stat, []
+
+    def stat(*args, **kwargs):
+        if not stalls:
+            stalls.append(args[0])
+            time.sleep(module.OPERATION_SECONDS + 0.05)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat)
+    with pytest.raises(module.MemoryError) as error:
+        store.initialize()
+    assert stalls == ["TODO.md"]
+    assert error.value.code == "memory_deadline"
+
+
 def test_bounded_admission_and_late_write_failure(memory, monkeypatch):
     module, store = memory
     turn = start(module, store)
@@ -799,3 +856,223 @@ def test_trusted_setup_checkpoint_retains_exact_decision(memory, reason):
     assert entry["event"] == "repository_setup"
     assert "Bridge-validated" in entry["summary"]
     assert len(snapshot.progress.encode()) <= module.CAPS["progress"]
+
+
+def test_a_run_attachment_that_fails_as_its_operation_ends_leaves_nothing(
+    tmp_path, monkeypatch
+):
+    """The deadline can pass between the last step and the operation's own exit."""
+    from contextlib import contextmanager
+
+    from bridge import project_memory
+    from bridge.project_memory import ProjectMemoryStore
+
+    _, _, work = bootstrap(tmp_path)
+    store = ProjectMemoryStore(work)
+    store.initialize()
+    original = ProjectMemoryStore._operation
+    expired = []
+
+    @contextmanager
+    def expiring(self, **kwargs):
+        with original(self, **kwargs) as value:
+            yield value
+        if not expired:
+            expired.append(True)
+            raise project_memory._error("memory_deadline")
+
+    monkeypatch.setattr(ProjectMemoryStore, "_operation", expiring)
+    with pytest.raises(project_memory.MemoryError) as error:
+        store.attach_run("run")
+    assert error.value.code == "memory_deadline"
+    runs = store._run_paths("run")[0].parent
+    assert not list(runs.iterdir()) and not store._runs
+    store.attach_run("run")
+    assert len(list(runs.iterdir())) == 2
+    store.detach_run("run")
+
+
+def test_attachment_stat_failure_after_exclusive_creation_allows_retry(
+    memory, monkeypatch
+):
+    module, store = memory
+    store.initialize()
+    lock, marker = store._run_paths("run")
+    stat = os.stat
+
+    def transient(name, **kwargs):
+        info = stat(name, **kwargs)
+        if name == lock.name:
+            monkeypatch.setattr(os, "stat", stat)
+            raise OSError("transient lock validation failure")
+        return info
+
+    monkeypatch.setattr(os, "stat", transient)
+    with pytest.raises(module.MemoryError):
+        store.attach_run("run")
+    assert not lock.exists() and not marker.exists()
+    store.attach_run("run")
+    store.detach_run("run")
+
+
+@pytest.mark.parametrize("replace", [None, "marker", "temporary"])
+def test_attachment_unlink_error_after_publication(memory, monkeypatch, replace):
+    module, store = memory
+    store.initialize()
+    lock, marker = store._run_paths("run")
+    unlink = os.unlink
+    failed = []
+
+    def interrupted(name, **kwargs):
+        if not failed and str(name).startswith(f".{marker.name}."):
+            temp = marker.parent / name
+            assert marker.samefile(temp)
+            failed.append(temp)
+            if replace:
+                other = marker if replace == "marker" else temp
+                unlink(other)
+                other.write_bytes(b"replacement")
+            raise OSError("temporary unlink failed")
+        return unlink(name, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", interrupted)
+    with pytest.raises(module.MemoryError):
+        store.attach_run("run")
+    assert not lock.exists()
+    if replace == "marker":
+        assert marker.read_bytes() == b"replacement"
+        assert not failed[0].exists()
+        return
+    assert not marker.exists()
+    if replace == "temporary":
+        assert failed[0].read_bytes() == b"replacement"
+    else:
+        assert not failed[0].exists()
+    store.attach_run("run")
+    store.detach_run("run")
+
+
+def test_attachment_exit_failure_rolls_back_only_in_the_original_directory(
+    tmp_path, monkeypatch
+):
+    from contextlib import contextmanager
+    import shutil
+    from bridge import project_memory
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project, _identity
+
+    root = repository(tmp_path)
+    git_dir, original = root / ".git", tmp_path / "original"
+    store = project_memory.ProjectMemoryStore(
+        inspect_project(root), common_identity=_identity(git_dir)
+    )
+    store.initialize()
+    operation = store._operation
+    runs = git_dir / "plaza/runs"
+    before = {}
+
+    @contextmanager
+    def expiring(**kwargs):
+        with operation(**kwargs) as result:
+            yield result
+        git_dir.rename(original)
+        shutil.copytree(original, git_dir)
+        before.update({p.name: p.read_bytes() for p in runs.iterdir()})
+        raise project_memory._error("memory_deadline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_operation", expiring)
+        with pytest.raises(project_memory.MemoryError) as error:
+            store.attach_run("retry")
+        assert error.value.code == "memory_deadline"
+    assert (
+        len(before) == 2 and {p.name: p.read_bytes() for p in runs.iterdir()} == before
+    )
+    git_dir.rename(tmp_path / "backup")
+    original.rename(git_dir)
+    assert not list(runs.iterdir()) and not store._runs
+    store.attach_run("retry")
+    store.detach_run("retry")
+    assert not list(runs.glob("*.json"))
+
+
+@pytest.mark.parametrize("suffix", [".json", ".lock"])
+def test_attachment_rollback_preserves_a_replaced_entry(memory, monkeypatch, suffix):
+    from contextlib import contextmanager
+
+    project_memory, store = memory
+    store.initialize()
+    operation = store._operation
+    paths = store._run_paths("incomplete")
+    (replaced,) = (p for p in paths if p.suffix == suffix)
+
+    @contextmanager
+    def expiring(**kwargs):
+        with operation(**kwargs) as result:
+            yield result
+        replaced.unlink()
+        replaced.write_bytes(b"other owner")
+        raise project_memory._error("memory_deadline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_operation", expiring)
+        with pytest.raises(project_memory.MemoryError):
+            store.attach_run("incomplete")
+    assert replaced.read_bytes() == b"other owner"
+    assert not any(path.exists() for path in paths if path != replaced)
+
+
+def test_missing_note_repair_refuses_a_target_created_after_inspection(
+    memory, monkeypatch
+):
+    module, store = memory
+    target = store.workspace.common_git_dir / "plaza/session-memory/HANDOFF.md"
+    write = files.atomic_replace
+
+    def appeared(path, data):
+        if path.name == target.name:
+            target.write_bytes(b"preserve this note")
+        write(path, data)
+
+    monkeypatch.setattr(files, "atomic_replace", appeared)
+    with pytest.raises(module.MemoryError):
+        store.initialize()
+    assert target.read_bytes() == b"preserve this note"
+
+
+def test_new_note_never_replaces_a_restore_at_publication(memory, monkeypatch):
+    module, store = memory
+    target = store.workspace.common_git_dir / "plaza/session-memory/HANDOFF.md"
+
+    def restore_then(publish):
+        def raced(source, destination, **kwargs):
+            if destination == target.name:
+                target.write_bytes(b"restored at publication")
+            return publish(source, destination, **kwargs)
+
+        return raced
+
+    monkeypatch.setattr(os, "replace", restore_then(os.replace))
+    monkeypatch.setattr(os, "link", restore_then(os.link))
+    with pytest.raises(module.MemoryError):
+        store.initialize()
+    assert target.read_bytes() == b"restored at publication"
+    assert not list(target.parent.glob("*.tmp"))
+
+
+def test_a_refused_second_attachment_leaves_the_first_one_whole(tmp_path):
+    """The cleanup of a failed attachment is only ever for its own files."""
+    from bridge import project_memory
+    from bridge.project_memory import ProjectMemoryStore
+
+    _, _, work = bootstrap(tmp_path)
+    store = ProjectMemoryStore(work)
+    store.initialize()
+    lock = store.attach_run("run")
+    before = sorted(store._run_paths("run")[0].parent.iterdir())
+    with pytest.raises(project_memory.MemoryError):
+        store.attach_run("run")
+    assert store._runs["run"] is lock
+    lock.validate()
+    assert sorted(store._run_paths("run")[0].parent.iterdir()) == before
+    store.detach_run("run")

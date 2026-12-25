@@ -18,6 +18,7 @@ from bridge import project_files as files
 from bridge.domain_run_state import settle_owned
 from bridge.readiness import ReadinessService, owned_io
 from bridge.repository_setup import (
+    PublicationInterrupted,
     build_init_proposal,
     initialize_repository,
     parse_init_approval,
@@ -119,7 +120,9 @@ class ProjectService:
         runtime_root: Path,
         owner_run_id: str,
         reviewer=None,
-        on_ready=None
+        prepare_storage=None,
+        on_ready=None,
+        on_bootstrap_failed=None
     ):
         self._config, self._runtime_root, self._owner_run_id = (
             config,
@@ -127,7 +130,11 @@ class ProjectService:
             owner_run_id,
         )
         self._reviewer = reviewer
+        self._prepare_storage = prepare_storage
         self._on_ready = on_ready
+        self._generation = 0
+        self._retrying = False
+        self._on_bootstrap_failed = on_bootstrap_failed
         self._project = None
         self._project_common_identity = None
         self._workspaces = {}
@@ -166,6 +173,15 @@ class ProjectService:
     def owner_run_id(self):
         return self._owner_run_id
 
+    @property
+    def common_git_identity(self):
+        return self._project_common_identity
+
+    @property
+    def generation(self):
+        """Count of explicit bootstrap retries; storage may be retried after one."""
+        return self._generation
+
     def note_cleanup_failure(self):
         """Latch SDK cleanup uncertainty beyond request/connection retirement."""
         self._cleanup_failed = True
@@ -180,6 +196,9 @@ class ProjectService:
         return deepcopy(self._snapshot)
 
     def _failure(self, error):
+        memory = self._snapshot["memory"]
+        if isinstance(error, MemoryError) and memory["status"] != "unsaved":
+            memory.update(status="unavailable", error_type=error.code)
         self._snapshot.update(
             stage="failed",
             reason=getattr(
@@ -189,11 +208,49 @@ class ProjectService:
             ),
         )
 
-    async def _bootstrap(self):
+    async def _ready(self, retry):
+        def ready_notes():
+            if self._validated_project().head_commit is None:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project has no commit"
+                )
+            return self._memory.load(owner_run_id=self.owner_run_id)
+
+        if retry:
+            # Published only now, after any replacement notes store is in
+            # place: a request dispatched while the retry was still inspecting
+            # must not spend it on the store being replaced.
+            self._generation += 1
+        if self._prepare_storage is not None:
+            await self._prepare_storage()
+        if self._snapshot["stage"] != "failed":
+            self.publish_memory(await owned_io(ready_notes), required=True)
+            self._snapshot.update(stage="ready", reason=None)
+        if self._on_ready is not None:
+            await self._on_ready()
+
+    async def _bootstrap(self, *, retry=False):
         if self._config.workspace_root_dir is None:
             return
+
+        def inspect():
+            project = inspect_project(self._config.workspace_root_dir)
+            if self._project is not None and (
+                project.head_commit is None
+                or any(
+                    getattr(project, key) != getattr(self._project, key)
+                    for key in ("root", "root_identity", "common_git_dir", "project_id")
+                )
+                or _identity(project.common_git_dir) != self._project_common_identity
+            ):
+                # A retry may not rebind state opened by an earlier attempt.
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
+            return project
+
         try:
-            project = await owned_io(inspect_project, self._config.workspace_root_dir)
+            project = await owned_io(inspect)
             self._snapshot["project_id"] = project.project_id
             if project.head_commit is None:
                 self._snapshot.update(
@@ -203,21 +260,46 @@ class ProjectService:
             await self._prepare(project)
         except Exception as error:
             self._failure(error)
-            # An inspected, prepared Git project may still have readable saved
-            # application history when its independent Markdown store failed.
-            if self._project is not None and self._on_ready is not None:
-                await self._on_ready()
+        # An inspected, prepared Git project may still have readable saved
+        # application history when its independent Markdown store failed.
+        if self._project is not None:
+            try:
+                await self._ready(retry)
+            except Exception as error:
+                if self._snapshot["stage"] != "failed":
+                    self._failure(error)
+        if (
+            self._snapshot["stage"] == "failed"
+            and self._on_bootstrap_failed is not None
+        ):
+            self._on_bootstrap_failed(self._snapshot["reason"])
 
     async def _prepare(self, project, setup=None):
         def prepare():
+            # The binding an earlier attempt opened state under never changes:
+            # a Git directory swapped in at the same path, even between the
+            # retry's inspection and this step, is refused here, before
+            # anything is written, and by every later validation.
+            identity = _identity(project.common_git_dir)
+            if self._project_common_identity not in (None, identity):
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
             self._project = project
-            self._project_common_identity = _identity(project.common_git_dir)
-            self._memory = ProjectMemoryStore(project, defer_recovery=True)
+            self._project_common_identity = identity
+            if self._attached:
+                self.publish_memory(
+                    self._memory.load(owner_run_id=self.owner_run_id), required=True
+                )
+                return
+            self._memory = ProjectMemoryStore(
+                project, defer_recovery=True, common_identity=identity
+            )
             self._snapshot["project_id"] = project.project_id
             self._snapshot["memory"]["path"] = str(
                 project.common_git_dir / "plaza/session-memory"
             )
-            self.publish_memory(self._memory.initialize())
+            self.publish_memory(self._memory.initialize(), required=True)
             self._memory.attach_run(self.owner_run_id)
             self._attached = True
             if setup:
@@ -239,9 +321,6 @@ class ProjectService:
                     stage="failed", reason=getattr(error, "code", "workspace_invalid")
                 )
                 self._workspace_states[domain_id] = state
-        self._snapshot.update(stage="ready", reason=None)
-        if self._on_ready is not None:
-            await self._on_ready()
 
     def _observe_workspace(self, project, domain_id):
         legacy = (
@@ -410,11 +489,15 @@ class ProjectService:
 
     async def interact_setup(self, agent_id, request_id, *, deadline=None, intent=""):
         stage = self._snapshot["stage"]
-        if stage in ("ready", "unconfigured"):
+        pending = agent_id == "systems-architect" and any(
+            task is not None and not task.done()
+            for task in (self._bootstrap_task, self._setup_task)
+        )
+        if stage in ("ready", "unconfigured") and not pending:
             return None
         if agent_id != "systems-architect":
             return REFERRAL
-        if stage in ("preparing", "reviewing", "initializing"):
+        if pending or stage in ("preparing", "reviewing", "initializing"):
             return "Project preparation or Chief Architect review is in progress."
         if self._closing or self._initialized:
             return "Project setup needs operator inspection; initialized files were preserved."
@@ -423,18 +506,28 @@ class ProjectService:
                 asyncio.get_running_loop().time()
                 + self._config.conversation_timeout_seconds
             )
-        self._snapshot.update(stage="reviewing", reason=None, architect_decision=None)
-        self._setup_task = asyncio.create_task(
-            self._setup(deadline, intent), name="chief-project-setup"
+        # A failed project is inspected again first: a committed repository
+        # retries bootstrap without review, and only a project still without
+        # commits reaches the Chief review.
+        retry = stage == "failed"
+        self._snapshot.update(
+            stage="preparing" if retry else "reviewing",
+            reason=None,
+            architect_decision=None,
+        )
+        task = self._setup_task = asyncio.create_task(
+            self._setup(deadline, intent, retry=retry), name="chief-project-setup"
         )
         # A caller's response budget never cancels approved initialization. The
         # service retains that task through completion and shutdown drainage.
         done, _ = await asyncio.wait(
-            {self._setup_task},
+            {task},
             timeout=max(0, deadline - asyncio.get_running_loop().time()),
         )
         if done:
-            return self._setup_task.result()
+            return task.result()
+        if self._retrying:
+            return "Project preparation is in progress."
         decision = self._snapshot["architect_decision"]
         if decision is not None and decision["approved"]:
             state = self._snapshot["stage"]
@@ -452,24 +545,54 @@ class ProjectService:
             )
         return "Chief Architect review deadline expired; no initialization was approved. Review cleanup may still be in progress."
 
-    async def _setup(self, deadline, intent=""):
+    async def _setup(self, deadline, intent="", *, retry=False):
+        if retry:
+            # Until the retry and its storage callback settle, no review has
+            # run, whatever stage the retry has already published.
+            self._retrying = True
+            try:
+                await self._bootstrap(retry=True)
+            finally:
+                self._retrying = False
+            stage = self._snapshot["stage"]
+            if stage == "ready":
+                return "Project bootstrap succeeded. Project workspace and memory are ready."
+            if stage == "failed":
+                return (
+                    "Project setup failed: "
+                    + self._snapshot["reason"]
+                    + ". Existing files were preserved."
+                )
+            self._snapshot.update(stage="reviewing", reason=None)
         metadata = ExecutionMetadata()
         try:
             async with asyncio.timeout_at(deadline):
                 proposal = await owned_io(
                     build_init_proposal, self._config.workspace_root_dir
                 )
-                payload = (
-                    await self._reviewer(proposal)
-                    if self._reviewer is not None
-                    else await review_repository(
-                        self._config,
-                        proposal,
-                        deadline=deadline,
-                        intent=intent,
-                        metadata=metadata,
+                try:
+                    payload = (
+                        await self._reviewer(proposal)
+                        if self._reviewer is not None
+                        else await review_repository(
+                            self._config,
+                            proposal,
+                            deadline=deadline,
+                            intent=intent,
+                            metadata=metadata,
+                        )
                     )
-                )
+                except TimeoutError:
+                    raise
+                except Exception as error:
+                    if getattr(error, "code", None) is not None:
+                        raise
+                    # A provider or sign-in failure says nothing about the
+                    # project directory, so it is not a workspace failure.
+                    raise WorkspaceError(
+                        "repository_review_failed",
+                        "Chief Architect review could not run",
+                    ) from error
                 approval = parse_init_approval(proposal, payload)
                 if asyncio.get_running_loop().time() >= deadline:
                     raise TimeoutError()
@@ -481,12 +604,17 @@ class ProjectService:
             self._snapshot["stage"] = "initializing"
 
             def initialize():
-                project = initialize_repository(proposal, approval)
+                try:
+                    project = initialize_repository(proposal, approval)
+                except PublicationInterrupted:
+                    self._initialized = True
+                    raise
                 self._initialized = True
                 return project
 
             project = await owned_io(initialize)
             await self._prepare(project, (proposal, approval))
+            await self._ready(False)
             return "Chief Architect approved setup. Project workspace and memory are ready."
         except Exception as error:
             self._failure(error)
@@ -500,13 +628,23 @@ class ProjectService:
                 self.note_cleanup_failure()
 
     def _validated_project(self):
-        project = inspect_project(self._project.root)
+        try:
+            project = inspect_project(self._project.root)
+            if project.common_git_dir is None:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured repository missing"
+                )
+            identity = _identity(project.common_git_dir)
+        except OSError:
+            raise WorkspaceError(
+                "workspace_invalid", "Configured project identity unavailable"
+            ) from None
         if (
             any(
                 getattr(project, key) != getattr(self._project, key)
                 for key in ("root", "root_identity", "common_git_dir", "project_id")
             )
-            or _identity(project.common_git_dir) != self._project_common_identity
+            or identity != self._project_common_identity
         ):
             raise WorkspaceError(
                 "workspace_invalid", "Configured project identity changed"
@@ -682,10 +820,14 @@ class ProjectService:
             self._reservation_revisions.get(lease.domain_id, 0) + 1
         )
 
-    def publish_memory(self, result):
+    def publish_memory(self, result, *, required=False):
         value = self._snapshot["memory"]
         if isinstance(result, MemorySnapshot) or result.saved:
             if value["revision"] is not None and result.revision < value["revision"]:
+                if required:
+                    raise MemoryError(
+                        "memory_unavailable", "Project notes revision regressed"
+                    )
                 return
             value.update(status="saved", revision=result.revision, error_type=None)
         else:
