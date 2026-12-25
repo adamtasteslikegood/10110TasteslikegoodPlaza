@@ -31,6 +31,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   the Chief Architect now inspects the project again first: a committed
   repository retries bootstrap with no review and no model call, and only a
   directory still without commits goes on to the Chief review.
+- If Chief setup fails once publication of `main` has started, this bridge
+  preserves the decision and blocks Prepare and Start for inspection instead
+  of treating a partial initialization as an independently committed project.
 - Prepare on a committed repository no longer replaces the original reason
   (for example `memory_unavailable`) with `repository_setup_invalid`; a retry
   reports the reason from that retry. A retry never rebinds a project whose
@@ -76,8 +79,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Rebuilt on #557 and #556 after #553 (PLZG-374) merged. #553's HUD sentence
   and QUICKSTART row for `repository_setup_invalid` told a project with commits
   to fix its earlier failure and restart; with the retry that code no longer
-  replaces the earlier one, so both now say what is left: an unusable proposal
-  on a directory without commits, or a first commit made after the bridge
+  replaces the earlier one, so both distinguish an interrupted publication,
+  an unusable proposal, and an independent first commit made after the bridge
   started, where asking again sets the project up without a review
   (`test_a_project_that_gains_its_first_commit_is_set_up_by_asking_again`).
   The assertion in `tests/domain_store_test.gd` that pinned #553's sentence

@@ -563,6 +563,7 @@ func runs_on_regression() -> void:
 	check(seed_refused.contains("Project setup failed (repository_setup_invalid)") and seed_refused.contains("no commits") and seed_refused.contains(".gitignore") and seed_refused.contains("Prepare this project"), "a refused proposal on a new project says to narrow the seed and ask again")
 	# PLZG-378: Prepare retries a committed project, so this code never sends one to a restart.
 	check(seed_refused.contains("gained its first commit") and seed_refused.contains("without a review") and not seed_refused.contains("restart the bridge"), "a project that gained commits is told to ask again, not to restart")
+	check(seed_refused.contains("unavailable after approval") and seed_refused.contains("inspection"), "an interrupted Chief publication requires inspection rather than automatic adoption")
 	# A restarted bridge can fail on a project this client saw ready. Mutation:
 	# merging across the reconnect keeps the old "saved" beside the new failure.
 	var seen = Store.new()

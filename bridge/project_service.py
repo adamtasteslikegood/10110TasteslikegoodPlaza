@@ -18,6 +18,7 @@ from bridge import project_files as files
 from bridge.domain_run_state import settle_owned
 from bridge.readiness import ReadinessService, owned_io
 from bridge.repository_setup import (
+    PublicationInterrupted,
     build_init_proposal,
     initialize_repository,
     parse_init_approval,
@@ -603,7 +604,11 @@ class ProjectService:
             self._snapshot["stage"] = "initializing"
 
             def initialize():
-                project = initialize_repository(proposal, approval)
+                try:
+                    project = initialize_repository(proposal, approval)
+                except PublicationInterrupted:
+                    self._initialized = True
+                    raise
                 self._initialized = True
                 return project
 

@@ -234,6 +234,89 @@ async def test_chief_cleanup_failure_survives_retired_setup_into_server_shutdown
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["inventory", "index", "ready", "ref_ack"])
+async def test_prepare_never_adopts_a_partially_published_chief_commit(
+    tmp_path, monkeypatch, failure
+):
+    from unittest.mock import Mock
+    from bridge import repository_setup as setup
+    from bridge.project_service import ProjectService
+    from bridge.tests.test_workspace import git
+
+    root = tmp_path / "project"
+    root.mkdir()
+    seed = root / "seed.txt"
+    seed.write_text("reviewed")
+    decisions = []
+
+    async def review(proposal):
+        decision = dict(
+            proposal_id=proposal.proposal_id,
+            digest=proposal.digest,
+            approved=True,
+            reason="Approved seed",
+        )
+        decisions.append(decision)
+        if failure == "inventory" and len(decisions) == 1:
+            seed.write_text("changed during review")
+        return decision
+
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=review,
+    )
+    await settled(service)
+    write = setup.files.atomic_replace
+    run = setup._Git.run
+
+    def fail_ready(path, data):
+        if path.suffix == ".json" and b'"state": "ready"' in data:
+            raise OSError("ready marker failed")
+        write(path, data)
+
+    def lost_reply(git, *args, **kwargs):
+        result = run(git, *args, **kwargs)
+        if args[0] == "update-ref":
+            raise OSError("lost publication acknowledgement")
+        return result
+
+    try:
+        with monkeypatch.context() as patch:
+            if failure == "index":
+                patch.setattr(
+                    setup, "_install_index", Mock(side_effect=OSError("index failed"))
+                )
+            elif failure == "ready":
+                patch.setattr(setup.files, "atomic_replace", fail_ready)
+            elif failure == "ref_ack":
+                patch.setattr(setup._Git, "run", lost_reply)
+            await service.interact_setup("systems-architect", "first")
+        assert service.snapshot()["stage"] == "failed"
+        if failure == "inventory":
+            assert not (root / ".git").exists()
+            await service.interact_setup("systems-architect", "second")
+            assert len(decisions) == 2
+            assert service.snapshot()["stage"] == "ready"
+            assert (
+                decisions[1]["proposal_id"] in service.require_memory().load().progress
+            )
+            return
+        head = git(root, "rev-parse", "HEAD")
+        output = await service.interact_setup("systems-architect", "second")
+        assert service.snapshot()["stage"] == "failed"
+        assert "inspection" in output
+        assert service.initialized and decisions == [
+            service.snapshot()["architect_decision"]
+        ]
+        assert git(root, "rev-parse", "HEAD") == head
+        assert not (root / ".git/plaza/session-memory").exists()
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
 async def test_setup_save_failure_preserves_repository_and_never_reinitializes(
     tmp_path, monkeypatch
 ):

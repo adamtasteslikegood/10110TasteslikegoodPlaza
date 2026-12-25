@@ -188,6 +188,9 @@ checkpointed and setup is ready. A timed-out review never authorizes Git.
 Declined/failed reviews need a new explicit Chief submission. Initialization and
 setup-memory failures preserve files; a successfully initialized repository is
 never initialized again to retry a failed memory save.
+If publication of the reviewed `main` ref may have begun but initialization
+failed, this bridge keeps the decision and blocks further Prepare and Start
+for operator inspection.
 
 After a bootstrap failure, `project_setup` with the Chief retries a committed
 project without review or a model call. A provider failure during review of
