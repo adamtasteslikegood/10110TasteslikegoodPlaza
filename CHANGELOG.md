@@ -17,6 +17,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — quoting the PR review redirect in a reply (PLZG-226, OFFICE-152)
+
+- The review hook still denies `gh pr view --comments` by text match and
+  now catches short bundles such as `-wc` and `-cw`. To quote that advice
+  in a `gh pr comment` or `gh pr review`, send the reply on its own with
+  `--body '...'`, `--body-file - <<'EOF'` or `--body "$(cat <<'EOF'`
+  followed by the body, `EOF` and `)"` on separate lines. The cat form
+  excludes `)` and lines ending in a backslash in the body for Bash 3.2.
+  Only whole templates qualify; a second command keeps the text check.
+  This is not a shell parser: other quoted replies may still be denied,
+  and forms such as `--comments=true` are still missed. The view check
+  and reply reminder now read the command without a pipe so an early
+  match on a long reply cannot be lost to `pipefail`.
+
 ### Fixed — a cloud run's refused push is no push error once its branch is verified to hold the clone's HEAD (PLZG-312, OFFICE-233)
 
 - When a cloud run's closing push is attempted (after a run that ends or is

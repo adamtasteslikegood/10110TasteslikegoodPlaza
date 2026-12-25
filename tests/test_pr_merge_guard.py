@@ -154,6 +154,126 @@ class MergeGuardTests(unittest.TestCase):
         self.assertIn("Use gh api instead", output["permissionDecisionReason"])
         self.assertEqual(calls, [])
 
+    def assert_view_comments_denied(self, command):
+        output, calls = self.run_hook(command)
+        self.assertEqual(output.get("permissionDecision"), "deny", output)
+        self.assertIn("Use gh api instead", output["permissionDecisionReason"])
+        self.assertEqual(calls, [])
+
+    def assert_reply_only(self, command):
+        output, calls = self.run_hook(command)
+        self.assertNotIn("permissionDecision", output)
+        self.assertIn("receiving-code-review", output["additionalContext"])
+        self.assertEqual(calls, [])
+
+    def test_view_comments_after_reply_whose_body_holds_a_quote_character(self):
+        for command in (
+            "gh pr comment 226 --body 'The \" character'"
+            ' && gh pr view 227 --comments | grep "foo"',
+            "gh pr comment 226 --body \"it's\"; gh pr view 227 -c; echo 'done'",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_quoted_false_value_for_comments_is_not_denied(self):
+        for command in (
+            'gh pr view 536 --comments="false"',
+            "gh pr view 536 --comments='false'",
+            'gh pr view 536 -c="false"',
+            'gh pr view 536 --comments="0"',
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+
+    def test_short_bundles_stop_at_a_value_taking_flag(self):
+        for flags in ("-wc", "-cw", "-wwcc", '-cR"$repo"', "-wcq .", "-ct fmt"):
+            with self.subTest(flags=flags):
+                self.assert_view_comments_denied(f"gh pr view 227 {flags}")
+        for flags in ("-w", "-Rc", "-wRc", "-tc", "-qc", "| grep -c text"):
+            with self.subTest(flags=flags):
+                self.assertEqual(self.run_hook(f"gh pr view 227 {flags}"), ({}, []))
+
+    def test_single_quoted_reply(self):
+        self.assert_reply_only(
+            "gh pr comment 226 --body 'Avoid gh pr view --comments because it is incomplete'"
+        )
+        self.assert_reply_only(
+            "gh pr review 226 --comment -b 'Avoid gh pr view 5 -cw here'"
+        )
+
+    def test_reply_from_quoted_heredoc(self):
+        self.assert_reply_only(
+            "gh pr comment 226 --body-file - <<'EOF'\nDon't use gh pr view --comments here\nEOF"
+        )
+        self.assert_reply_only(
+            "gh pr review 226 --comment -F - <<'END_1'\ngh pr view -c\nEND_1"
+        )
+
+    def test_reply_from_cat_heredoc(self):
+        self.assert_reply_only(
+            "gh pr comment 226 --body \"$(cat <<'EOF'\nDon't use gh pr view --comments here\nEOF\n)\""
+        )
+
+    def test_no_exemption_for_a_second_command(self):
+        for reply in (
+            "gh pr comment 226 --body 'Avoid gh pr view --comments here'",
+            "gh pr comment 226 --body-file - <<'EOF'\ngh pr view -c\nEOF",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\ngh pr view -c\nEOF\n)\"",
+        ):
+            with self.subTest(reply=reply):
+                self.assert_view_comments_denied(f"{reply}\ngh pr view 227 --comments")
+                self.assert_view_comments_denied(f"gh pr checks 226 && {reply}")
+        self.assert_view_comments_denied(
+            "gh pr comment 226 --body \"$(cat <<'EOF'\ntext\nEOF\n)\" && gh pr view 227 -wc"
+        )
+
+    def test_near_misses_keep_the_view_deny(self):
+        for command in (
+            'gh pr comment 226 --body "${BODY:-"See #536"}" && gh pr view 227 --comments',
+            'gh pr comment 536 --body "$(case view in view) gh pr view 227 --comments ;; esac)"',
+            "gh pr checks 536 && coproc REVIEW if gh pr view 536 --comments ; then :; fi",
+            "gh pr comment 536 -F - <<EOF\n$(gh pr view 536 --comments | cat)\nEOF",
+            "gh pr comment 536 --body-file - <\\\n<'EOF'\ndon't\nEOF\ngh pr view 227 --comments\n# '",
+            "gh pr view 536 --comments --comments=\"$(cat <<'EOF'\ntrue\nEOF\n)\"",
+            "gh pr checks 536; shopt -s nullglob; gh pr view 536 --comments --comments=*",
+            "gh pr checks 536; eval gh pr view 5 --comments",
+            "gh pr checks 536 && time -p gh pr view 536 --comments",
+            "function view { gh pr view 536 -c; }; view",
+            "coproc gh pr view 536 -c",
+            "coproc REVIEW { gh pr view 536 -c; }",
+            "example+=(\n  gh pr view -c\n)",
+            "gh pr view 536 -c > >(cat) --comments=false",
+            "gh pr checks 536 > >(gh pr view 536 -c)",
+            "gh pr view ${ref%(*} --comments",
+            "gh pr comment 226 --body 'note' && gh pr view 227 --comments",
+            "gh pr comment 226 --body-file - <<'EOF'\nEOF\ngh pr view 227 --comments\nEOF",
+            "gh pr comment 226 --body-file - <<'EOF'\ngh pr view 227 --comments",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\nEOF\ngh pr view 227 --comments\nEOF\n)\"",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\nEO\\\nF\ngh pr view 227 --comments\nEOF\n)\"",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\n) && gh pr view 227 --comments\nEOF\n)\"",
+            'gh pr comment 226 --body "$(cat <<EOF\ngh pr view 227 --comments\nEOF\n)"',
+            "gh pr comment 226 --body \"$(cat <<'EOF' | cat\ngh pr view 227 --comments\nEOF\n)\"",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\ngh pr view 227 --comments\nEOF\n) more\"",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\ngh pr view 227 --comments\nEOF\n)\" --repo $REPO",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_long_reply_and_flag_boundaries(self):
+        reply = (
+            "gh pr comment 226 --body-file - <<'EOF'\ngh pr view -c\n"
+            + "x\n" * 20000
+            + "EOF"
+        )
+        self.assert_reply_only(reply)
+        self.assert_view_comments_denied(f"{reply}\ngh pr view 227 -wc")
+        self.assert_view_comments_denied("gh pr view 536 " + " " * 62000 + "1 -wc")
+        self.assertEqual(
+            self.run_hook("gh pr view 536 2>&" + " " * 62000 + "1 -wc"), ({}, [])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

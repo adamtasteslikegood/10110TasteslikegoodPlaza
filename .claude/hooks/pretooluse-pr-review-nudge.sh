@@ -11,7 +11,9 @@
 #
 # 1. GH PR VIEW REDIRECT (deny): fires before `gh pr view --comments`.
 #    DENIES the call — it misses review-body comments and suppressed
-#    co-pilot reviews. Redirects to the `gh api` method.
+#    co-pilot reviews. Redirects to the `gh api` method. A text match,
+#    so a reply that only quotes the command is denied too, unless the
+#    whole command is one of three reply forms (PLZG-226, see below).
 #
 # 2. MERGE GUARD (deny / pass / ask): fires before `gh pr merge` and
 #    checks the PR's review threads itself (`D-031`, `PLZG-278`).
@@ -57,12 +59,73 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # ===================================================================
 
 # --- gh pr view --comments redirect (wrong tool) — DENY ---
-# Single regex so the --comments/-c flag is scoped to THIS `gh pr view`
-# invocation: `[^&|;]*` cannot cross a command separator, so a later
-# `bash -c` / `grep -c` in a compound command no longer false-positives.
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments|-c)([[:space:]]|$)'; then
+# Single regex so the flag is scoped to THIS `gh pr view` invocation:
+# `[^&|;]*` cannot cross a command separator, so a later `bash -c` /
+# `grep -c` in a compound command no longer false-positives.
+# The flag is `--comments`, or a short bundle of `w` (--web) and `c`
+# holding a `c`: `-c`, `-wc`, `-cw`. The bundle may end in `R`, `q` or
+# `t`, which take what follows as their value (`-cR"$repo"`).
+# It matches text, not a parsed command. That is deliberate (PLZG-226):
+# a pass that read the shell's grammar was tried and kept missing real
+# views, so quoting, `--comments=true` and wrappers are not interpreted.
+PV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments([[:space:]]|$)|-w*c[wc]*([Rqt;&|)[:space:]]|$))'
+
+# A reply that only QUOTES the command matches the regex as well. It is
+# let through only when the WHOLE command is one of three forms in which
+# the shell reads the body as plain text and runs nothing but the reply:
+#   gh pr comment 5 --body '...'              no `'` in the body
+#   gh pr comment 5 --body-file - <<'EOF'     the body, then a last line `EOF`
+#   gh pr comment 5 --body "$(cat <<'EOF'     the body, then `EOF`, then `)"`
+# `comment` may be `review`, `--body` may be `-b`, `--body-file` may be
+# `-F`. Before the body option come only plain words of letters, digits
+# and `_ . / : @ = -`, separated by spaces or tabs on the one line. The
+# delimiter is a name in single quotes; the first line that equals it
+# must be the end of the command (form 2) or be followed by exactly
+# `)"` (form 3). Bash 3.2 can end `$(` at a `)` in the body or join
+# lines ending in a backslash, so neither is allowed in the third form.
+# Anything else, however close, keeps the regex's verdict.
+pv_reply_form() {
+  local LC_ALL=C
+  local c="$1" nl=$'\n' first form line name
+  local head='^gh[[:blank:]]+pr[[:blank:]]+(comment|review)([[:blank:]]+[A-Za-z0-9_./:@=-]+)*[[:blank:]]+'
+  local delim="<<'([A-Za-z_][A-Za-z0-9_]*)'[[:blank:]]*\$"
+  local re_quoted="${head}(--body|-b)[[:blank:]]+'[^']*'[[:blank:]]*\$"
+  local re_stdin="${head}(--body-file|-F)[[:blank:]]+-[[:blank:]]+${delim}"
+  local re_cat="${head}(--body|-b)[[:blank:]]+\"[$][(]cat[[:blank:]]+${delim}"
+  if [[ $c =~ $re_quoted ]]; then
+    return 0
+  fi
+  case "$c" in
+    *"$nl"*) ;;
+    *) return 1 ;;
+  esac
+  first="${c%%"$nl"*}"
+  if [[ $first =~ $re_stdin ]]; then
+    form=stdin
+  elif [[ $first =~ $re_cat ]]; then
+    form=cat
+  else
+    return 1
+  fi
+  name="${BASH_REMATCH[4]}"
+  while IFS= read -r line; do
+    if [ "$line" = "$name" ]; then
+      if [ "$form" = cat ]; then
+        IFS= read -r line && [ "$line" = ')"' ] || return 1
+      fi
+      ! IFS= read -r line
+      return
+    fi
+    case "$form:$line" in
+      cat:*')'*|cat:*\\) return 1 ;;
+    esac
+  done <<<"${c#*"$nl"}"
+  return 1
+}
+
+if grep -Eq "$PV_RE" <<<"$cmd" && ! pv_reply_form "$cmd"; then
   cat <<'JSON'
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use gh api instead -- gh pr view --comments misses review-body comments and suppressed co-pilot reviews","additionalContext":"WRONG TOOL: `gh pr view --comments` only shows issue-style comments, NOT inline review comments or suppressed co-pilot reviews. Use ALL THREE gh api endpoints (add `--paginate` to each so nothing past page 1 is missed): `gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments` (inline diff comments), `gh api --paginate repos/{owner}/{repo}/issues/{number}/comments` (top-level conversation comments), and `gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews` (submitted review summaries -- prose feedback in a review `.body` with no inline comments appears in NONE of the others; check both `.body` and `.state`)."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use gh api instead -- gh pr view --comments misses review-body comments and suppressed co-pilot reviews","additionalContext":"WRONG TOOL: `gh pr view --comments` only shows issue-style comments, NOT inline review comments or suppressed co-pilot reviews. Use ALL THREE gh api endpoints (add `--paginate` to each so nothing past page 1 is missed): `gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments` (inline diff comments), `gh api --paginate repos/{owner}/{repo}/issues/{number}/comments` (top-level conversation comments), and `gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews` (submitted review summaries -- prose feedback in a review `.body` with no inline comments appears in NONE of the others; check both `.body` and `.state`). If this command only QUOTES that text in a reply, send the reply as the whole command in one of these forms, with nothing before or after it: `gh pr comment <n> --body-file - <<'EOF'` then the body, then a last line `EOF`; or `gh pr comment <n> --body '...'` with no single quote in the body."}}
 JSON
   exit 0
 fi
@@ -244,7 +307,7 @@ fi
 # ===================================================================
 
 # --- Reply nudge (gh pr comment/review) ---
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)'; then
+if grep -Eq 'gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)' <<<"$cmd"; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"You are about to post a reply to PR review feedback. Per the PR workflow rules: if you have not already this turn, invoke the superpowers:receiving-code-review skill and evaluate this feedback with technical rigor -- verify each claim against the code, then either push a fix commit or give a concrete technical rebuttal (never performative agreement, never silently ignore). End the reply with the attribution line: _Replied by Claude on Adam's behalf_"}}
 JSON
