@@ -35,8 +35,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   with the tree paused. Test-only change.
 - Not fixed here, and also failing on `dev`: `domain_transport_test` fails
   two setup-polling checks at `--fixed-fps 60`, and `domain_panel_test`
-  fails three focus and Tab-order checks at `--time-scale 8`. Neither comes
-  from the watchdog.
+  failed three focus and Tab-order checks at `--time-scale 8` in the run
+  recorded here. That list is not exhaustive: a later run on Godot 4.7.1 also
+  saw `unrelated departure preserves anchor` fail, on `dev` and on this
+  branch alike. None of these comes from the watchdog.
 
 ### Fixed — dialogue-panel test passes at low fixed frame rates and `--time-scale 8` (PLZG-363, OFFICE-308)
 
