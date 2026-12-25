@@ -10,7 +10,8 @@ import pytest_asyncio
 from bridge.config import default_config
 from bridge.domain_protocol import DomainCommandError
 from bridge.domain_session import DomainSession
-from bridge.relay_claims import RelayClaims, REF_PREFIX
+from bridge import relay_claims
+from bridge.relay_claims import RelayClaims, REF_PREFIX, RETRY_SECONDS
 from bridge.relay_work import RelayDown, RelayRefused
 from bridge.tests.domain_fakes import (
     FakeOwner,
@@ -276,6 +277,23 @@ async def claimed(tmp_path, monkeypatch):
     yield session, service, owners, work
     await session.stop()
     service.close()
+
+
+class Clock:
+    """Stands in for the time module in relay_claims; asyncio keeps the real one."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(relay_claims, "time", clock)
+    return clock
 
 
 async def run_once(session, request="run", flush=True):
@@ -621,7 +639,7 @@ async def test_a_refused_credential_at_admission_refuses_the_run(claimed):
 
 @pytest.mark.asyncio
 async def test_a_relay_down_at_admission_runs_unclaimed_and_retries_next_time(
-    claimed,
+    claimed, clock
 ):
     session, _, _, work = claimed
     await session.start()
@@ -631,9 +649,145 @@ async def test_a_relay_down_at_admission_runs_unclaimed_and_retries_next_time(
     assert session.snapshot()["work_claim"] == "lost"
     assert work.ops().count("claim") == 2
     work.down.clear()
+    clock.now += RETRY_SECONDS
     assert (await run_once(session, "two"))["status"] == "success"
     assert work.ops().count("claim") == 3
     assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+async def test_while_the_relay_stays_down_runs_in_the_wait_ask_once(claimed, clock):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.down.add("claim")
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert (await run_once(session, "two"))["status"] == "success"
+    clock.now += RETRY_SECONDS - 1
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # Start's, then one re-claim
+    assert session.snapshot()["work_claim"] == "lost"
+    clock.now += 1
+    assert (await run_once(session, "four"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # the wait is over: asked again
+    assert (await run_once(session, "five"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # and that no answer starts a new wait
+    assert "checkpoint" not in work.ops()
+
+
+@pytest.mark.asyncio
+async def test_the_wait_is_30_seconds_from_the_reclaims_no_answer(
+    claimed, clock, monkeypatch
+):
+    """The 30 s that PROTOCOL.md and both Godot notices state, not the constant."""
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+
+    def timed_out(ref, title=None, branch=None, reopen=False):
+        work.calls.append(("claim", ref, dict(branch=branch, reopen=reopen)))
+        clock.now += 10  # the client's timeout passes before there is no answer
+        raise RelayDown("no answer")
+
+    monkeypatch.setattr(work, "claim", timed_out)
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert work.ops().count("claim") == 2
+    answered = clock.now
+    clock.now = answered + 29.999
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # counted from the no answer, not the ask
+    clock.now = answered + 30
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 3  # 30 s after the no answer: asked again
+
+
+@pytest.mark.asyncio
+async def test_after_the_wait_a_returned_relay_is_claimed_and_beats_resume(
+    claimed, clock
+):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.down.add("claim")
+    assert (await run_once(session, "one"))["status"] == "success"
+    work.down.clear()
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # back, but inside the wait
+    assert session.snapshot()["work_claim"] == "lost"
+    clock.now += RETRY_SECONDS
+    beats = work.ops().count("beat")
+    assert (await run_once(session, "three"))["status"] == "success"
+    assert work.ops().count("claim") == 3
+    assert session.snapshot()["work_claim"] == "held"
+    texts = [f["text"] for op, _, f in work.calls if op == "checkpoint"]
+    assert texts == ["success (completed): Build three"]
+    async with asyncio.timeout(3):
+        while work.ops().count("beat") == beats:
+            await asyncio.sleep(0.005)
+    # Held again, the wait is gone: a claim lost now is asked for on the next Run.
+    await lose(session, work)
+    assert (await run_once(session, "four"))["status"] == "success"
+    assert work.ops().count("claim") == 4
+    await session.stop()
+    assert work.ops()[-1] == "release"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_reclaim_starts_no_wait(claimed, clock):
+    session, _, _, work = claimed
+    await session.start()
+    await lose(session, work)
+    work.refuse["claim"] = 423
+    assert (await refused_run(session, "refused"))["error_type"] == "work_claimed"
+    assert (await refused_run(session, "again"))["error_type"] == "work_claimed"
+    assert work.ops().count("claim") == 3  # each Run asked; no answer was missing
+    del work.refuse["claim"]
+    assert (await run_once(session, "after"))["status"] == "success"
+    assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        RelayRefused(403, {"error": "refused"}),
+        dict(ok=True),
+        ValueError("unexpected shape"),
+    ],
+    ids=["403", "no token", "unexpected shape"],
+)
+async def test_a_reclaim_answer_the_bridge_cannot_use_starts_no_wait(
+    claimed, clock, monkeypatch, answer
+):
+    session, _, owners, work = claimed
+    await session.start()
+    await lose(session, work)
+
+    def unusable(ref, title=None, branch=None, reopen=False):
+        work.calls.append(("claim", ref, dict(branch=branch, reopen=reopen)))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    with monkeypatch.context() as patch:
+        patch.setattr(work, "claim", unusable)
+        assert (await refused_run(session, "refused"))["error_type"] == "relay_refused"
+        assert (await refused_run(session, "again"))["error_type"] == "relay_refused"
+    assert work.ops().count("claim") == 3  # each Run asked; neither ran unclaimed
+    assert owners[0].calls == []
+    assert (await run_once(session, "after"))["status"] == "success"
+    assert session.snapshot()["work_claim"] == "held"
+
+
+@pytest.mark.asyncio
+async def test_a_relay_down_at_start_starts_no_wait(claimed, clock):
+    session, _, _, work = claimed
+    work.down.add("claim")
+    await session.start()
+    assert (await run_once(session, "one"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # Start's no-answer: the Run still asks
+    assert (await run_once(session, "two"))["status"] == "success"
+    assert work.ops().count("claim") == 2  # the Run's no-answer starts the wait
 
 
 @pytest.mark.asyncio

@@ -12,8 +12,9 @@ domain across runtimes; SQLite stays the bridge's record of the session.
 
 A relay that does not answer never stops local work: the session runs unclaimed.
 A claim live under another holder, or a refused credential, refuses Start.
-A claim lost later never interrupts the running Run; the next Run claims again
-first, and is refused alone, not the session, when another runtime holds it.
+A claim lost later never interrupts the running Run; a later Run claims again
+first (none asks in the RETRY_SECONDS after a re-claim gets no answer), and is
+refused alone, not the session, when another runtime holds it.
 """
 
 import asyncio
@@ -25,6 +26,7 @@ import re
 import socket
 import stat
 import tempfile
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -42,6 +44,10 @@ HOLDER_MAX = 200 - 13
 # most this many checkpoints wait to be sent, and Stop waits this long for them.
 QUEUE_MAX = 20
 FLUSH_SECONDS = 15.0
+# After a re-claim gets no answer, later Runs go ahead unclaimed without asking
+# for this long, so an outage costs one failed re-claim attempt per wait, not
+# one per Run.
+RETRY_SECONDS = 30.0
 # GitHub's own name rules, so the repo can't reshape the claim endpoint's path.
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 DEFAULT_SECRET_FILE = Path.home() / ".config" / "plaza" / "relay-work-secret"
@@ -194,6 +200,8 @@ class DomainClaim:
         # Set once close() stops waiting for a re-claim: nothing claimed after
         # that would be released, so no later re-claim is made or held.
         self._closed = False
+        # Monotonic time before which a re-claim is not tried (RETRY_SECONDS).
+        self._retry_at = None
         # Checkpoints go to the relay one at a time, in the order Runs finished.
         self._sending = None
         self._queued = 0
@@ -252,6 +260,7 @@ class DomainClaim:
             self._event("failure", "claimed_after_stop")
             return None
         reclaimed = self.lost
+        self._retry_at = None
         self._generation += 1
         self.held, self.lost = True, False
         # Kept for the record; the bridge does not act on it (PROTOCOL.md).
@@ -275,12 +284,15 @@ class DomainClaim:
         """Before a Run: claim again if not held, as Start did; never interrupts.
 
         Same holder, place and branch as Start. Held already: nothing to do.
-        No answer: None, and the Run goes ahead unclaimed. Held by another
-        runtime, or refused: ClaimRefused, and this Run must not start.
+        No answer: None, and the Run goes ahead unclaimed; so does every Run in
+        the RETRY_SECONDS after it, without asking. Held by another runtime, or
+        refused: ClaimRefused, and this Run must not start.
         """
         if self.held or not self._claimed_once or self._closed:
             return None
         if self._claiming is None or self._claiming.done():
+            if self._retry_at is not None and time.monotonic() < self._retry_at:
+                return None
             # Installed before any await, so a Stop that lands while the old
             # beat loop is ending still sees the re-claim and waits for it; and
             # a Stop's cancel lands on the shield, not inside _stop_beats.
@@ -291,7 +303,10 @@ class DomainClaim:
         await self._stop_beats()
         if self._closed:
             return None
-        return await self.claim(branch=self._branch, place=self._place)
+        answer = await self.claim(branch=self._branch, place=self._place)
+        if answer is None and not self._closed:
+            self._retry_at = time.monotonic() + RETRY_SECONDS
+        return answer
 
     async def _stop_beats(self):
         if self._beats is not None:
