@@ -25,6 +25,27 @@ spec-set versions, and no application release existed before `v0.1.22`.
   note write, or Stop before launch) no longer leaves it set for a later Run.
   No warning changes today; this is hardening from the review of PR #560.
 
+### Added — a test for `serve()` with relay claims on (PLZG-302, OFFICE-224)
+
+- `test_serve_builds_claims_from_the_environment_and_a_domain_holds_one` in
+  `bridge/tests/test_relay_claims.py` sets the relay variables, runs the real
+  `serve()` with a fake relay in place of `RelayWork`, and starts and stops a
+  domain through the server it builds. It checks that `RelayClaims.from_env`
+  read the environment and built one relay client; that Start answers an
+  active `domain_state` holding the claim, with one relay call by then, the
+  claim of `plaza:engineering` (written out, not built from the bridge's own
+  prefix); and that Stop answers an inactive `domain_state` with one more
+  call, the release as `paused`, before the server shuts down, so a rejected
+  Stop cannot pass on shutdown's own release. The fake listener shuts the
+  domains and the state store down even when a step fails. The test first
+  clears relay settings a developer may have exported
+  (`PR_GATE_RELAY_CLIENT_ID`, `PR_GATE_RELAY_CLIENT_SECRET`, `RELAY_RUNTIME`,
+  `RELAY_WORK_BEAT_SECONDS`), and its fake relay carries an `endpoint` as
+  `RelayWork` does. Before this, no test covered `serve()` → `BridgeServer` →
+  `DomainManager` with claims on. The test fails if `serve()` drops the claims
+  or `BridgeServer` stops passing them on. Test-only change. The owner-played
+  Godot run with claims on is still open on PLZG-302.
+
 ### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
 
 - With relay work claims on, a claim that is not held was asked for again

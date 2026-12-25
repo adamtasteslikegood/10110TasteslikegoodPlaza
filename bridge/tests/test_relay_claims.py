@@ -1154,3 +1154,85 @@ async def test_an_older_generations_replay_never_carries_the_live_claim(
         await manager.shutdown()
         await coordinator.close()
         service.close()
+
+
+@pytest.mark.asyncio
+async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
+    tmp_path, monkeypatch
+):
+    """The composition root, with claims on: environment → serve() → session."""
+    from unittest.mock import MagicMock
+
+    from bridge import server as server_module
+    from bridge.tests.test_domain_lifecycle_v2 import send
+
+    for name in (
+        "PR_GATE_RELAY_CLIENT_ID",
+        "PR_GATE_RELAY_CLIENT_SECRET",
+        "RELAY_RUNTIME",
+        "RELAY_WORK_BEAT_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("RELAY_WORK_REPO", "owner/name")
+    monkeypatch.setenv("RELAY_WORK_HOLDER", "bridge@laptop")
+    monkeypatch.setenv("RELAY_WORK_SECRET_FILE", str(tmp_path / "secret"))
+    for name, value in CREDENTIAL.items():
+        monkeypatch.setenv(name, value)
+    works = []
+
+    def relay(*args):
+        work = FakeWork()
+        work.args = args
+        work.endpoint = f"{args[0]}/v1/{args[2]}/work"
+        works.append(work)
+        return work
+
+    monkeypatch.setattr("bridge.relay_claims.RelayWork", relay)
+    monkeypatch.setattr(server_module, "load_config", lambda: default_config())
+    monkeypatch.setattr(server_module, "BridgeRecorder", MagicMock())
+    service = FakeProjectService(tmp_path)
+    monkeypatch.setattr(server_module, "ProjectService", lambda *a, **k: service)
+    monkeypatch.setattr("bridge.domain_session.DomainSDKOwner", FakeOwner)
+    seen = {}
+
+    async def drive(self, *, stop_event=None):
+        # In place of the listener: the same server, driven through its manager.
+        try:
+            await self._ensure_application_state()
+            try:
+                seen["start"] = await send(self.domains, "activate_domain")
+                seen["started"] = [list(work.calls) for work in works]
+                seen["stop"] = await send(self.domains, "deactivate_domain")
+                # Shutdown stops a live session too, so Stop's calls are kept apart.
+                seen["stopped"] = [list(work.calls) for work in works]
+            finally:
+                await self.domains.shutdown()
+        finally:
+            if self.application_state is not None:
+                await self.application_state.close()
+
+    monkeypatch.setattr(server_module.BridgeServer, "serve", drive)
+    try:
+        await server_module.serve()
+    finally:
+        service.close()
+    assert len(works) == 1, f"serve() built {len(works)} relay clients"
+    work = works[0]
+    url, headers, repo, runtime, holder, secret = work.args
+    assert (url, repo, runtime, holder) == (
+        "https://relay.test",
+        "owner/name",
+        "bridge",
+        "bridge@laptop",
+    )
+    assert headers["cf-access-token"] == "t"
+    assert secret == (tmp_path / "secret").read_text().strip()
+    ref = "plaza:engineering"
+    (started,), (stopped,) = seen["started"], seen["stopped"]
+    assert seen["start"]["type"] == "domain_state", seen["start"]
+    assert seen["start"]["state"] == "active"
+    assert seen["start"]["work_claim"] == "held"
+    assert [call[:2] for call in started] == [("claim", ref)]
+    assert seen["stop"]["type"] == "domain_state", seen["stop"]
+    assert seen["stop"]["state"] == "inactive"
+    assert stopped[len(started) :] == [("release", ref, dict(outcome="paused"))]
