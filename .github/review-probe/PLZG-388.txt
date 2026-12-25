@@ -1,3 +1,4 @@
 Throwaway probe for PLZG-388 (OFFICE-334).
 This file exists only so the Claude review workflow has a PR path to scope.
 The pull request carrying it is closed unmerged.
+Rewind step: this line was added on top of the pre-merge head and force-pushed over the dev merge.
