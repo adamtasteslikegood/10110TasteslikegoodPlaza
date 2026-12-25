@@ -25,6 +25,52 @@ spec-set versions, and no application release existed before `v0.1.22`.
   note write, or Stop before launch) no longer leaves it set for a later Run.
   No warning changes today; this is hardening from the review of PR #560.
 
+### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
+
+- With relay work claims on, a claim that is not held was asked for again
+  before every Run. When the relay did not answer, every Run made its own
+  failed re-claim attempt for as long as the outage lasted, and an attempt that
+  times out holds its Run for at least the client's 10 s socket timeout (a
+  refused connection or a 5xx can return sooner). Now a re-claim that gets no
+  answer starts a 30 s wait (`RETRY_SECONDS` in `bridge/relay_claims.py`),
+  counted from that no answer, during which Runs go ahead unclaimed without
+  asking; the first Run after it asks again. An outage now costs one failed
+  re-claim attempt per wait, not one per Run. Only no answer starts the wait: a
+  claim held elsewhere (`work_claimed`) or a refused credential
+  (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
+  and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
+  states the wait.
+- Both Godot notices now say so. The lost-claim and unclaimed notices used to
+  promise a claim check before the next Run, or before each Run; they now
+  promise it only outside the 30-second wait after an unanswered retry, and add
+  that when the relay gives no answer, Runs continue unclaimed for 30 seconds
+  before the next check, so nobody expects another holder to block a Run the
+  bridge will not ask about. The notice text is the only Godot change; the
+  wire is unchanged.
+- `bridge/tests/test_relay_claims.py` holds the 30 s as a number of its own,
+  measured from the re-claim's no answer, so the constant cannot drift from
+  what `bridge/PROTOCOL.md` and the notices say; and a re-claim refused with
+  403 or answered unusably is asked for again by the very next Run.
+  `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held and
+  rejects the old unconditional promise in either notice on both surfaces.
+
+### Changed — `bridge/relay_work.py` re-vendored from the upstream client that carries the User-Agent fix (PLZG-304, OFFICE-226)
+
+- The PLZG-303 `User-Agent` fix was already upstream in codex-pr-review-gate-cc
+  (PR #63, `ae4db1d` and `08b9108`), but the vendored file's header still named
+  PR #59 (`f10c59a`) and listed the fix as a local change "to be sent upstream".
+  The header now names main `08b9108` and lists one local change, the error
+  contract in the docstring; the `User-Agent` comment is upstream's wording. No
+  code changes in the client, so the next re-vendor keeps the fix.
+- That contract now says how `_send` sorts an answer once its body has been
+  read and decoded: a 5xx is `RelayDown` without being parsed as JSON, and below
+  500 a body that isn't JSON is `RelayRefused`. It claims nothing past that
+  step: an error raised while an error answer's body is read, or while a
+  successful answer's is decoded, still reaches the caller as it is. A test
+  through the real client sorts one HTML page by status, `RelayRefused` on 403
+  and `RelayDown` on 502, so a re-vendor that takes an HTML 5xx for a refusal
+  fails.
+
 ### Changed — the cloud runner's run start says whether it resumed (PLZG-318, OFFICE-239 item 3)
 
 - `POST /workspaces/:name/runs` answers 202 `{run, resumed}`. `resumed` says
@@ -988,9 +1034,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   running Run still finishes undisturbed, but the next Run now claims the domain
   again first, with the same holder, checkout and branch. If another runtime
   holds it, that Run is refused with `work_claimed` and the session stays up; if
-  the relay does not answer, the Run goes ahead unclaimed and the next one tries
-  again. A session whose relay did not answer at Start now also claims at its
-  first Run.
+  the relay does not answer, the Run goes ahead unclaimed and a later one tries
+  again (since PLZG-307, the first Run after a 30 s wait rather than the very
+  next one). A session whose relay did not answer at Start now also claims at
+  its first Run.
 - `domain_state` carries `work_claim` (`held`, `lost`, `unclaimed`) when claims
   are on, and both Godot surfaces show a notice for a lost or unclaimed domain.
 
@@ -1008,8 +1055,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
   relay that does not answer never stops local work. Off by default. See
-  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` is vendored
-  from codex-pr-review-gate-cc PR #59.
+  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
+  vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
+  above).
 
 ### Added — bounded SQLite application sessions (PLZG-290, implementation branch)
 
