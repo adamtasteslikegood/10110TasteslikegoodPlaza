@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Documentation — the in-flight clear says why it comes first (PLZG-337, OFFICE-258)
+
+- `DomainSession._finish_run` now carries the comment PLZG-337 deferred to the
+  next guard-evidence refresh: `_inflight` is cleared before terminal delivery
+  by the owner's ruling in PLZG-328, with a pointer to the client contract in
+  `bridge/PROTOCOL.md`. Comment only; `bridge/domain_session.py` is a guarded
+  source, so it rides this train's single evidence refresh.
+
 ### Fixed — Prepare this project retries a failed setup and keeps its cause (PLZG-378, OFFICE-323)
 
 - A failed bootstrap used to need a bridge restart. **Prepare this project** at

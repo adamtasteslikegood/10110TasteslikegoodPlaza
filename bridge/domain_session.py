@@ -899,6 +899,11 @@ class DomainSession:
             # still holds the session, so the next Run can't move the worktree
             # first. The checkpoint is filled in after the delivery attempt.
             checkpoint, _ = await settle_owned(self._claim_checkpoint(run, terminal))
+        # Cleared before the terminal is delivered, by owner ruling (PLZG-328).
+        # A fresh Run admitted from here on is accepted after this terminal on
+        # the same connection; a domain_state read, an inline rejection or a
+        # retained-request replay can still reach the client ahead of it
+        # (PROTOCOL.md, "Replay and connection admission").
         self._inflight = None
         # The reserved place is always filled, even if recording or delivery
         # raises, so a later checkpoint never waits on this one.
