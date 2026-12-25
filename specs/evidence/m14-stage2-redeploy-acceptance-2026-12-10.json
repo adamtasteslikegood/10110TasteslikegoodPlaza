@@ -65,7 +65,7 @@
       "this machine has no push access to the test repository (the bridge's git sync pushes the workspace branch from the local worktree)",
       "no relay credentials (PR_GATE_RELAY_*) for the relay claims the checks expect"
     ],
-    "record": "the plan names docs/research/cloudflare-durable-objects/stage-2.md for these checks' output; none ran, so that file is not written yet and this file is the record of the deploy until they run"
+    "record": "docs/research/cloudflare-durable-objects/stage-2.md, the file the plan names for these checks' output, lists the seven checks, each NOT RUN (written 2026-12-25)"
   },
   "cost": {
     "model_usd": 0,
