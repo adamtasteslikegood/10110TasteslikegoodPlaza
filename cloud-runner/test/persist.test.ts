@@ -230,8 +230,10 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		[tip64]: [first],
 	}
 
-	// origin's one URL, for fetch and push alike, and another repository's.
-	const originUrl = withUserinfo("x-access-token", FAKE_TOKEN)
+	// The workspace's recorded repository, which is origin's one URL for fetch
+	// and push alike; the same with a credential in it; and another repository's.
+	const originUrl = "https://github.com/o/r"
+	const credentialedUrl = withUserinfo("x-access-token", FAKE_TOKEN)
 	const mirrorUrl = "/tmp/mirror.git"
 	const urls = (fetch: string[], push: string[]) => ({
 		remote: (args: string[]): Answer => ({ exitCode: 0, stdout: (args.includes("--push") ? push : fetch).map((url) => `${url}\n`).join("") }),
@@ -245,6 +247,7 @@ describe("push, when git refuses it (PLZG-312)", () => {
 	const refused = (head: string, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, (clone: Clone) => void> = {}) => {
 		const clone: Clone = { head, fetchHead: none }
 		const sent: string[][] = []
+		const env: Record<string, Record<string, string> | undefined> = {}
 		const commitOf = (name: string) => (name === "HEAD" ? clone.head : name === "FETCH_HEAD" ? clone.fetchHead : name)
 		const answers: Record<string, (args: string[]) => Answer> = {
 			push: () => ({ exitCode: 1, stderr: refusal }),
@@ -258,40 +261,41 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		}
 		const container = {
 			running: true,
-			exec: async (command: string[]) => {
+			exec: async (command: string[], options: { env?: Record<string, string> } = {}) => {
 				const [subcommand, ...args] = command.slice(command.indexOf("git") + 1)
 				sent.push([subcommand, ...args])
+				env[subcommand] = options.env
 				const { exitCode, stdout = "", stderr = "" } = (instead[subcommand] ?? answers[subcommand])(args)
 				after[subcommand]?.(clone)
 				return { output: async () => ({ exitCode, stdout: bytes(stdout), stderr: bytes(stderr) }) }
 			},
 		} as unknown as Container
-		return { container, sent, clone }
+		return { container, sent, clone, env }
 	}
 
 	const checked = (sent: string[][]) => sent.find(([subcommand]) => subcommand === "merge-base")
 
 	it("answers the commit the branch holds, and says so", async () => {
 		const { container } = refused(first)
-		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(await push(container, originUrl, "main")).toEqual({ commit: first, alreadyOnBranch: true })
 	})
 
 	it("answers the commit it checked, not the one HEAD names once it has moved after the check", async () => {
 		const { container, clone } = refused(first, {}, { "merge-base": (c) => void (c.head = later) })
-		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(await push(container, originUrl, "main")).toEqual({ commit: first, alreadyOnBranch: true })
 		expect(clone.head).toBe(later)
 		expect(holds[tip]).not.toContain(later)
 	})
 
 	it("checks the commit HEAD named when it was read, not the name HEAD, which can move before the check", async () => {
 		const { container, sent } = refused(later, {}, { fetch: (c) => void (c.head = first) })
-		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
 	})
 
 	it("checks the tip its own fetch answered, not FETCH_HEAD, which another fetch can replace before the check", async () => {
 		const { container, sent, clone } = refused(later, {}, { fetch: (c) => void (c.fetchHead = side) })
-		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 		expect(clone.fetchHead).toBe(side)
 		expect(holds[side]).toContain(later)
 		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
@@ -300,7 +304,7 @@ describe("push, when git refuses it (PLZG-312)", () => {
 	it("keeps the push's own error, scrubbed, when HEAD cannot be resolved", async () => {
 		const unresolved = { "rev-parse": () => ({ exitCode: 128, stdout: "HEAD\n", stderr: "fatal: ambiguous argument 'HEAD': unknown revision" }) }
 		const { container } = refused(first, unresolved)
-		const answer = await push(container, "main")
+		const answer = await push(container, originUrl, "main")
 		expect(answer).toEqual({ error: refusalStored })
 		expect(JSON.stringify(answer)).not.toContain(FAKE_TOKEN)
 	})
@@ -312,7 +316,7 @@ describe("push, when git refuses it (PLZG-312)", () => {
 			},
 		}
 		const { container } = refused(first, timedOut)
-		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 	})
 
 	it.each([
@@ -334,11 +338,13 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		["origin fetches from another repository than it pushes to", urls([originUrl], [mirrorUrl])],
 		["origin has a second push URL", urls([originUrl], [originUrl, mirrorUrl])],
 		["origin has a second fetch URL", urls([originUrl, mirrorUrl], [originUrl, mirrorUrl])],
+		["origin's one URL, for fetch and push alike, is another repository's than the workspace's", urls([mirrorUrl], [mirrorUrl])],
+		["origin's one URL is the workspace's with a credential in it", urls([credentialedUrl], [credentialedUrl])],
 		["origin has no URL", urls([], [])],
 		["origin's URLs cannot be read", { remote: () => ({ exitCode: 2, stderr: "error: No such remote 'origin'" }) }],
 	])("keeps the push's own error when %s", async (_why, instead) => {
 		const { container } = refused(first, instead)
-		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 	})
 
 	it("keeps the push's own error when reading origin's URLs throws", async () => {
@@ -348,12 +354,12 @@ describe("push, when git refuses it (PLZG-312)", () => {
 			},
 		}
 		const { container } = refused(first, timedOut)
-		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 	})
 
-	it("fetches only once origin's one URL is the same for fetch and push, and never answers it", async () => {
+	it("fetches only once origin's one URL, for fetch and for push, is read as the workspace's repository", async () => {
 		const { container, sent } = refused(first)
-		const answer = await push(container, "main")
+		const answer = await push(container, originUrl, "main")
 		expect(answer).toEqual({ commit: first, alreadyOnBranch: true })
 		expect(JSON.stringify(answer)).not.toContain(FAKE_TOKEN)
 		const order = sent.map(([subcommand]) => subcommand)
@@ -362,5 +368,11 @@ describe("push, when git refuses it (PLZG-312)", () => {
 			["remote", "get-url", "--all", "origin"],
 			["remote", "get-url", "--push", "--all", "origin"],
 		])
+	})
+
+	it("reads the history as stored for the ancestry check: no replace ref, no graft file", async () => {
+		const { container, env } = refused(first)
+		expect(await push(container, originUrl, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(env["merge-base"]).toMatchObject({ GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null", HOME: "/home/agent" })
 	})
 })

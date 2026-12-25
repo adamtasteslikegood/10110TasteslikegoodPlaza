@@ -26,25 +26,28 @@ spec-set versions, and no application release existed before `v0.1.22`.
   although the run had nothing to push; the bridge then treats the cloud note
   as unsynced and can refuse a later Start (`cloud_sync_failed`). A push git
   refuses is now followed by a check, and the refusal is cleared only when the
-  check verifies it: HEAD is read once to a commit id, the branch is fetched
-  from the one URL `origin` both fetches from and pushes to, and when the tip
-  that fetch answers is that commit or has it as an ancestor the status carries
-  `pushed` (that commit) and no `pushError`; the `pushed` event says
-  `alreadyOnBranch: true`. Both ids are read once, so a HEAD or FETCH_HEAD
-  that changes during the check is never used in their place. The rule is
-  whether the branch is verified to hold the commit, not whether the run
-  committed: `pushed` may be behind the branch's tip and need not be a commit
-  the runner pushed, and a run with nothing new still ends with `pushError`
-  when the clone holds an earlier unpushed commit, when the branch was
-  rewritten so that it lost the commit, or when the check cannot verify (the
-  reads, the fetch or the ancestry check fail, or `origin` fetches from
-  another URL than it pushes to). The push's own error is then kept, with the
-  last `pushed`. A refused push can now be followed by a fetch with its own
-  5-minute limit, so routes can wait just under 11 minutes behind the two, not
-  5 (`cloud-runner/README.md`, known gaps). Container tests in
-  `cloud-runner/test-container/sync.ctest.ts`, and the moved HEAD, the
-  replaced FETCH_HEAD, the parted URLs and the failed reads with scripted git
-  in `cloud-runner/test/persist.test.ts`; not tried on the deploy.
+  check verifies it: HEAD is read once to a commit id, `origin` must fetch from
+  and push to the workspace's recorded repository and nothing else, the branch
+  is fetched, and when the tip that fetch answers is that commit or has it as
+  an ancestor (read without the clone's replace refs or graft file) the status
+  carries `pushed` (that commit) and no `pushError`; the `pushed` event says
+  `alreadyOnBranch: true`. Both ids are read once, so a HEAD or FETCH_HEAD that
+  changes during the check is never used in their place. The rule is whether
+  the branch is verified to hold the commit, not whether the run committed:
+  `pushed` may be behind the branch's tip and need not be a commit the runner
+  pushed, and a run with nothing new still ends with `pushError` when the clone
+  holds an earlier unpushed commit, when the branch was rewritten so that it
+  lost the commit, or when the check cannot verify (the reads, the fetch or the
+  ancestry check fail, or `origin` has a URL that is not the recorded
+  repository's). The push's own error is then kept, with the last `pushed`. A
+  refused push can now be followed by a fetch with its own 5-minute limit, so
+  routes can wait just under 11 minutes behind the two, not 5
+  (`cloud-runner/README.md`, known gaps). Container tests in
+  `cloud-runner/test-container/sync.ctest.ts`, and the moved HEAD, the replaced
+  FETCH_HEAD, the repointed `origin` and the failed reads with scripted git in
+  `cloud-runner/test/persist.test.ts`; not tried on the deploy. What the check
+  still trusts in the agent's clone is listed in `cloud-runner/README.md`
+  (known gaps).
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 

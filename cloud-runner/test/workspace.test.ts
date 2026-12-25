@@ -238,6 +238,7 @@ describe("Workspace stop (I3)", () => {
 		expect(status).toMatchObject({ state: "stopped" })
 		expect(fake.calls.filter((c) => c.startsWith("signal 100"))).toEqual(["signal 100 TERM", "signal 100 KILL"])
 		expect(fake.count("push work")).toBe(1)
+		expect(fake.pushedTo).toEqual([repo])
 	})
 
 	it("ends a group that ignores TERM with KILL", async () => {

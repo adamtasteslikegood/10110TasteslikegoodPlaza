@@ -132,18 +132,18 @@ type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) =>
 // when the branch on the remote already holds HEAD, as its tip or an ancestor
 // of it: another writer moved it past a commit that was already there
 // (PLZG-312). That is checked only after git exits with a refusal (a push that
-// times out throws, and is an error), with a fetch from the one URL the push
-// went to, through the same proxy, each command under its own timeout. The
-// commit answered is the one that was checked; it need not be the branch's tip.
-// Never throws.
-export async function push(container: Container, branch: string): Promise<Pushed> {
+// times out throws, and is an error), with a fetch from repo, the workspace's
+// recorded repository, through the same proxy, each command under its own
+// timeout. The commit answered is the one that was checked; it need not be the
+// branch's tip. Never throws.
+export async function push(container: Container, repo: string, branch: string): Promise<Pushed> {
 	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
 
 	try {
 		const pushed = await git(["push", "origin", `HEAD:refs/heads/${branch}`], execTimeout.push, pushEnv)
 
 		if (pushed.exitCode !== 0) {
-			const held = await headOnBranch(git, branch)
+			const held = await headOnBranch(git, repo, branch)
 			return held === undefined ? { error: pushErrorText(pushed.stderr, pushed.exitCode) } : { commit: held, alreadyOnBranch: true }
 		}
 
@@ -157,17 +157,23 @@ export async function push(container: Container, branch: string): Promise<Pushed
 
 const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
+// Git reads commits as they are stored: no replace ref and no graft file, with
+// which the clone can give a commit other parents.
+const storedHistoryEnv = { ...gitEnv, GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null" }
+
 // HEAD's commit, when the branch on the remote holds it as its tip or an
 // ancestor of it; else undefined. Both sides of the check are commit ids read
 // once: HEAD's, and the branch's tip as this fetch's own output names it. The
 // clone can change meanwhile (a process a push hook started can move HEAD, or
 // fetch something else into FETCH_HEAD), so neither name is read again. The
-// fetch must ask the repository that refused the push: origin, which is the
-// agent's to configure, must have one URL, the same for fetch and push as git
-// itself resolves them (a pushurl or a rewrite can part them). The URLs are
-// only compared, never kept. Any failure counts as no, so the push's own error
-// is the one kept.
-async function headOnBranch(git: Git, branch: string): Promise<string | undefined> {
+// fetch must ask the workspace's recorded repository: origin, which is the
+// agent's to configure (a pushurl, a rewrite, a hook of the push itself), must
+// have one URL for fetch and one for push as git itself resolves them, each
+// repo exactly. What these two reads answer is only compared, never stored or
+// logged. The ancestry check reads the history as it is stored, without the
+// clone's replace refs or graft file. Any failure counts as no, so the push's
+// own error is the one kept.
+async function headOnBranch(git: Git, repo: string, branch: string): Promise<string | undefined> {
 	try {
 		const [head, fetchUrls, pushUrls] = await Promise.all([
 			git(["rev-parse", "--verify", "HEAD"]),
@@ -176,12 +182,11 @@ async function headOnBranch(git: Git, branch: string): Promise<string | undefine
 		])
 		const commit = head.stdout.trim()
 		if (head.exitCode !== 0 || !objectId.test(commit)) return undefined
-		const url = onlyLine(fetchUrls)
-		if (url === undefined || url !== onlyLine(pushUrls)) return undefined
+		if (onlyLine(fetchUrls) !== repo || onlyLine(pushUrls) !== repo) return undefined
 		const fetched = await git(["fetch", "--porcelain", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
 		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout, commit.length) : undefined
 		if (tip === undefined) return undefined
-		const contained = await git(["merge-base", "--is-ancestor", commit, tip])
+		const contained = await git(["merge-base", "--is-ancestor", commit, tip], execTimeout.short, storedHistoryEnv)
 		return contained.exitCode === 0 ? commit : undefined
 	} catch {
 		return undefined
