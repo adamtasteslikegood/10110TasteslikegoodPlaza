@@ -14,6 +14,7 @@ const PROJECT_FAILURES := {
 	"memory_unavailable": "project notes in the repository's plaza/session-memory folder could not be read, created or saved. Check that the repository's .git directory is writable and has free space; if it does, an existing note file may be damaged, so follow the project-notes recovery steps in QUICKSTART. Then retry with Prepare this project at the Chief Architect if it is offered, or restart the bridge.",
 	"memory_capacity": "project notes reached their storage limit. Have the operator inspect the repository's plaza/session-memory folder, then retry with Prepare this project at the Chief Architect if it is offered, or restart the bridge.",
 	"memory_deadline": "project notes could not be created within the storage time limit, usually a slow disk on the first run. Retry with Prepare this project at the Chief Architect if it is offered, or restart the bridge; if it repeats, run the \"Setup: failed\" checks in QUICKSTART.",
+	"state_store_uncertain": "a recovery write could not be confirmed. Preserve the files and have the operator inspect the original project. Then use Prepare this project at the Chief Architect if offered, so the bridge can check the saved revision under the same writer lock.",
 	"timeout": "setup did not finish in time. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
 	"repository_setup_denied": "the Chief Architect declined setup. Existing files were preserved. Ask the Chief Architect again with Prepare this project, or change the project first.",
 	"repository_approval_invalid": "the Chief Architect review could not be used. Existing files were preserved. Ask the Chief Architect again with Prepare this project.",
@@ -40,7 +41,10 @@ static func setup_status(project: Dictionary) -> String:
 
 static func project_failure(project: Dictionary) -> String:
 	var code := reason_code(project.get("reason"))
-	return "Project setup failed (%s): %s" % [code, PROJECT_FAILURES.get(code, "the bridge could not finish project setup. Run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge.")]
+	var fallback := "the bridge could not finish project setup. Run the \"Setup: failed\" checks in QUICKSTART, fix the cause, then restart the bridge."
+	if code.begins_with("state_store_"):
+		fallback = "stored history could not be recovered. Preserve the files and have the operator check the original project and revision. After recovery, use Prepare this project at the Chief Architect if offered."
+	return "Project setup failed (%s): %s" % [code, PROJECT_FAILURES.get(code, fallback)]
 
 ## Observation-only guidance. Project setup and department readiness are
 ## separate; reason codes select fixed prose, never arbitrary service messages.

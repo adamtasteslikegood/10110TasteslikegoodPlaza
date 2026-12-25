@@ -588,6 +588,58 @@ async def test_prepare_reads_the_notes_directory_under_the_memory_lock(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("empty", [False, True])
+async def test_prepare_requires_active_notes_after_storage_observation(
+    tmp_path, monkeypatch, empty
+):
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    notes, original = root / ".git/plaza/session-memory", tmp_path / "original"
+    notes.parent.mkdir()
+    notes.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    await settled(server.project)
+    observe = server.project.observe_application_state
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+
+    async def replaced(view):
+        notes.rename(original)
+        if empty:
+            notes.mkdir()
+        else:
+            notes.write_text("not a directory")
+        await observe(view)
+
+    try:
+        notes.unlink()
+        with monkeypatch.context() as patch:
+            patch.setattr(server.project, "observe_application_state", replaced)
+            (refused,) = await server.dispatch(dict(request, request_id="swap"))
+        assert refused["project"]["stage"] == "failed"
+        assert refused["error_type"] == "memory_unavailable"
+        (observed,) = await server.dispatch(
+            dict(type="agent_status", agent_id="systems-architect", request_id="status")
+        )
+        assert not observed["capabilities"]["can_start"]
+        assert observed["capabilities"]["can_prepare_project"]
+        assert server.application_state_status()["error_type"] is None
+        notes.rename(tmp_path / "replacement")
+        original.rename(notes)
+        (restored,) = await server.dispatch(dict(request, request_id="restore"))
+        assert restored["project"]["stage"] == "ready"
+    finally:
+        if original.exists():
+            notes.rename(tmp_path / "replacement")
+            original.rename(notes)
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("retry", [False, True])
 async def test_uncertain_open_recovery_retains_private_writer_until_shutdown(
     tmp_path, monkeypatch, retry
@@ -632,6 +684,30 @@ async def test_uncertain_open_recovery_retains_private_writer_until_shutdown(
         assert not status["capabilities"]["can_start"]
         assert server._uncertain_owner is owner
         if retry:
+            failures = []
+            server.project._on_bootstrap_failed = failures.append
+            notes = git_dir / "plaza/session-memory"
+            notes.rename(tmp_path / "held-notes")
+            try:
+                (blocked,) = await server.dispatch(
+                    dict(
+                        type="project_setup",
+                        agent_id="systems-architect",
+                        intent="prepare",
+                        request_id="blocked",
+                    )
+                )
+                assert blocked["error_type"] == "memory_unavailable"
+                assert failures == ["memory_unavailable"]
+                assert (
+                    server.application_state_status()["error_type"]
+                    == "state_store_uncertain"
+                )
+                assert server._uncertain_owner is owner
+                with pytest.raises(StateError, match="state_store_busy"):
+                    StateImage.open(git_dir, facts.project_id)
+            finally:
+                (tmp_path / "held-notes").rename(notes)
             (recovered,) = await server.dispatch(
                 dict(
                     type="project_setup",

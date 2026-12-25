@@ -214,6 +214,9 @@ class ProjectService:
             await self._prepare_storage()
         if self._snapshot["stage"] != "failed":
             await owned_io(self._validated_project)
+            self.publish_memory(
+                await owned_io(self._memory.load, owner_run_id=self.owner_run_id)
+            )
             self._snapshot.update(stage="ready", reason=None)
         if self._on_ready is not None:
             await self._on_ready()
@@ -255,7 +258,8 @@ class ProjectService:
             try:
                 await self._ready(retry)
             except Exception as error:
-                self._failure(error)
+                if self._snapshot["stage"] != "failed":
+                    self._failure(error)
         if (
             self._snapshot["stage"] == "failed"
             and self._on_bootstrap_failed is not None

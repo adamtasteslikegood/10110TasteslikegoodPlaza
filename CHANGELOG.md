@@ -55,6 +55,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   opened keeps its coordinator and gives the replacement notes store its
   recovery exclusions. A retry still running at the response deadline reports
   preparation in progress rather than an expired review.
+- Before reporting ready, Prepare checks the active notes and run ownership
+  after storage recovery. If this attempt fails before reconciliation, it
+  reports that failure separately from any earlier storage warning. The HUD
+  directs the operator to preserve the files and use Prepare when offered.
 - A Chief review that fails without a code, such as a provider sign-in
   `ConversationFailure`, reports the new `repository_review_failed` instead of
   `workspace_invalid`. The HUD and QUICKSTART give each code the Prepare retry
