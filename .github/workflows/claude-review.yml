@@ -127,10 +127,11 @@ jobs:
             if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
               REASON=previous_head_object_unavailable
               # A fresh checkout may not contain a force-pushed-away commit.
-              # Fetch only the validated SHA, without credentials, and retain
+              # Fetch only the validated SHA, without credentials or submodule
+              # recursion (the comparisons need only the gitlink), and retain
               # the full-review fallback if the server no longer has it.
               if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-                timeout 15 git -c credential.helper= fetch --no-tags origin "$BEFORE" || true
+                timeout 15 git -c credential.helper= fetch --no-tags --no-recurse-submodules origin "$BEFORE" || true
               fi
               if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
                 if [ "$BEFORE" = "$HEAD_SHA" ]; then
@@ -140,8 +141,8 @@ jobs:
                   # including merges/rewritten history. It certifies only this push.
                   MODE=delta RANGE="$BEFORE..$HEAD_SHA" REASON=latest_push_only
                   # Merging the base in (or rebasing onto it) moves the PR's merge
-                  # base, so the net diff is mostly other PRs' work. Keep only the
-                  # paths this PR itself changes against its base, or skip.
+                  # base, so the net diff may be mostly other PRs' work. Keep only
+                  # the paths this PR itself changes against its base, or skip.
                   BASE_TIP=""
                   if [[ "${BASE_REF:-}" =~ ^[A-Za-z0-9._/-]+$ ]] &&
                     git rev-parse -q --verify "refs/remotes/origin/$BASE_REF^{commit}" > /dev/null; then
@@ -154,9 +155,10 @@ jobs:
                     NEW_FORK=$(git merge-base "$BASE_TIP" "$HEAD_SHA" || true)
                     SYNC=""
                     if [ -n "$OLD_FORK" ] && [ -n "$NEW_FORK" ] && [ "$OLD_FORK" != "$NEW_FORK" ]; then
-                      # A merge base that moved forward imported base commits; one
-                      # that moved back (a force-push dropping an earlier base merge)
-                      # removes them. Either way the push diff is mostly base work.
+                      # A merge base that moved forward imported base commits. One
+                      # that moved back dropped some: a force-push discarding an
+                      # earlier base merge, or a rebase onto an older base. The move
+                      # shows only that the push diff may include base work.
                       if git merge-base --is-ancestor "$OLD_FORK" "$NEW_FORK"; then
                         SYNC=base_sync
                       elif git merge-base --is-ancestor "$NEW_FORK" "$OLD_FORK"; then
@@ -165,18 +167,28 @@ jobs:
                     fi
                     if [ -n "$SYNC" ]; then
                       # Keep paths this PR changes against either merge base: its
-                      # work after the push, and its work the push dropped.
-                      FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
-                      PR_PATHS=$(LC_ALL=C comm -z -12 \
-                        <(git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" | LC_ALL=C sort -zu) \
-                        <({ git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA"
-                          git diff --no-renames --name-only -z "$OLD_FORK" "$BEFORE"; } | LC_ALL=C sort -zu) |
-                        jq -Rsc 'split("\u0000") | map(select(length > 0))')
-                      if [ "$PR_PATHS" = "[]" ]; then
-                        MODE=skip REASON=${SYNC}_only
+                      # work after the push, and its work the push dropped. Check
+                      # every producer: a failed diff or sort must not read as a
+                      # verified empty intersection and skip the review.
+                      if LISTS=$(mktemp -d) &&
+                        git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" > "$LISTS/push" &&
+                        git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" > "$LISTS/pr" &&
+                        git diff --no-renames --name-only -z "$OLD_FORK" "$BEFORE" >> "$LISTS/pr" &&
+                        LC_ALL=C sort -zu -o "$LISTS/push" "$LISTS/push" &&
+                        LC_ALL=C sort -zu -o "$LISTS/pr" "$LISTS/pr" &&
+                        PR_PATHS=$(LC_ALL=C comm -z -12 "$LISTS/push" "$LISTS/pr" |
+                          jq -Rsc 'split("\u0000") | map(select(length > 0))'); then
+                        FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
+                        if [ "$PR_PATHS" = "[]" ]; then
+                          MODE=skip REASON=${SYNC}_only
+                        else
+                          REASON=${SYNC}_pr_paths
+                        fi
                       else
-                        REASON=${SYNC}_pr_paths
+                        PR_PATHS="[]"
+                        echo '::warning::Could not compare PR paths for this push; keeping the unscoped latest-push delta.'
                       fi
+                      rm -rf -- "$LISTS"
                     fi
                   fi
                 fi

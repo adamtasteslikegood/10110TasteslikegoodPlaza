@@ -54,6 +54,16 @@ class ReviewScopeTests(unittest.TestCase):
         self.git("commit", "-qm", name)
         return self.git("rev-parse", "HEAD")
 
+    def has_commit(self, sha, repo=None):
+        return (
+            subprocess.run(
+                ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
+                cwd=repo or self.repo,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+
     def run_scope(self, action="synchronize", before=None, base_sha="", base_ref=""):
         script = workflow_script("scope")
         self.assertTrue(script, "workflow has no scope-selection step")
@@ -190,6 +200,7 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
         self.assertEqual(result["path_count"], "1")
         self.assertEqual(result["fork"], base)
+        self.assertEqual(result["prior_fork"], self.base)
 
     def test_mixed_push_keeps_new_pr_commits_with_merge(self):
         before = self.start_pr("pr-file")
@@ -232,6 +243,72 @@ class ReviewScopeTests(unittest.TestCase):
             (result["mode"], result["reason"]), ("delta", "base_sync_pr_paths")
         )
         self.assertEqual(json.loads(result["paths"]), ["CHANGELOG.md"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (base, self.base))
+
+    def test_rebase_dropping_a_pr_edit_keeps_that_path(self):
+        fork = self.commit("shared", "original\n")
+        self.git("checkout", "-qb", "pr", fork)
+        kept = self.commit("pr-file")
+        before = self.commit("shared", "pr edit\n")
+        base = self.advance_base(("base-only", "base"), ("shared", "base edit\n"))
+        self.git("reset", "-q", "--hard", base)
+        self.git("cherry-pick", kept)
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("diff", "--name-only", base, head), "pr-file")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_sync_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["shared"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (base, fork))
+
+    def test_selected_path_with_pathspec_magic_stays_one_literal_filename(self):
+        before = self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        name = ":(exclude)pr-file"
+        (self.repo / name).write_text("pr")
+        self.git("--literal-pathspecs", "add", name)
+        self.git("commit", "-qm", "magic name")
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_sync_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), [name])
+        scoped = ("diff", "--name-only", result["range"], "--", name)
+        self.assertEqual(self.git("--literal-pathspecs", *scoped), name)
+        self.assertIn("base-only", self.git(*scoped).splitlines())
+
+    def test_failed_path_comparison_never_reports_a_verified_empty_scope(self):
+        self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.commit("pr-after-merge")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        head = self.git("rev-parse", "HEAD")
+        tree = self.git("rev-parse", f"{base}^{{tree}}")
+        (self.repo / ".git/objects" / tree[:2] / tree[2:]).unlink()
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_failed_path_sort_never_reports_a_verified_empty_scope(self):
+        before = self.start_pr("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        head = self.git("rev-parse", "HEAD")
+        sort = self.bin / "sort"
+        sort.write_text("#!/bin/sh\nexit 1\n")
+        sort.chmod(0o755)
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
 
     def test_rewind_past_an_earlier_base_merge_keeps_only_pr_paths(self):
         self.start_pr("pr-file")
@@ -266,7 +343,8 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(result["path_count"], "0")
 
-    def test_fresh_checkout_fetches_discarded_head_for_rewind(self):
+    def push_rewind(self):
+        """Publish a PR branch with a base merge, then force-push it back."""
         self.start_pr("pr-file")
         base = self.advance_base(("base-only", "base"))
         self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
@@ -278,36 +356,89 @@ class ReviewScopeTests(unittest.TestCase):
         self.git("push", "-q", "origin", "main", "pr")
         self.git("reset", "-q", "--hard", "HEAD~2")
         self.git("push", "-q", "--force", "origin", "pr")
-        clone = self.root / "clone"
+        return base, merged, before
+
+    def fresh_clone(self, name, previous, *options):
+        """Work in a new clone of the remote that lacks the previous head."""
+        clone = self.root / name
         subprocess.run(
             [
                 "git",
+                "-c",
+                "protocol.file.allow=always",
                 "clone",
                 "-q",
                 "--no-local",
+                *options,
                 "--branch",
                 "pr",
-                str(remote),
+                str(self.root / "remote.git"),
                 str(clone),
             ],
             check=True,
         )
         self.repo = clone
-        self.assertNotEqual(
-            subprocess.run(
-                ["git", "cat-file", "-e", f"{before}^{{commit}}"],
-                cwd=clone,
-                capture_output=True,
-            ).returncode,
-            0,
-        )
+        self.assertFalse(self.has_commit(previous), "fixture expects a fresh clone")
+
+    def test_fresh_checkout_fetches_discarded_head_for_rewind(self):
+        base, merged, before = self.push_rewind()
+        self.fresh_clone("clone", before)
         result = self.run_scope(before=before, base_sha=base)
         self.assertEqual(result["reason"], "base_rewind_pr_paths")
         self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+        self.assertTrue(self.has_commit(before))
+        self.fresh_clone("second-clone", merged)
         result = self.run_scope(before=merged, base_sha=base)
         self.assertEqual(
             (result["mode"], result["reason"]), ("skip", "base_rewind_only")
         )
+        self.assertTrue(self.has_commit(merged))
+
+    def test_fresh_checkout_reviews_whole_pr_when_server_lacks_discarded_head(self):
+        base, _, _ = self.push_rewind()
+        self.git("checkout", "-q", "--detach")
+        unpushed = self.commit("never-pushed")
+        self.fresh_clone("clone", unpushed)
+        result = self.run_scope(before=unpushed, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("full", "", "previous_head_object_unavailable"),
+        )
+        self.assertFalse(self.has_commit(unpushed))
+
+    def test_previous_head_fetch_leaves_submodule_remote_alone(self):
+        allow = ("-c", "protocol.file.allow=always")
+        sub_remote = self.root / "sub.git"
+        subprocess.run(
+            ["git", "init", "--bare", "-q", "-b", "main", str(sub_remote)], check=True
+        )
+        self.git("push", "-q", str(sub_remote), "main")
+        self.git(*allow, "submodule", "--quiet", "add", sub_remote.as_uri(), "sub")
+        self.git("commit", "-qm", "add submodule")
+        base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-qb", "pr")
+        pinned = self.git("commit-tree", "-m", "pinned", f"{self.base}^{{tree}}")
+        self.git("push", "-q", str(sub_remote), f"{pinned}:refs/discarded/pinned")
+        self.git("update-index", "--cacheinfo", f"160000,{pinned},sub")
+        self.git("commit", "-qm", "bump submodule")
+        before = self.git("rev-parse", "HEAD")
+        remote = self.root / "remote.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-q", "origin", "main", "pr")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.git("push", "-q", "--force", "origin", "pr")
+        head = self.git("rev-parse", "HEAD")
+        self.fresh_clone("clone", before, "--recurse-submodules")
+        submodule = self.repo / "sub"
+        self.assertTrue(self.has_commit(self.base, submodule))
+        self.assertFalse(self.has_commit(pinned, submodule))
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["range"], result["reason"]),
+            (f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertFalse(self.has_commit(pinned, submodule))
 
     def test_rebase_onto_base_is_scoped_like_a_merge(self):
         before = self.start_pr("pr-file")
