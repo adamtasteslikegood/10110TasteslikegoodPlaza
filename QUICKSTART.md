@@ -564,7 +564,8 @@ The shipped `../.local/bridge-logs` therefore selects `.local/bridge-logs/` in t
 checkout. That directory is Git-ignored; choosing/ignoring a custom external root
 is the operator's responsibility. The committed config remains tracked.
 
-These are the keys and their built-in/shipped defaults (the `CLOUD_*` keys are in
+These are selected keys and their built-in/shipped defaults (`DOMAIN_STATE_BACKEND`
+is covered above; the `CLOUD_*` keys are in
 [`bridge/PROTOCOL.md`](bridge/PROTOCOL.md)):
 
 | Key | Default | Constraint / meaning |

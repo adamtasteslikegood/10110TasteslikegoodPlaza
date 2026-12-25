@@ -737,6 +737,116 @@ async def test_prepare_requires_active_notes_after_storage_observation(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["directory", "revision", "binding", "observation"])
+async def test_prepare_revalidates_existing_history_and_binding(
+    tmp_path, monkeypatch, fault
+):
+    from dataclasses import replace
+    import shutil
+    from unittest.mock import Mock
+    from bridge import project_service
+    from bridge.application_state import StateError
+    from bridge.config import default_config
+    from bridge.sqlite_state import initial_image
+    from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
+    from bridge.state_image import StateImage
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_state_coordinator import start
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    facts = inspect_project(root)
+    git = facts.common_git_dir
+    state = git / "plaza/application-state"
+    database = state / "state.sqlite3"
+    held = tmp_path / "held"
+    blocker = git / "plaza/session-memory"
+    blocker.parent.mkdir(mode=0o700)
+    blocker.write_text("not a directory")
+
+    async def seed():
+        other = StateCoordinator(
+            lambda: LazySQLiteStateRepository(git, facts.project_id)
+        )
+        try:
+            await other.open()
+            await other.commit(start())
+            return other.instance_id
+        finally:
+            await other.close()
+
+    if fault != "binding":
+        instance = await seed()
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+    try:
+        await settled(server.project)
+        blocker.unlink()
+        owner = server.application_state
+        if fault == "binding":
+            assert owner.instance_id is None
+            instance = await seed()
+        else:
+            assert owner.instance_id == instance
+        original = database.read_bytes()
+        if fault == "directory":
+            state.rename(held)
+            shutil.copytree(held, state)
+        elif fault == "revision":
+            database.write_bytes(initial_image(facts.project_id, instance))
+        else:
+            method = (
+                "application_state_binding"
+                if fault == "binding"
+                else "observe_application_state"
+            )
+            original_method = getattr(server.project, method)
+
+            async def transient(*args):
+                with monkeypatch.context() as patch:
+                    patch.setattr(
+                        project_service,
+                        "_identity",
+                        Mock(side_effect=OSError("stat failed")),
+                    )
+                    return await original_method(*args)
+
+        before = {p.name: p.read_bytes() for p in state.iterdir()}
+        with monkeypatch.context() as patch:
+            if fault in ("binding", "observation"):
+                patch.setattr(server.project, method, transient)
+            (failed,) = await server.dispatch(dict(request, request_id="refuse"))
+        assert failed["project"]["stage"] == "failed"
+        assert {p.name: p.read_bytes() for p in state.iterdir()} == before
+        if fault in ("binding", "observation"):
+            assert failed["error_type"] == "workspace_invalid"
+        else:
+            assert failed["error_type"] == "state_store_invalid"
+            assert not owner.admission_open
+            if fault == "directory":
+                state.rename(tmp_path / "replacement")
+                held.rename(state)
+            else:
+                database.write_bytes(original)
+        if fault != "binding":
+            with pytest.raises(StateError, match="state_store_busy"):
+                StateImage.open(git, facts.project_id)
+        (restored,) = await server.dispatch(dict(request, request_id="restore"))
+        assert restored["project"]["stage"] == "ready"
+        if fault != "binding":
+            assert server.application_state is owner
+        assert server.application_state.instance_id == instance
+        assert (
+            server.application_state.snapshot().executions[0].outcome == "interrupted"
+        )
+        assert server.application_state.admission_open
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("appeared", [False, True])
 async def test_prepare_rechecks_an_absent_image_without_creating_one(
     tmp_path, appeared

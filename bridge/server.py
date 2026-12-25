@@ -293,16 +293,17 @@ class BridgeServer:
             if (
                 self._config.domain_state_backend == "sqlite"
                 and self.application_state is not None
-                and self.application_state.instance_id is None
-                and self.application_state.admission_open
                 and not self._stopping
                 and self.project.snapshot()["stage"] == "preparing"
             ):
-                self._state_open_task = asyncio.create_task(
-                    self._open_application_state(), name="application-state-recheck"
-                )
-                await asyncio.shield(self._state_open_task)
-                return
+                if self.application_state.instance_id is not None:
+                    await self.application_state.reconcile()
+                elif self.application_state.admission_open:
+                    self._state_open_task = asyncio.create_task(
+                        self._open_application_state(), name="application-state-recheck"
+                    )
+                    await asyncio.shield(self._state_open_task)
+                    return
             observer = getattr(self.project, "observe_application_state", None)
             if self.application_state is not None and observer is not None:
                 try:

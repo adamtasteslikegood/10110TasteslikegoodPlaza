@@ -54,8 +54,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Prepare reopens storage after a failed open, except when a recovery write
   is unconfirmed. In that case the bridge keeps the writer lock, checks the
   saved revision and finishes recovery before admitting work. A store that
-  opened keeps its coordinator and gives the replacement notes store its
-  recovery exclusions. If the initial check found no SQLite image, Prepare
+  opened keeps its coordinator. Prepare validates the original directory,
+  writer, instance and revision before trusting retained history, and gives
+  the replacement notes store its recovery exclusions. If the initial check
+  found no SQLite image, Prepare
   checks again and recovers newly available history without creating an
   absent store. A retry still running at the response deadline reports
   preparation in progress rather than an expired review.

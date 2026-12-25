@@ -623,13 +623,19 @@ class ProjectService:
                 self.note_cleanup_failure()
 
     def _validated_project(self):
-        project = inspect_project(self._project.root)
+        try:
+            project = inspect_project(self._project.root)
+            identity = _identity(project.common_git_dir)
+        except OSError:
+            raise WorkspaceError(
+                "workspace_invalid", "Configured project identity unavailable"
+            ) from None
         if (
             any(
                 getattr(project, key) != getattr(self._project, key)
                 for key in ("root", "root_identity", "common_git_dir", "project_id")
             )
-            or _identity(project.common_git_dir) != self._project_common_identity
+            or identity != self._project_common_identity
         ):
             raise WorkspaceError(
                 "workspace_invalid", "Configured project identity changed"
