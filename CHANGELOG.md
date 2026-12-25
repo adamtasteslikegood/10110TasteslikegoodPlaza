@@ -23,10 +23,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
   there gave 1359 passed and 788 skipped at `901dc7d`, 781 of the skips for
   missing `--no-lazy-fetch` and 7 for missing Godot. `CLAUDE.md`'s command
   table and QUICKSTART's M12 Git requirements now say that the Git-backed
-  tests skip there, so a green run there has not exercised them. The rest
-  still run; CI, which sets `PLAZA_REQUIRE_GIT=1`, or a checkout with Git
-  2.44+ covers the skipped ones. The counts stay out of both documents: they
-  change with every test added.
+  tests skip there, so a green run there has not exercised them. Other tests
+  still run. Git 2.44+ removes the Git skip; some integration tests also need
+  Godot and an imported project. CI sets `PLAZA_REQUIRE_GIT=1`, and its Godot
+  job requires both for those tests. The counts stay out of both documents:
+  they change with every test added.
 - `CLAUDE.md` stays under its ~200-line budget: two hard-wrapped paragraphs are
   reflowed to one line each, with no wording changed.
 
