@@ -352,6 +352,31 @@ class MergeGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
 
+    def test_parenthesis_that_opens_no_subshell_is_text(self):
+        for command in (
+            'gh pr checks 536 && example=("gh" "pr" "view" "--comments")',
+            "example=(gh pr view --comments)",
+            "example+=(\n  gh pr view -c\n)",
+            "declare -a example=(gh pr view -c)",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+        for command in (
+            "example=($(gh pr view 536 -c))",
+            "example=(a b) gh pr view 536 -c",
+            "example=(a b); gh pr view 536 -c",
+            "gh pr view ${ref%(*} --comments",
+            "gh pr view ${ref%% (*} --comments",
+            "gh pr view ${ref%)*} -c",
+            "shopt -s extglob\ngh pr view +(5) -c",
+            "[[ $tool =~ ^(gh|git)$ ]] && gh pr view 536 -c",
+            "if (gh pr view 536 -c); then echo ok; fi",
+            "view() { gh pr view 536 -c; }; view",
+            "view () { gh pr view 536 -c; }; view",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
     def test_redirection_is_not_an_argument(self):
         for command in (
             "gh pr view 536 --comments=false>out",

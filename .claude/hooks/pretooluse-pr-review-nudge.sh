@@ -152,17 +152,35 @@ pv_view() {
   return 0
 }
 
-PV_WORD_END=$'[ \t\n;|&()`#\\\\\'"$<>]*'
+PV_WORD_END=$'[ \t\n;|&()`#\\\\\'"$<>}]*'
 PV_FD='^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$'
+
+# Command position: VAR=value prefixes and shell keywords, then gh.
+pv_command() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      [A-Za-z_]*=* | if | then | elif | else | do | while | until | '!' | '{' | time) shift ;;
+      gh | */gh)
+        shift
+        pv_view "$@"
+        return 0
+        ;;
+      *) return 0 ;;
+    esac
+  done
+  return 0
+}
 
 # Reads pv_s up to the terminator $1 — `)` or a backtick for a
 # substitution, empty for the whole text. A substitution is read as
 # commands of its own; the word it stands in keeps a `$` for it and goes
-# on after it.
+# on after it. With $2 set the words are text and form no command, but a
+# substitution among them still does.
 pv_scan() {
   [ "$pv_depth" -lt 32 ] || return 0
   local pv_depth=$((pv_depth + 1))
-  local end="$1" ch run rest k word="" has=0 dq=0 act redir=0 next doc=""
+  local end="$1" text="${2:-}" ch run rest word="" has=0 dq=0 act redir=0 next doc=""
+  local brace=0
   local -a words=()
   while [ "$pv_deny" -eq 0 ]; do
     # act — 1: end of word · 2: end of command · 3: end of this scan
@@ -177,6 +195,12 @@ pv_scan() {
     fi
     ch="${pv_s:0:1}"
     pv_s="${pv_s:1}"
+    # Inside an unquoted `${...}` a parenthesis is text.
+    if [ "$brace" -gt 0 ] && [[ "$ch" == [\(\)] ]]; then
+      has=2
+      word+="$ch"
+      continue
+    fi
     case "$ch" in
       '') act=3 ;;
       ' ' | $'\t') act=1 ;;
@@ -191,8 +215,21 @@ pv_scan() {
         fi
         ;;
       '(')
-        act=2
-        pv_scan ')'
+        # After text in its word `(` opens no subshell: `name=(...)` is an
+        # array literal and `+(...)` a pattern. `name()` starts a function.
+        run="${pv_s%%[! $'\t']*}"
+        if [ "$has" -ne 0 ] && [ "${pv_s:${#run}:1}" != ")" ]; then
+          word+="\$"
+          pv_scan ')' text
+        else
+          act=2
+          pv_scan ')'
+        fi
+        ;;
+      '}')
+        [ "$has" -ne 0 ] || has=1
+        word+="}"
+        [ "$brace" -eq 0 ] || brace=$((brace - 1))
         ;;
       ')')
         act=2
@@ -244,6 +281,8 @@ pv_scan() {
         if [ "${pv_s:0:1}" = "(" ]; then
           pv_s="${pv_s:1}"
           pv_scan ')'
+        elif [ "$dq${pv_s:0:1}" = "0{" ]; then
+          brace=$((brace + 1))
         elif [ "$dq${pv_s:0:1}" = "0'" ]; then
           pv_s="${pv_s:1}"
           while :; do
@@ -315,17 +354,7 @@ pv_scan() {
     fi
     [ -z "$next" ] || redir="$next"
     [ "$act" -ge 2 ] || continue
-    # Command position: VAR=value prefixes and shell keywords, then gh.
-    k=0
-    while :; do
-      case "${words[k]:-}" in
-        [A-Za-z_]*=* | if | then | elif | else | do | while | until | '!' | '{' | time) k=$((k + 1)) ;;
-        *) break ;;
-      esac
-    done
-    case "${words[k]:-}" in
-      gh | */gh) pv_view "${words[@]:k+1}" ;;
-    esac
+    [ -n "$text" ] || [ "${#words[@]}" -eq 0 ] || pv_command "${words[@]}"
     words=()
     redir=0
     [ "$act" -lt 3 ] || return 0
