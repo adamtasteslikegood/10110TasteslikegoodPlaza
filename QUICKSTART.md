@@ -278,7 +278,9 @@ checked live from the bridge yet
 ([evidence](specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)).
 The runner's caller secret was rotated on 2026-12-10. A copy saved before then
 is a wrong bearer, which the runner answers with 401: replace the file named
-below with the deployed value. That needs no new deploy. The reference is
+below with the deployed value, then restart the bridge if it is running,
+because it reads the file only at start. That needs no new deploy. The
+reference is
 [Cloud departments](bridge/PROTOCOL.md#cloud-departments-opt-in).
 
 Before a real project's token goes onto the runner's deploy, turn its test

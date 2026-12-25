@@ -21,24 +21,27 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - The development cloud runner was redeployed from `dev` at aae68c8 on
   2026-12-10 and its caller secret rotated. A copy of the caller secret saved
-  before then, including `~/.config/plaza/cloud-runner-secret`, is stale: replace
-  it with the deployed value. That file is only a copy the bridge reads, so
-  nothing is rotated locally. Rotating `RUNNER_CALLER_SECRET` on Cloudflare
-  again makes every copy stale, so do that only with every client updated in
-  the same step. The runner acceptance suite passed six of twelve checks. Every check that needs a model
-  answer failed because the AI Gateway's Anthropic account has no credit, and
-  no model cost was charged. The 412 refusal and the `sync: false` start (PLZG-331)
-  were shown on the deploy; the agent's rebase was not. The bridge checks of Task 11
-  were not run. Evidence:
-  `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
+  before then, including `~/.config/plaza/cloud-runner-secret`, is stale:
+  replace it with the deployed value and restart a bridge that is running.
+  That file is only a copy the bridge reads, at start, so nothing is rotated
+  locally. Rotating `RUNNER_CALLER_SECRET` on Cloudflare again makes every
+  copy stale, so do that only with every client updated in the same step.
+  On that first day the runner acceptance suite passed six of twelve checks.
+  Every check that needs a model answer failed because the AI Gateway's
+  Anthropic account had no credit, and no model cost was charged. The 412
+  refusal and the `sync: false` start (PLZG-331) were shown on the deploy;
+  the agent's rebase was not. The bridge checks of Task 11 were not run.
+  Evidence: `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
 - Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
   checks pass (H as before), the redeploy check passes, and Claude Code,
   started with `sync: false` and a prompt to fetch and rebase, recovers from
   a 412 and pushes both commits. The pushed history is linear: the local
   commit sits on top of the remote one, with no merge commit. Model cost was
   $0.14. The bridge checks of Task 11 are still not run.
-- `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md` and the roadmap's
-  2026-12-06 state check now carry that status instead of "not deployed".
+- `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md`, `bridge/PROTOCOL.md` and
+  the roadmap's 2026-12-06 state check now carry that status instead of "not
+  deployed". The seven bridge checks are each marked not run in
+  `docs/research/cloudflare-durable-objects/stage-2.md`.
   Cloudflare's deployment list, read on 2026-12-25, showed version `d19de094`
   (deployed 2026-12-11) still serving.
 

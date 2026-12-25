@@ -75,7 +75,7 @@
   "cleanup": {
     "live_instances_after": 0,
     "scoped_token": "revoked",
-    "caller_secret": "kept only in a mode-600 file on the thread's machine; the owner's ~/.config/plaza/cloud-runner-secret is stale and must be replaced with the deployed value (the bridge only reads that file; nothing is rotated locally). The alternative is to rotate RUNNER_CALLER_SECRET on the Worker again and give the new value to every client together"
+    "caller_secret": "kept only in a mode-600 file on the thread's machine; the owner's ~/.config/plaza/cloud-runner-secret is stale and must be replaced with the deployed value (the bridge only reads that file, once at start, so a running bridge is restarted afterwards; nothing is rotated locally). The alternative is to rotate RUNNER_CALLER_SECRET on the Worker again and give the new value to every client together"
   },
   "fallback_route_2026_12_11": {
     "context": "The owner added the AI Gateway dynamic route 'euro-backup-route-role' (deployed 2026-12-11 00:23 UTC): first anthropic claude-opus-5-5, then the fallback custom-hetnzer-euroai zai-org/GLM-5.3-Flash.",

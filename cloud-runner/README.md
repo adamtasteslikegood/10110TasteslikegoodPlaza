@@ -341,7 +341,11 @@ from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the imag
 The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
 including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works**. Nothing is rotated on
 the client: the bridge only reads that file and never creates it or writes a secret into it. Replace the stale copy
-with the value deployed now and keep the file at mode 0600. Cloudflare does not show a secret's value again once it
+with the value deployed now and keep the file at mode 0600. A bridge that is already running read the file once,
+at start, and keeps sending the old value, so restart it after the file changes; no Worker redeploy is needed.
+`.dev/caller.env` in the owner's checkout ("Where the secrets live") is a copy too. If it still holds the earlier
+value, update it before sourcing it for the commands below: the secret block would put the stale value back on the
+Worker, and `scripts/acceptance.mjs` would send it and be answered 401. Cloudflare does not show a secret's value again once it
 is put, so if the deployed value is not at hand, put a new `RUNNER_CALLER_SECRET` on the Worker ("Deploy or
 redeploy" below) and write that same value to every client in the same step; each rotation makes every earlier copy
 stale. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
