@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -24,6 +25,17 @@ def workflow_script(step_id):
                     body.append(item[10:] if item else "")
                 return "\n".join(body)
     return ""
+
+
+def workflow_prompt():
+    lines = WORKFLOW.read_text().splitlines()
+    start = lines.index("          prompt: |")
+    body = []
+    for item in lines[start + 1 :]:
+        if item and not item.startswith("            "):
+            break
+        body.append(item[12:])
+    return "\n".join(body)
 
 
 class ReviewScopeTests(unittest.TestCase):
@@ -463,6 +475,40 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "latest_push_only")
 
 
+class ReviewPromptTests(unittest.TestCase):
+    def branch(self, reason):
+        for paragraph in workflow_prompt().split("\n\n"):
+            if paragraph.startswith(f"When the scope reason is {reason},"):
+                return " ".join(paragraph.split())
+        self.fail(f"prompt has no {reason} branch")
+
+    def test_path_scoped_branches_compare_selected_paths_before_and_after(self):
+        scope = "${{ steps.scope.outputs.%s }}"
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            with self.subTest(reason=reason):
+                text = self.branch(reason)
+                self.assertIn(scope % "paths", text)
+                for revisions in (
+                    scope % "range",
+                    scope % "fork" + "..HEAD",
+                    scope % "prior_fork" + "..${{ github.event.before }}",
+                ):
+                    self.assertIn(f"diff {revisions} -- <path>", text)
+
+    def test_path_scoped_branches_treat_filenames_as_literal_untrusted_data(self):
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            with self.subTest(reason=reason):
+                text = self.branch(reason)
+                self.assertIn("untrusted filenames", text)
+                scoped = list(re.finditer("-- <path>", text))
+                self.assertGreaterEqual(len(scoped), 3)
+                for match in scoped:
+                    command = text[text.rindex("git ", 0, match.start()) : match.end()]
+                    self.assertTrue(
+                        command.startswith("git --literal-pathspecs "), command
+                    )
+
+
 class ReviewModelTests(unittest.TestCase):
     def test_only_owner_approved_reviewer_models_are_selected(self):
         script = workflow_script("pick")
@@ -751,6 +797,34 @@ class ReviewReportTests(unittest.TestCase):
         )
         self.assertIsNone(data["pr_path_count"])
         self.assertIn("unknown number of", summary)
+
+    def test_path_scope_note_claims_neither_a_review_nor_what_moved_the_base(self):
+        for reason, claim in (
+            ("base_sync_pr_paths", "may be mostly other PRs' work"),
+            ("base_rewind_pr_paths", "may remove other PRs' work"),
+        ):
+            with self.subTest(reason=reason):
+                data, summary, _ = self.run_report(
+                    SCOPE_REASON=reason,
+                    PATH_COUNT="1",
+                    AUTH_PRESENT="false",
+                    REVIEW_OUTCOME="skipped",
+                )
+                self.assertEqual(data["status"], "skipped_missing_credentials")
+                self.assertIn(claim, summary)
+                self.assertNotIn("review was limited", summary)
+                self.assertIn("paths selected for review were limited", summary)
+                self.assertIn("says whether a model review ran", summary)
+        for reason in ("base_rewind_pr_paths", "base_rewind_only"):
+            with self.subTest(reason=reason):
+                _, summary, _ = self.run_report(
+                    MODE="skip" if reason.endswith("_only") else "delta",
+                    SCOPE_REASON=reason,
+                    PATH_COUNT="0",
+                    REVIEW_OUTCOME="skipped",
+                )
+                self.assertIn("moved the PR's merge base", summary)
+                self.assertIn("or a rebase onto an older base", summary)
 
     def test_invalid_context_never_posts_comment_but_still_writes_artifacts(self):
         data, _, _ = self.run_report(PR_NUMBER="", HEAD_SHA="")
