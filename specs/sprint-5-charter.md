@@ -5,7 +5,7 @@ tier: 3
 authority: delivery
 status: HISTORICAL
 doc_set_version: 0.2.19
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC, SPEC-DRIVERS-025, SPRINT-4-CHARTER]
 enforcement: asserted
@@ -15,10 +15,20 @@ weakest_claim: The board had 114 non-Done items at the start of 2026-10-05
 
 # Sprint 5 charter — board reconciliation and doc consolidation
 
-> **The gate is frozen with the sprint.** `scripts/sprint_5_gate.py` was green at
-> the close and is expected to fail now: it compares live board and document state
-> with evidence captured then. Owner ruling, `PLZG-268`, 2026-10-07 — a closed
-> sprint's gate is a record, not a live check; its evidence is not re-stamped.
+> **The gate's close-time evidence is frozen with the sprint.** `scripts/sprint_5_gate.py`
+> was green at the close. Three of its checks compare live state with evidence
+> captured then and are expected to fail now: `t2` (open board items against that
+> day's triage rows), `t3` (the governed-document count against the limit of 19)
+> and `t4` (the governed documents against that day's cross-check manifest: a row
+> for every document, and each row's reviewed blob hash). Owner ruling,
+> `PLZG-268`, 2026-10-07 — a closed sprint's gate is a record, not a live check;
+> that evidence is not re-stamped. `t1` (the plan's stale items are still Done in
+> Jira) and `t5` (the Jira sprint holds its task tickets) are not frozen: they
+> check facts that should still hold, so a failure there is a finding. `t6` runs
+> `t1` to `t4` in order and then `scripts/validate_delivery_coordinates.py` (the
+> flow-snapshot check), and stops at the first failure. Today it stops at `t2`,
+> which is the frozen drift. A `t6` that stops at `t1` is a finding, and the
+> snapshot check, which `t6` no longer reaches, is live: run that script directly.
 
 > **HISTORICAL.** Sprint 5 is closed (Jira `completeDate` 2026-10-06T20:50Z, the
 > afternoon of 2026-10-06 PDT), with both gates green and all seven tickets in the
@@ -189,4 +199,4 @@ sprint is closed — which happens only once T6 is on `dev`. Retiring this chart
 | R2 | Bulk-close real work on the board. | Medium | Three-bucket triage (Done/Keep/Won't Do), not bulk-close. Each item reviewed individually; the non-Done set is recorded as a baseline first, so an item closed without a triage row fails T2. |
 | R3 | Surviving docs still contain state contradictions. | Medium | T4 verifies each claim against the system that owns it — git, Jira, GitHub or CI — and records which. Agreement with CLAUDE.md is not verification. |
 
-*Last updated: October 2026*
+*Last updated: December 2026*
