@@ -408,8 +408,9 @@ A half-made setting stops the bridge at startup with a configuration error.
   says it was lost (lapsed or taken over), the bridge stops beating and records
   nothing more to it; the running Run is not interrupted. The usual cause is a
   laptop sleep or a network drop longer than the lease.
-- Before each later Run is admitted, a claim that is not held (lost, or never
-  obtained because the relay did not answer at Start) is claimed again with the
+- Outside the 30 s wait described below, before each later Run is admitted, a
+  claim that is not held (lost, or never obtained because the relay did not
+  answer at Start) is claimed again with the
   same holder, checkout and branch. Claimed: the Run goes ahead, beats resume and
   its checkpoint is recorded (logged `reclaimed`, or `took_over`). Held by another
   runtime: that Run is refused with `work_claimed`, and so is a refused credential

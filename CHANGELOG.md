@@ -20,11 +20,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
 
 - With relay work claims on, a claim that is not held was asked for again
-  before every Run. When the relay did not answer, each Run waited for the
-  client's 10 s timeout for as long as the outage lasted. Now a re-claim that
-  gets no answer starts a 30 s wait (`RETRY_SECONDS` in
-  `bridge/relay_claims.py`), during which Runs go ahead unclaimed without
-  asking; the first Run after it asks again. Only no answer starts the wait: a
+  before every Run. When the relay did not answer, each Run could wait for the
+  client's 10 s timeout, for as long as the outage lasted (a refused connection
+  or a 5xx comes back sooner). Now a re-claim that gets no answer starts a
+  30 s wait (`RETRY_SECONDS` in `bridge/relay_claims.py`), counted from that
+  no answer, during which Runs go ahead unclaimed without asking; the first
+  Run after it asks again. Only no answer starts the wait: a
   claim held elsewhere (`work_claimed`) or a refused credential
   (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
   and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
@@ -35,6 +36,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
   before the next check, so nobody expects another holder to block a Run the
   bridge will not ask about. The notice text is the only Godot change; the
   wire is unchanged.
+- `bridge/tests/test_relay_claims.py` holds the 30 s as a number of its own,
+  measured from the re-claim's no answer, so the constant cannot drift from
+  what `bridge/PROTOCOL.md` and the notices say; and a re-claim refused with
+  403 or answered unusably is asked for again by the very next Run.
+  `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
