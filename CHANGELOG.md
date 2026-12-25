@@ -28,19 +28,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
   view inside `$(...)`, backticks, a subshell or after a keyword such as `if`.
 - The old regex stays as a second verdict. What it denied is still denied,
   unless the whole command is simple: plain words, quotes, escapes, `;`,
-  `&&`, `||`, `|`, newlines, redirections to a file or descriptor, and a
-  here-document with a quoted delimiter. Only there does the pass allow what
+  `&&`, `||`, `|`, newlines, redirections to a file or descriptor, a
+  here-document with a quoted delimiter, and a body written as
+  `"$(cat <<'EOF' ... EOF)"`. Only there does the pass allow what
   the regex denies: a reply that quotes the phrase, `--comments="false"`,
   `-c --comments=false` (the last assignment before `--` decides), `-- -c`,
   and a `-c` that is the value of `-R`, `-q`, `-t`, `--repo`, `--jq`,
   `--template` or `--json`. `--comments=<value>` is on only for a true
   spelling gh accepts (`1`, `t`, `T`, `true`, `TRUE`, `True`).
-- Limits: the hook is a nudge, not a security boundary. Any `$`, backtick,
-  parenthesis, brace, comment, here-string, unquoted here-document delimiter,
-  here-document on a command other than `gh`, lone `&`, leading keyword or
-  unquoted non-ASCII byte makes a command not simple, so a reply that quotes
-  the phrase beside one of them, as in `--body "$(cat <<'EOF' ...)"`, is
-  denied as before; `--body-file - <<'EOF'` is not. In a simple command
+- Limits: the hook is a nudge, not a security boundary. Any other `$`, a
+  backtick, parenthesis, brace, comment, here-string, unquoted here-document
+  delimiter, here-document on a command other than `gh`, lone `&`, leading
+  keyword or unquoted non-ASCII byte makes a command not simple, so a reply
+  that quotes the phrase beside one of them, as in `--body "$(date) ..."` or
+  `cat <<'EOF' | gh pr comment -F -`, is denied as before. In a simple command
   only a command whose own first word is `gh` is read, so a view run through
   `echo`, `xargs`, `ssh`, `sudo`, `eval`, `bash -c` or `sh -c` is not denied.
   A command over 65,536 characters is not read: the old regex alone decides.
@@ -50,8 +51,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `printf | grep -q` under `pipefail` failed when grep matched the first line
   and left (3 of 150 runs on a three-line command, every run past the pipe
   buffer). The `gh api` nudges still use that pipe.
-- Thirty-eight cases in `tests/test_pr_merge_guard.py`; 81 of their checks
-  fail on the previous hook.
+- Forty cases in `tests/test_pr_merge_guard.py`; 89 of their checks fail on
+  the previous hook.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
