@@ -767,11 +767,11 @@ the behaviour; not a claim that it has shipped.** Amends `D-035`.
 - **What is allowed.** The bridge may read the relay address and its Access
   credential from a per-user file outside the repository:
   `~/.config/plaza/relay.env`, or `relay-local.env` beside it for a local relay.
-- **When the file is in use.** When the environment does not supply the relay's
-  settings. As built in `PLZG-369`, the settings come whole from one place: the
-  environment if it names the board (`RELAY_WORK_REPO`), otherwise the file. A
-  value missing from one is not filled in from the other. A local relay always
-  reads its own file.
+- **When the file is in use.** In the default `on` mode, the board, address
+  and Access credential come together from the environment if it names a
+  board (nonblank `RELAY_WORK_REPO`), otherwise from `relay.env`. The bridge
+  does not fill gaps in those three settings from the other source. In `local`
+  mode it uses `relay-local.env` for all three.
 - **What does not change.** Credentials are still never accepted in
   `bridge/config.json`, or in a file selected by `BRIDGE_CONFIG_PATH`, and are
   never written into the effective-settings manifest. No other credential gains
