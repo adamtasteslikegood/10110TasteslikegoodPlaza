@@ -25,10 +25,10 @@ from bridge.tests.domain_fakes import (
 )
 
 SLOWDOWN = 60
-# Under unhurried_memory a Run ends by its save's 1 s deadline on the slowed
-# clock, SLOWDOWN s of real time. A wait shorter than that fails on a slow disk
-# while the save is still on time (PLZG-391); this one fails only on a Run that
-# never ends.
+# Under unhurried_memory a memory save's 1 s deadline on the slowed clock is
+# SLOWDOWN s of real time. A wait shorter than that fails on a slow disk while
+# the save is still on time (PLZG-391). Each wait below covers one save, so a
+# Run fails it only by running far past that save's deadline.
 ORDER_WAIT = SLOWDOWN + 15
 
 
@@ -191,15 +191,17 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
         packets.append(packet)
 
     async def admit_on_clear():
-        while session.snapshot()["execution_state"] == "running":
-            await asyncio.sleep(0)
+        # The first Run's save, then the next Run's begin: one wait each.
+        async with asyncio.timeout(ORDER_WAIT):
+            while session.snapshot()["execution_state"] == "running":
+                await asyncio.sleep(0)
         pending = not any(p["type"] == "domain_result" for p in packets)
-        await session.admit_query(query("next"), context=context("next"), emit=emit)
+        async with asyncio.timeout(ORDER_WAIT):
+            await session.admit_query(query("next"), context=context("next"), emit=emit)
         return pending
 
     await session.admit_query(query(), context=context(), emit=emit)
-    waiter = asyncio.ensure_future(admit_on_clear())
-    assert await asyncio.wait_for(waiter, ORDER_WAIT)
+    assert await admit_on_clear()
     await collect_until(session, packets, 2, timeout=ORDER_WAIT)
     assert [(p["type"], p["request_id"]) for p in packets] == [
         ("domain_accepted", "run"),
@@ -241,17 +243,18 @@ async def test_back_to_back_runs_reach_the_socket_in_order(unhurried_memory, set
         return state.submit(json.dumps(command), command)
 
     async def submit_on_clear():
-        while session.snapshot()["execution_state"] == "running":
-            await asyncio.sleep(0)
+        # The first Run's save, then the next Run's begin: one wait each.
+        async with asyncio.timeout(ORDER_WAIT):
+            while session.snapshot()["execution_state"] == "running":
+                await asyncio.sleep(0)
         pending = not any(p["type"] == "domain_result" for p in wire)
-        await submit(query("next"))
+        async with asyncio.timeout(ORDER_WAIT):
+            await submit(query("next"))
         return pending
 
     try:
         await submit(query())
-        assert await asyncio.wait_for(
-            asyncio.ensure_future(submit_on_clear()), ORDER_WAIT
-        )
+        assert await submit_on_clear()
         await collect_until(session, wire, 2, timeout=ORDER_WAIT)
         assert [(p["type"], p["request_id"]) for p in wire] == [
             ("domain_accepted", "run"),

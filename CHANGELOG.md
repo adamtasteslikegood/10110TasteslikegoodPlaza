@@ -27,10 +27,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
   still meet its deadline; a CI disk that stalls about a second per write
   passes 3 s. Reproduced locally by adding 1.2 s to each write: the old test
   failed the same way and its save succeeded.
-- Both wire-order tests now wait `ORDER_WAIT` (the 60 s slowed deadline plus
-  15 s) for the first Run to clear and for both terminals, so they fail only on
-  a Run that never ends. A forced hang still fails with `TimeoutError`. The
-  change is test-only; no guarded source moves.
+- Both wire-order tests now give each save they wait on its own `ORDER_WAIT`
+  (the 60 s slowed deadline plus 15 s): the first Run's save before it clears,
+  the next Run's begin during its admission, and the terminals. They fail only
+  on a save far past its deadline; a forced 8 s stall against a 5 s wait still
+  fails with `TimeoutError`. The deadline is cooperative, so a writer blocked
+  for good still holds `session.stop()` at teardown, as before. The change is
+  test-only; no guarded source moves.
 
 ### Changed — `D-045` amends `D-035`: relay settings may come from a per-user file (PLZG-386)
 
