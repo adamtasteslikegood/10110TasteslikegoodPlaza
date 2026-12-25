@@ -88,7 +88,7 @@ class AnchoredFile:
 
     def __init__(self, path, parent_fd):
         self.path, self.parent_fd = path, parent_fd
-        self.parent, self.name = path.parent, path.name
+        self.parent, self.name, self.suffix = path.parent, path.name, path.suffix
 
 
 def _parent(path):

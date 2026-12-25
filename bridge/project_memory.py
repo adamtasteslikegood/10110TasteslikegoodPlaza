@@ -321,19 +321,22 @@ class ProjectMemoryStore:
                 base = stack.enter_context(
                     files.directory(self._base, create=create, anchor=(common, git))
                 )
+                lock = files.FileLock.acquire(
+                    self._base / "memory.lock", deadline=deadline, parent_fd=base
+                )
+                stack.callback(lock.close)
                 notes = stack.enter_context(
                     files.directory(
                         self._directory, create=create, anchor=(self._base, base)
                     )
                 )
                 check()
-                lock = files.FileLock.acquire(
-                    self._base / "memory.lock", deadline=deadline, parent_fd=base
-                )
-                stack.callback(lock.close)
-                check()
                 yield check, stack
                 self._validate_binding()
+                lock.validate()
+                with files.directory(self._directory) as current:
+                    if not os.path.samestat(os.fstat(notes), os.fstat(current)):
+                        raise _error()
                 check()
         except (MemoryError, WorkspaceError):
             raise

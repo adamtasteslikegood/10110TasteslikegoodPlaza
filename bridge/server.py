@@ -114,6 +114,7 @@ class BridgeServer:
         self._recorder = recorder
         self._closed = False
         self.application_state = state_coordinator
+        self._uncertain_owner = None
         self._state_open_task = None
         self._state_error = None
         self._state_binding_invalid = False
@@ -186,21 +187,24 @@ class BridgeServer:
             observer = getattr(self.project, "observe_application_state", None)
             if observer is not None:
                 await observer(self.application_state.snapshot())
-        except (WorkspaceError, StateBindingError) as error:
-            self._state_binding_invalid = True
-            self._state_error = (
-                error.code
-                if isinstance(error, StateBindingError)
-                else "state_store_invalid"
+        except (WorkspaceError, StateError) as error:
+            self._state_binding_invalid = isinstance(
+                error, (WorkspaceError, StateBindingError)
             )
-            if self.application_state is not None:
+            self._state_error = (
+                error.code if isinstance(error, StateError) else "state_store_invalid"
+            )
+            if isinstance(error, StateError) and error.uncertain:
+                self._uncertain_owner, self.application_state = (
+                    self.application_state,
+                    None,
+                )
+            elif self._state_binding_invalid and self.application_state is not None:
                 try:
                     await self.application_state.close()
                 except Exception:
                     return
                 self.application_state = None
-        except StateError as error:
-            self._state_error = error.code
         except Exception:
             # Invalidated project facts cannot become guessed storage paths.
             self._state_error = "state_store_invalid"
@@ -211,6 +215,8 @@ class BridgeServer:
             raise WorkspaceError(
                 "workspace_invalid", "Application state binding changed"
             )
+        if self._uncertain_owner is not None:
+            raise StateError(self._state_error)
 
     async def _ensure_application_state(self):
         """Share storage opening between project preparation and dispatch."""
@@ -242,16 +248,44 @@ class BridgeServer:
             # may provide one; this is not a retry of a failed storage open.
             self._state_open_task = None
 
+    async def _resume_recovery(self):
+        """Reconcile an unconfirmed recovery write under its original writer."""
+        owner = self._uncertain_owner
+        try:
+            if await self.project.application_state_binding() is None:
+                return
+            await owner.reconcile()
+            await owner.recover(self.domains.boot_id)
+            await self.project.observe_application_state(owner.snapshot())
+        except (StateError, WorkspaceError, OSError) as error:
+            self._state_binding_invalid = isinstance(
+                error, (StateBindingError, WorkspaceError, OSError)
+            )
+            self._state_error = (
+                error.code if isinstance(error, StateError) else "state_store_invalid"
+            )
+            return
+        self._state_binding_invalid = False
+        self._state_error = None
+        self.application_state, self._uncertain_owner = owner, None
+
     async def _retry_application_state(self, generation):
         """After an explicit Prepare retry: reopen storage whose open failed.
 
         A store that opened keeps its coordinator and gives the replacement
-        notes store its recovery exclusions; a failed open is closed, then
-        opened again. Nothing here runs without a retry the player asked for.
+        notes store its recovery exclusions. An uncertain write retains writer
+        authority for reconciliation. Other failed opens can be closed and retried.
         """
         self._state_generation = generation
         if self._state_open_task is not None:
             await asyncio.shield(self._state_open_task)
+        if self._uncertain_owner is not None:
+            if not self._stopping and self.project.snapshot()["stage"] == "preparing":
+                self._state_open_task = asyncio.create_task(
+                    self._resume_recovery(), name="application-state-reconcile"
+                )
+                await asyncio.shield(self._state_open_task)
+            return
         if self._state_error is None:
             observer = getattr(self.project, "observe_application_state", None)
             if self.application_state is not None and observer is not None:
@@ -892,9 +926,10 @@ class BridgeServer:
             await _drain(task)
         if self._state_open_task is not None:
             await _drain(self._state_open_task)
-        if self.application_state is not None:
+        owner = self.application_state or self._uncertain_owner
+        if owner is not None:
             try:
-                await self.application_state.close()
+                await owner.close()
             except BaseException as error:
                 failure = failure or error
         try:

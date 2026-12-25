@@ -49,8 +49,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - Notes creation and repair use the original directory and refuse a newly
   occupied filename. A Git binding failure during SQLite recovery remains a
   setup failure, including when the final write is unconfirmed.
-- After a retry, application state whose open failed with the project is
-  closed and opened again, so Start works without a restart; a store that
+- Prepare reopens storage after a failed open, except when a recovery write
+  is unconfirmed. In that case the bridge keeps the writer lock, checks the
+  saved revision and finishes recovery before admitting work. A store that
   opened keeps its coordinator and gives the replacement notes store its
   recovery exclusions. A retry still running at the response deadline reports
   preparation in progress rather than an expired review.

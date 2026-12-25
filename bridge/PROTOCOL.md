@@ -189,6 +189,14 @@ Declined/failed reviews need a new explicit Chief submission. Initialization and
 setup-memory failures preserve files; a successfully initialized repository is
 never initialized again to retry a failed memory save.
 
+After a bootstrap failure, `project_setup` with the Chief retries a committed
+project without review or a model call. A provider failure during review of
+an uncommitted project reports `repository_review_failed`. If startup recovery
+left an unconfirmed SQLite write, the coordinator keeps the writer lock and
+remains unavailable for work. Only explicit preparation retries reconciliation
+and recovery under that lock; status requests do not. A changed binding or
+incompatible revision blocks admission.
+
 Configured extras turns checkpoint intent and supply labeled prior project notes
 outside conversation history and instruction authority. The same response may
 provide optional memory updates. Only the visible answer enters successful NPC
@@ -413,6 +421,8 @@ appends a digest of the project checkout, so two checkouts on one machine are tw
 (default 30, from 5 to 60, inside the relay's 120 s lease) and `RELAY_WORK_SECRET_FILE` (default
 `~/.config/plaza/relay-work-secret`, made once with mode 0600, so a restarted
 bridge renews its own claim at once instead of waiting for the lease to lapse).
+Use an absolute path for `RELAY_WORK_SECRET_FILE` in a settings file; `~`
+and `$HOME` are not expanded there.
 Nonempty environment values for the holder, beat interval and secret file
 override those options in either file without changing the selected board,
 address or credential.

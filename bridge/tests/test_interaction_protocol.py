@@ -537,6 +537,121 @@ async def test_prepare_cannot_overwrite_backup_notes_between_creations(
 
 
 @pytest.mark.asyncio
+async def test_prepare_reads_the_notes_directory_under_the_memory_lock(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+    from bridge import project_files
+    from bridge.config import default_config
+    from bridge.project_memory import ProjectMemoryStore
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    notes = root / ".git/plaza/session-memory"
+    notes.parent.mkdir()
+    notes.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    await settled(server.project)
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+    original = tmp_path / "original"
+    acquire = project_files.FileLock.acquire.__func__
+
+    def before_lock(cls, path, **kwargs):
+        if path.name == "memory.lock" and not original.exists():
+            notes.rename(original)
+            notes.mkdir()
+            (notes / "TODO.md").write_bytes(b"invalid replacement")
+        return acquire(cls, path, **kwargs)
+
+    try:
+        notes.unlink()
+        ProjectMemoryStore(inspect_project(root)).initialize()
+        with monkeypatch.context() as patch:
+            patch.setattr(project_files.FileLock, "acquire", classmethod(before_lock))
+            (refused,) = await server.dispatch(dict(request, request_id="swap"))
+        assert refused["project"]["stage"] == "failed"
+        assert {p.name: p.read_bytes() for p in notes.iterdir()} == {
+            "TODO.md": b"invalid replacement"
+        }
+        notes.rename(tmp_path / "retired")
+        original.rename(notes)
+        (recovered,) = await server.dispatch(dict(request, request_id="restore"))
+        assert recovered["project"]["stage"] == "ready"
+    finally:
+        if original.exists():
+            notes.rename(tmp_path / "retired")
+            original.rename(notes)
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retry", [False, True])
+async def test_uncertain_open_recovery_retains_private_writer_until_shutdown(
+    tmp_path, monkeypatch, retry
+):
+    from dataclasses import replace
+    from bridge.application_state import StateError
+    from bridge.config import default_config
+    from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
+    from bridge.state_image import StateImage
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_state_coordinator import start
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    facts = inspect_project(root)
+    git_dir = facts.common_git_dir
+    seed = StateCoordinator(
+        lambda: LazySQLiteStateRepository(git_dir, facts.project_id)
+    )
+    await seed.open()
+    await seed.commit(start())
+    await seed.close()
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    write = StateImage.replace
+
+    def unconfirmed(image, data):
+        write(image, data)
+        raise StateError("state_store_uncertain", uncertain=True)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(StateImage, "replace", unconfirmed)
+            await settled(server.project)
+        owner = server._uncertain_owner
+        assert owner is not None and not owner.admission_open
+        assert server.application_state is None
+        assert server.project.snapshot()["stage"] == "failed"
+        (status,) = await server.dispatch(
+            dict(type="agent_status", agent_id="systems-architect", request_id="status")
+        )
+        assert not status["capabilities"]["can_start"]
+        assert server._uncertain_owner is owner
+        if retry:
+            (recovered,) = await server.dispatch(
+                dict(
+                    type="project_setup",
+                    agent_id="systems-architect",
+                    intent="prepare",
+                    request_id="restore",
+                )
+            )
+            assert recovered["project"]["stage"] == "ready"
+            assert server.application_state is owner
+            assert owner.snapshot().executions[0].outcome == "interrupted"
+        with pytest.raises(StateError, match="state_store_busy"):
+            StateImage.open(git_dir, facts.project_id)
+    finally:
+        await server._shutdown()
+        server.close()
+    StateImage.open(git_dir, facts.project_id).close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("after_rename", [False, True])
 async def test_recovery_preserves_git_binding_failure_across_image_write(
     tmp_path, monkeypatch, after_rename
@@ -544,6 +659,8 @@ async def test_recovery_preserves_git_binding_failure_across_image_write(
     from dataclasses import replace
     import shutil
     from bridge.config import default_config
+    from bridge.application_state import StateError
+    from bridge.sqlite_state import initial_image
     from bridge.state_coordinator import LazySQLiteStateRepository, StateCoordinator
     from bridge.state_image import StateBindingError, StateImage
     from bridge.tests.test_project_service import settled
@@ -561,6 +678,7 @@ async def test_recovery_preserves_git_binding_failure_across_image_write(
     )
     await seed.open()
     await seed.commit(start())
+    instance_id = seed.instance_id
     blocker = git_dir / "plaza/session-memory"
     blocker.write_text("not a directory")
     server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
@@ -614,14 +732,43 @@ async def test_recovery_preserves_git_binding_failure_across_image_write(
         assert refused["error_type"] == "workspace_invalid"
         assert server.application_state is None
         assert not (backup / "plaza").exists()
+        if after_rename:
+            owner = server._uncertain_owner
+            assert owner is not None and not owner.admission_open
+            with pytest.raises(StateError, match="state_store_busy"):
+                StateImage.open(git_dir, facts.project_id)
+            git_dir.rename(original)
+            backup.rename(git_dir)
+            try:
+                (wrong,) = await server.dispatch(dict(request, request_id="wrong"))
+                assert wrong["project"]["stage"] == "failed"
+                assert not (git_dir / "plaza").exists()
+            finally:
+                git_dir.rename(backup)
+                original.rename(git_dir)
+            committed = database.read_bytes()
+            database.write_bytes(initial_image(facts.project_id, instance_id))
+            (rolled_back,) = await server.dispatch(dict(request, request_id="old"))
+            assert rolled_back["project"]["stage"] == "failed"
+            assert server.application_state is None
+            assert server._uncertain_owner is owner and not owner.admission_open
+            with pytest.raises(StateError, match="state_store_busy"):
+                StateImage.open(git_dir, facts.project_id)
+            database.write_bytes(committed)
         (recovered,) = await server.dispatch(dict(request, request_id="restore"))
         assert recovered["project"]["stage"] == "ready"
         assert (
             server.application_state.snapshot().executions[0].outcome == "interrupted"
         )
+        if after_rename:
+            assert server.application_state is owner and owner.admission_open
+            assert server._uncertain_owner is None
+            with pytest.raises(StateError, match="state_store_busy"):
+                StateImage.open(git_dir, facts.project_id)
     finally:
         await server._shutdown()
         server.close()
+    StateImage.open(git_dir, facts.project_id).close()
 
 
 @pytest.mark.asyncio
