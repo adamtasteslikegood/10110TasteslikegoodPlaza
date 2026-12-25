@@ -4,7 +4,7 @@ title: M12 — Project worktree, short-term memory and domain execution
 tier: 2
 authority: implementation
 status: ACTIVE
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [PLATFORM-DECISIONS, DESIGN-25D, BRIDGE-PLATFORM-DESIGN]

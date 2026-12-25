@@ -4,7 +4,7 @@ title: Draft roadmap — from M13–M15 to the self-building agent company
 tier: 3
 authority: derived
 status: DRAFT
-doc_set_version: 0.2.19
+doc_set_version: 0.2.20
 last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [OPERATING-COMPANY-DIRECTION, ROADMAP, BRIDGE-PLATFORM-DESIGN]

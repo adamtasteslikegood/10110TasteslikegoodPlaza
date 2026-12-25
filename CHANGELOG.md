@@ -17,6 +17,24 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — `D-045` amends `D-035`: relay settings may come from a per-user file (PLZG-386)
+
+- **Owner ruling of 2026-12-25, doc set 0.2.20.** `D-035` kept credentials in
+  existing environment bindings. `D-045` allows one more source, for the relay
+  only: the bridge may read the relay address and its Access credential from a
+  per-user file outside the repository, `~/.config/plaza/relay.env`
+  (`relay-local.env` for a local relay), when the environment does not supply
+  the relay's settings. Credentials are still never accepted in
+  `bridge/config.json` or written into the effective-settings manifest.
+- The same ruling records that the relay default is per user, not per project:
+  every bridge that user starts with that file in use claims on the one board
+  the file names and, after each Run, sends it the workspace branch, its commit
+  and a step line of at most 300 characters holding the Run's status and the
+  start of its task. `PLAZA_RELAY=off` is the opt-out.
+- Documents only. The behaviour is PLZG-369's and is not in this change; no
+  runtime behaviour changes here. `doc_set_version` goes 0.2.19 to 0.2.20
+  across the set, as `META-SPEC` §8 requires when a locked decision changes.
+
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
 - A governed document that ends with a `Doc set version:` footer must repeat its
