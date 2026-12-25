@@ -165,25 +165,31 @@ const storedHistoryEnv = { ...gitEnv, GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FIL
 // ancestor of it; else undefined. Both sides of the check are commit ids read
 // once: the commit HEAD names (HEAD can name a tag object, which only the clone
 // has, so it is peeled), and the branch's tip as this fetch's own output names
-// it. The clone can change meanwhile (a process a push hook started can move HEAD, or
-// fetch something else into FETCH_HEAD), so neither name is read again. The
+// it. HEAD is read exactly, as the id it names, and that id is what is peeled:
+// a revision lookup of the name would answer another ref called HEAD (a tag,
+// say) when HEAD itself names nothing. The clone can change meanwhile (a
+// process a push hook started can move HEAD, or fetch something else into
+// FETCH_HEAD), so neither name is read again. The
 // fetch must ask the workspace's recorded repository: origin, which is the
 // agent's to configure (a pushurl, a rewrite, a hook of the push itself), must
 // have one URL for fetch and one for push as git itself resolves them, each
 // repo exactly. What these two reads answer is only compared, never stored or
-// logged. The read of HEAD and the ancestry check read the history as it is
+// logged. The peeling and the ancestry check read the history as it is
 // stored, without the clone's replace refs or graft file. Any failure counts as
 // no, so the push's own error is the one kept.
 async function headOnBranch(git: Git, repo: string, branch: string): Promise<string | undefined> {
 	try {
-		const [head, fetchUrls, pushUrls] = await Promise.all([
-			git(["rev-parse", "--verify", "HEAD^{commit}"], execTimeout.short, storedHistoryEnv),
+		const [exact, fetchUrls, pushUrls] = await Promise.all([
+			git(["show-ref", "--verify", "--hash", "HEAD"]),
 			git(["remote", "get-url", "--all", "origin"]),
 			git(["remote", "get-url", "--push", "--all", "origin"]),
 		])
+		const named = exact.stdout.trim()
+		if (exact.exitCode !== 0 || !objectId.test(named)) return undefined
+		if (onlyLine(fetchUrls) !== repo || onlyLine(pushUrls) !== repo) return undefined
+		const head = await git(["rev-parse", "--verify", `${named}^{commit}`], execTimeout.short, storedHistoryEnv)
 		const commit = head.stdout.trim()
 		if (head.exitCode !== 0 || !objectId.test(commit)) return undefined
-		if (onlyLine(fetchUrls) !== repo || onlyLine(pushUrls) !== repo) return undefined
 		const fetched = await git(["fetch", "--porcelain", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
 		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout, commit.length) : undefined
 		if (tip === undefined) return undefined

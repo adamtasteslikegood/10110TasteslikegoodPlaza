@@ -319,6 +319,26 @@ describe("push", () => {
 		}
 	})
 
+	it("answers the push's own error when HEAD names nothing and a tag called HEAD names a commit the branch holds (PLZG-312)", async () => {
+		const local = await levelled()
+		const moved = await pushedFromOutside("past-the-tag-called-head")
+		expect((await inClone(`git update-ref refs/tags/HEAD ${local} && git checkout -q --orphan unborn`)).exitCode).toBe(0)
+
+		try {
+			expect((await inClone("git symbolic-ref HEAD")).stdout.trim()).toBe("refs/heads/unborn")
+			expect((await inClone("git show-ref --verify --hash HEAD")).exitCode).not.toBe(0)
+			expect((await inClone("git rev-parse --verify 'HEAD^{commit}'")).stdout.trim()).toBe(local)
+			const answer = await push(container, origin, "main")
+			expect(answer).toHaveProperty("error")
+			expect((answer as { error: string }).error).toMatch(/rejected|fetch first/)
+			expect(answer).not.toHaveProperty("alreadyOnBranch")
+			expect((await agentSh(`git --git-dir=${origin} merge-base --is-ancestor ${local} ${moved}`)).exitCode).toBe(0)
+			expect(await remoteTip()).toBe(moved)
+		} finally {
+			expect((await inClone("git symbolic-ref HEAD refs/heads/main && git tag -d HEAD")).exitCode).toBe(0)
+		}
+	})
+
 	it("answers the push's own error when the fetch fails too, and has tried it (PLZG-312)", async () => {
 		const unreachable = "http://127.0.0.1:9/none.git"
 		await levelled()

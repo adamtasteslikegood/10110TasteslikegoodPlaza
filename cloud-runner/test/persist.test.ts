@@ -244,22 +244,27 @@ describe("push, when git refuses it (PLZG-312)", () => {
 
 	// A clone whose push git refuses. HEAD is clone.head; origin has one URL; a
 	// fetch of the branch answers `tip` as git's --porcelain does and leaves it
-	// in FETCH_HEAD. rev-parse and merge-base answer as git does, for the names
-	// or the commits they are given. `instead` answers a subcommand itself, and
-	// `after` runs once one has answered.
+	// in FETCH_HEAD. show-ref answers the id HEAD names; rev-parse and merge-base
+	// answer as git does, for the names or the commits they are given. `instead`
+	// answers a subcommand itself, and `after` runs once one has answered.
 	const refused = (head: string, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, (clone: Clone) => void> = {}) => {
 		const clone: Clone = { head, fetchHead: none }
 		const sent: string[][] = []
 		const env: Record<string, Record<string, string> | undefined> = {}
 		const objectOf = (name: string) => (name === "HEAD" ? (clone.tag ?? clone.head) : name === "FETCH_HEAD" ? clone.fetchHead : name)
 		const commitOf = (name: string) => (name === "HEAD^{commit}" || objectOf(name) === clone.tag ? clone.head : objectOf(name))
+		const peeled = "^{commit}"
 		const answers: Record<string, (args: string[]) => Answer> = {
 			push: () => ({ exitCode: 1, stderr: refusal }),
 			fetch: () => {
 				clone.fetchHead = tip
 				return { exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n  ${first} ${tip} refs/remotes/origin/main\n` }
 			},
-			"rev-parse": (args) => ({ exitCode: 0, stdout: `${args.at(-1) === "HEAD^{commit}" ? clone.head : objectOf(args.at(-1) ?? "")}\n` }),
+			"show-ref": () => ({ exitCode: 0, stdout: `${objectOf("HEAD")}\n` }),
+			"rev-parse": (args) => {
+				const name = args.at(-1) ?? ""
+				return { exitCode: 0, stdout: `${name.endsWith(peeled) ? commitOf(name.slice(0, -peeled.length)) : objectOf(name)}\n` }
+			},
 			...urls([originUrl], [originUrl]),
 			"merge-base": (args) => ({ exitCode: (holds[commitOf(args[2])] ?? []).includes(commitOf(args[1])) ? 0 : 1 }),
 		}
@@ -309,8 +314,38 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		const { container, sent, clone, env } = refused(first)
 		clone.tag = "e".repeat(40)
 		expect(await push(container, originUrl, "main")).toEqual({ commit: first, alreadyOnBranch: true })
-		expect(sent.find(([subcommand]) => subcommand === "rev-parse")).toEqual(["rev-parse", "--verify", "HEAD^{commit}"])
+		expect(sent.find(([subcommand]) => subcommand === "show-ref")).toEqual(["show-ref", "--verify", "--hash", "HEAD"])
+		expect(sent.find(([subcommand]) => subcommand === "rev-parse")).toEqual(["rev-parse", "--verify", `${clone.tag}^{commit}`])
 		expect(env["rev-parse"]).toMatchObject({ GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null", HOME: "/home/agent" })
+	})
+
+	it("keeps the push's own error when HEAD names nothing and another ref called HEAD names a commit the branch holds", async () => {
+		const unborn = {
+			"show-ref": () => ({ exitCode: 128, stderr: "fatal: 'HEAD' - not a valid ref" }),
+			"rev-parse": () => ({ exitCode: 0, stdout: `${first}\n` }),
+		}
+		const { container, sent } = refused(first, unborn)
+		expect(holds[tip]).toContain(first)
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
+		expect(sent.map(([subcommand]) => subcommand)).not.toContain("rev-parse")
+		expect(checked(sent)).toBeUndefined()
+	})
+
+	it("peels the id HEAD named when it was read, not the name HEAD, which a lookup can answer otherwise by then", async () => {
+		const { container, sent } = refused(later, {}, { "show-ref": (c) => void (c.head = first) })
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
+		expect(sent.filter(([subcommand]) => subcommand === "rev-parse")).toEqual([["rev-parse", "--verify", `${later}^{commit}`]])
+		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
+	})
+
+	it("keeps the push's own error when reading HEAD exactly throws", async () => {
+		const timedOut = {
+			"show-ref": (): Answer => {
+				throw new Error("git show-ref timed out after 30 s")
+			},
+		}
+		const { container } = refused(first, timedOut)
+		expect(await push(container, originUrl, "main")).toEqual({ error: refusalStored })
 	})
 
 	it("keeps the push's own error, scrubbed, when HEAD cannot be resolved", async () => {
@@ -344,6 +379,13 @@ describe("push, when git refuses it (PLZG-312)", () => {
 		["the fetch's ids are SHA-256's and HEAD's is not", { fetch: () => ({ exitCode: 0, stdout: `* ${"0".repeat(64)} ${tip64} FETCH_HEAD\n` }) }],
 		["the fetch's ids are of no id's width", { fetch: () => ({ exitCode: 0, stdout: `* ${"0".repeat(50)} ${tip50} FETCH_HEAD\n` }) }],
 		["HEAD's id is of no id's width", { "rev-parse": () => ({ exitCode: 0, stdout: `${first50}\n` }) }],
+		["the exact read of HEAD fails", { "show-ref": () => ({ exitCode: 128, stderr: "fatal: 'HEAD' - not a valid ref" }) }],
+		["the exact read of HEAD fails and still writes an id", { "show-ref": () => ({ exitCode: 1, stdout: `${first}\n` }) }],
+		["the exact read of HEAD answers a name, not an id", { "show-ref": () => ({ exitCode: 0, stdout: "HEAD\n" }) }],
+		["the exact read of HEAD answers an id and the ref's name", { "show-ref": () => ({ exitCode: 0, stdout: `${first} HEAD\n` }) }],
+		["the exact read of HEAD answers two ids", { "show-ref": () => ({ exitCode: 0, stdout: `${first}\n${first}\n` }) }],
+		["the exact read of HEAD answers an id of no id's width", { "show-ref": () => ({ exitCode: 0, stdout: `${first50}\n` }) }],
+		["the exact read of HEAD answers nothing", { "show-ref": () => ({ exitCode: 0, stdout: "" }) }],
 		["the branch lacks the commit", { "merge-base": () => ({ exitCode: 1 }) }],
 		["the check itself fails", { "merge-base": () => ({ exitCode: 128, stderr: "fatal: Not a valid object name" }) }],
 		["origin pushes to another repository than it fetches from", urls([mirrorUrl], [originUrl])],

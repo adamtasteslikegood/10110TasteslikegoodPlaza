@@ -41,7 +41,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   ancestry check fail, or `origin` has a URL that is not the recorded
   repository's). The push's own error is then kept, with the last `pushed`. A
   refused push can now be followed by a fetch with its own 5-minute limit, so
-  routes can wait just under 11 minutes behind the two, not 5
+  routes can wait just under 11 and a half minutes behind the two, not 5
   (`cloud-runner/README.md`, known gaps). Container tests in
   `cloud-runner/test-container/sync.ctest.ts`, and the moved HEAD, the replaced
   FETCH_HEAD, the repointed `origin` and the failed reads with scripted git in
