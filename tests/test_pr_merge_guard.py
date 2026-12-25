@@ -370,6 +370,42 @@ class MergeGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
 
+    def test_flag_after_a_redirection_operator_is_still_read(self):
+        for command in (
+            "gh pr view 536 &>log --comments",
+            "gh pr view 536 &>>log -c",
+            "gh pr view 536 2>&- --comments",
+            "gh pr view 536 <&- -c",
+            "gh pr view 536 >&2 -c",
+            "gh pr view 536 >|out -c",
+            "gh pr view 536 >&--c",
+            "gh pr view 536 > >(cat) --comments",
+            "gh pr view 536 --jq <(echo .title) -c",
+            'gh pr view 536 --jq "1">out -c',
+            "{log}>out gh pr view 536 -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        for command in (
+            "gh pr view 536 -c &>log --comments=false",
+            "gh pr view 536 -c 2>&- --comments=false",
+            "gh pr view 536 -c > >(cat) --comments=false",
+            "gh pr view 536 &>-c",
+            "gh pr view 536 >&-c",
+            "gh pr view 536 <<<-c",
+            "gh pr view 536 --jq 1>out -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
+    def test_view_comments_in_process_substitution_is_denied(self):
+        for command in (
+            "gh pr checks 536 > >(gh pr view 536 -c)",
+            "diff <(gh pr view 5 --comments) <(gh pr view 6)",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
     def test_view_comments_after_here_document_is_denied(self):
         for command in (
             "gh pr comment 536 -F - <<'END BODY'\nsafe\nEND BODY\n"

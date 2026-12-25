@@ -147,6 +147,7 @@ pv_view() {
 }
 
 PV_WORD_END=$'[ \t\n;|&()`#\\\\\'"$<>]*'
+PV_FD='^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$'
 
 # Reads pv_s up to the terminator $1 — `)` or a backtick for a
 # substitution, empty for the whole text. A substitution is read as
@@ -158,6 +159,7 @@ pv_scan() {
   local -a words=()
   while [ "$pv_deny" -eq 0 ]; do
     # act — 1: end of word · 2: end of command · 3: end of this scan
+    # has — 0: no word · 1: unquoted text only · 2: a quoted or expanded part
     act=0
     next=""
     # Inside double quotes only `"`, `\`, `$` and a backtick are special.
@@ -171,7 +173,16 @@ pv_scan() {
     case "$ch" in
       '') act=3 ;;
       ' ' | $'\t') act=1 ;;
-      $'\n' | ';' | '|' | '&') act=2 ;;
+      $'\n' | ';' | '|') act=2 ;;
+      '&')
+        act=2
+        if [ "${pv_s:0:1}" = ">" ]; then
+          act=1
+          pv_s="${pv_s#>}"
+          pv_s="${pv_s#>}"
+          next=1
+        fi
+        ;;
       '(')
         act=2
         pv_scan ')'
@@ -184,23 +195,23 @@ pv_scan() {
         if [ "$end" = '`' ]; then
           act=3
         else
-          has=1
+          has=2
           pv_scan '`'
         fi
         ;;
       '#')
-        if [ "$has" -eq 1 ]; then
+        if [ "$has" -ne 0 ]; then
           word+="#"
         else
           pv_s="${pv_s#"${pv_s%%$'\n'*}"}"
         fi
         ;;
       '"')
-        has=1
+        has=2
         dq=$((1 - dq))
         ;;
       "'")
-        has=1
+        has=2
         run="${pv_s%%\'*}"
         word+="$run"
         pv_s="${pv_s:${#run}+1}"
@@ -213,14 +224,14 @@ pv_scan() {
           pv_s="${pv_s:1}"
           if [ "$ch" != $'\n' ]; then
             word+="$ch"
-            has=1
+            has=2
           fi
         fi
         ;;
       '$')
         # The word keeps the `$`, so what the shell would put there is
         # never read as a flag or as a boolean. `$'...'` is skipped whole.
-        has=1
+        has=2
         word+="\$"
         if [ "${pv_s:0:1}" = "(" ]; then
           pv_s="${pv_s:1}"
@@ -236,21 +247,46 @@ pv_scan() {
         fi
         ;;
       '<' | '>')
-        # A redirection ends the word, or takes it when it is the
-        # descriptor number. The operand that follows is no argument; for
-        # `<<` and `<<-` it is the here-document delimiter.
-        act=1
-        [[ "$word" == *[!0-9]* ]] || has=0
-        run="${pv_s%%[!<>&|-]*}"
-        pv_s="${pv_s:${#run}}"
-        case "$ch$run" in
-          '<<') next="+" ;;
-          '<<-') next="-" ;;
-          *) next=1 ;;
-        esac
+        if [ "${pv_s:0:1}" = "(" ]; then
+          # A process substitution is part of its word, as `$(...)` is.
+          has=2
+          word+="\$"
+          pv_s="${pv_s:1}"
+          pv_scan ')'
+        else
+          # A redirection ends the word, or takes it when it is the
+          # descriptor: unquoted digits or `{name}`. The operand that
+          # follows is no argument; for `<<` and `<<-` it is the
+          # here-document delimiter, and `<&-` and `>&-` have none.
+          act=1
+          if [ "$has" -eq 1 ] && [[ "$word" =~ $PV_FD ]]; then
+            has=0
+          fi
+          next=1
+          case "$ch${pv_s:0:2}" in
+            '<<<') pv_s="${pv_s:2}" ;;
+            '<<-')
+              pv_s="${pv_s:2}"
+              next="-"
+              ;;
+            '<<'*)
+              pv_s="${pv_s:1}"
+              next="+"
+              ;;
+            '<&'* | '>&'*)
+              pv_s="${pv_s:1}"
+              run="${pv_s%%[! $'\t']*}"
+              if [ "${pv_s:${#run}:1}" = "-" ]; then
+                pv_s="${pv_s:${#run}+1}"
+                next=""
+              fi
+              ;;
+            '<>'* | '>>'* | '>|'*) pv_s="${pv_s:1}" ;;
+          esac
+        fi
         ;;
       *)
-        has=1
+        [ "$has" -ne 0 ] || has=1
         # shellcheck disable=SC2295
         run="${pv_s%%$PV_WORD_END}"
         word+="$ch$run"
@@ -258,7 +294,7 @@ pv_scan() {
         ;;
     esac
     if [ "$act" -ge 1 ]; then
-      if [ "$has" -eq 1 ]; then
+      if [ "$has" -ne 0 ]; then
         case "$redir" in
           0) words+=("$word") ;;
           1) ;;
