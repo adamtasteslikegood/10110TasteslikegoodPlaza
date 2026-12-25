@@ -25,8 +25,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
   follows single quotes, double quotes and backslash escapes, keeps each
   word's literal value, and ends a command only outside quotes. So
   `"--comments"` is the flag and `--comments="false"` is the value `false`.
-  `$(...)` and backticks are read as commands, also inside double quotes;
-  unquoted redirections and here-document bodies are not arguments.
+  `$(...)` and backticks are read as commands, also inside double quotes, and
+  so is `<(...)`; here-document bodies are not arguments.
+- Redirections are read as Bash reads them, so a flag after one still counts:
+  `&>log`, `2>&-` and `> >(cat)` neither end the command nor take the next
+  word, and a descriptor is unquoted digits or `{name}`. A parenthesis after
+  text in its word does not end the command either: `name=(...)` is an array
+  literal and is text, `+(...)` or `!(...)` is read as commands, and inside
+  `${...}` a parenthesis is text.
 - Flags are read the way gh reads them: bundles (`-wc`, `-cw`); `-R`, `-q`,
   `-t`, `--repo`, `--jq`, `--template` and `--json` take a value, so `-Rc` and
   `-- -c` are not denied; flags may stand before `pr` or `view`, as in
@@ -35,20 +41,26 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `--comments=<value>` is on only for a true spelling gh accepts (`1`, `t`,
   `T`, `true`, `TRUE`, `True`). A false spelling, a value gh rejects (`maybe`)
   and a value the hook cannot read (`$FLAG`, `$(...)`, `$'...'`) count as off.
+  A short bundle is read only when gh defines every flag in it, so `-hc`,
+  `-"$choice"` and `-c$suffix` are not read.
 - Limits: the hook is a nudge, not a security boundary. Only a command whose
   own first word is `gh` is read, after `VAR=value` prefixes and shell
-  keywords such as `do`. The arguments of any other command are never
-  commands, so a view run through `echo`, `xargs`, `ssh`, `sudo`, `eval`,
-  `bash -c` or `sh -c` is not denied. Nothing is expanded: a variable is never
-  a flag, `$'...'` is not decoded, and a `$(...)` in an unquoted here-document
-  body is text. One here-document per line is followed, and without its
-  terminator line the body is read as commands.
+  keywords such as `do`, `time -p`, `function name` and `coproc`. The
+  arguments of any other command are never commands, so a view run through
+  `echo`, `xargs`, `ssh`, `sudo`, `eval`, `bash -c` or `sh -c` is not denied.
+  Nothing is expanded: a variable, a glob or `-{c,w}` is never a flag, an
+  array literal is never a command even when `"${example[@]}"` runs it later,
+  `$'...'` is not decoded, and a `$(...)` in an unquoted here-document body is
+  text. Inside `${...}` only parentheses and `#` are followed, so `;`, `&` or
+  `|` there still ends the command. A function body is read where it is
+  defined, called or not. One here-document per line is followed, and without
+  its terminator line the body is read as commands.
 - The reply nudge no longer goes missing on a multi-line `gh pr comment`: its
   `printf | grep -q` under `pipefail` failed when grep matched the first line
   and left (3 of 150 runs on a three-line command, every run past the pipe
   buffer). The `gh api` nudges still use that pipe.
-- Twenty-three cases in `tests/test_pr_merge_guard.py`; 50 of their checks
-  fail on the previous hook.
+- Thirty cases in `tests/test_pr_merge_guard.py`; 79 of their checks fail on
+  the previous hook.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
