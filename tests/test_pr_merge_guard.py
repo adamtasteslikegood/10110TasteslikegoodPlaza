@@ -199,6 +199,136 @@ class MergeGuardTests(unittest.TestCase):
                 self.assertIn("receiving-code-review", output["additionalContext"])
                 self.assertEqual(calls, [])
 
+    def assert_view_comments_denied(self, command):
+        output, calls = self.run_hook(command)
+        self.assertEqual(output.get("permissionDecision"), "deny", output)
+        self.assertIn("Use gh api instead", output["permissionDecisionReason"])
+        self.assertEqual(calls, [])
+
+    def assert_reply_nudge_without_decision(self, command):
+        output, calls = self.run_hook(command)
+        self.assertNotIn("permissionDecision", output)
+        self.assertIn("receiving-code-review", output["additionalContext"])
+        self.assertEqual(calls, [])
+
+    def test_view_comments_after_reply_whose_body_holds_a_quote_character(self):
+        for command in (
+            "gh pr comment 226 --body 'The \" character'"
+            ' && gh pr view 227 --comments | grep "foo"',
+            "gh pr comment 226 --body \"it's\"; gh pr view 227 -c; echo 'done'",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_quoted_false_value_for_comments_is_not_denied(self):
+        for command in (
+            'gh pr view 536 --comments="false"',
+            "gh pr view 536 --comments='false'",
+            'gh pr view 536 -c="false"',
+            'gh pr view 536 --comments="0"',
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+
+    def test_reply_with_escaped_quotes_or_heredoc_gets_reply_nudge_not_deny(self):
+        for command in (
+            r'gh pr comment 226 --body "See \"Avoid gh pr view --comments here\" for details."',
+            r"gh pr comment 226 --body Avoid\ gh\ pr\ view\ --comments",
+            "gh pr comment 226 --body $'Don\\'t use gh pr view --comments'",
+            r'gh pr comment 226 --body "never \$(gh pr view 5 --comments)"',
+            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
+            "Don't use gh pr view --comments here\nEOF\n)\"",
+            "gh pr comment 226 --body-file - <<EOF\ngh pr view 5 -c\nEOF",
+        ):
+            with self.subTest(command=command):
+                self.assert_reply_nudge_without_decision(command)
+
+    def test_last_comments_assignment_before_double_dash_decides(self):
+        for command in (
+            "gh pr view 536 -c --comments=false",
+            "gh pr view 536 --comments --comments=false",
+            "gh pr view 536 -cc=false",
+            "gh pr view 536 -c -c=false -- --comments",
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+        for command in (
+            "gh pr view 536 --comments=false -c",
+            "gh pr view 536 --comments=false --comments",
+            "gh pr view 536 -c=false -wc",
+            "gh pr view 536 -w=t --comments",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_quoted_or_escaped_comments_flag_is_denied(self):
+        for command in (
+            'gh pr view 5 "--comments"',
+            "gh pr view 5 '-c'",
+            'gh pr view 5 --"comments"',
+            "gh pr view 5 \\\n  --comments",
+            "gh pr view 5 2>&1 --comments",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_quoted_value_that_looks_like_the_flag_is_not_denied(self):
+        for command in (
+            'gh pr view 5 --jq "-c"',
+            "gh pr view 5 -q '--comments'",
+            'gh pr view 5 "-- comments"',
+            "gh pr view 5 # not --comments",
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+
+    def test_view_comments_in_command_substitution_is_denied(self):
+        for command in (
+            "body=$(gh pr view 5 -c)",
+            "body=`gh pr view 5 --comments`",
+            'echo "$(gh pr view 5 -c)"',
+            'gh pr comment 226 --body "$(gh pr view 5 --comments)"',
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_view_comments_in_bash_c_sh_c_or_eval_string_is_denied(self):
+        for command in (
+            'bash -c "gh pr view 5 --comments"',
+            "sh -c 'gh pr view 5 -c'",
+            "bash -lc 'git status && gh pr view 5 -wc'",
+            "bash -o pipefail -c 'gh pr view 5 -c'",
+            'eval "gh pr view 5 --comments"',
+            "eval gh pr view 5 '--comments'",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        for command in (
+            "bash -c 'gh pr view 5 --comments=false'",
+            "eval \"gh pr view 5 --jq '.title'\"",
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+
+    def test_view_comments_reached_through_variable_or_pipe_to_shell_is_not_read(self):
+        for command in (
+            "view='gh pr view 5 --comments'; $view",
+            "echo 'gh pr view 5 --comments' | bash",
+            "gh pr view 5 $FLAGS",
+        ):
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                self.assertEqual(output, {})
+                self.assertEqual(calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

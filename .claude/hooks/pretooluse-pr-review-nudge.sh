@@ -59,13 +59,18 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # ===================================================================
 
 # --- gh pr view --comments redirect (wrong tool) — DENY ---
-# Quoted spans are replaced by a placeholder word first: a
-# `gh pr comment --body '...'` that only quotes the phrase
-# "gh pr view --comments" is a reply, not a view (PLZG-226). A word rather
-# than nothing, so a quoted value such as `--jq '.title'` still occupies
-# its argument slot and the flag after it is read as a flag. What is left is cut at command separators, so a later
-# `bash -c` / `grep -c` in a compound command cannot match, and each
-# `gh pr view` is read flag by flag, the way gh's flag parser reads it.
+# The command string is tokenised the way the shell would word-split it,
+# without evaluating any of it: quotes and backslash escapes are tracked,
+# words keep their literal value after quote removal, and commands are
+# split at `;`, `&`, `|`, newlines and parentheses only outside quotes.
+# So a `gh pr comment --body '...'` that only quotes the phrase
+# "gh pr view --comments" is one body argument, not a view (PLZG-226),
+# while `--comments="false"` is the value `false` and `"--comments"` is
+# the flag. `$(...)` and backticks are read as commands, also inside
+# double quotes, where the shell runs them. Here-document bodies are
+# skipped as text. Nothing is expanded: no variables, globs or tildes.
+# Each `gh pr view` found is then read flag by flag, the way gh's flag
+# parser reads it.
 
 # 0 when a pflag boolean value is false; gh rejects anything else.
 pv_false() {
@@ -75,24 +80,25 @@ pv_false() {
   return 1
 }
 
-# 0 when the words after `gh pr view` turn on --comments. -R, -q and -t
-# take a value, so a `c` after one of them in a bundle such as `-Rc` is
-# that value, not the flag; -w and -c are booleans and bundle (`-wc`).
-pv_wants_comments() {
-  local tok rest ch skip=0
-  set -f
-  # shellcheck disable=SC2086
-  set -- ${1#*view}
-  set +f
+# Sets pv_deny when the words after `gh pr view` leave --comments on. The
+# last assignment before `--` wins, as in gh: `-c --comments=false` is a
+# plain view. -R, -q and -t take a value, so a `c` after one of them in a
+# bundle such as `-Rc` is that value, not the flag; -w and -c are
+# booleans and bundle (`-wc`).
+pv_view_flags() {
+  local tok rest ch skip=0 want=0
   for tok in "$@"; do
     if [ "$skip" -eq 1 ]; then
       skip=0
       continue
     fi
     case "$tok" in
-      --) return 1 ;;
-      --comments) return 0 ;;
-      --comments=*) pv_false "${tok#--comments=}" || return 0 ;;
+      --) break ;;
+      --comments) want=1 ;;
+      --comments=*)
+        want=1
+        ! pv_false "${tok#--comments=}" || want=0
+        ;;
       --repo | --jq | --template | --json) skip=1 ;;
       --*) ;;
       -?*)
@@ -102,11 +108,14 @@ pv_wants_comments() {
           rest="${rest:1}"
           case "$ch" in
             c)
+              want=1
               if [ "${rest:0:1}" = "=" ]; then
-                pv_false "${rest:1}" || return 0
+                ! pv_false "${rest:1}" || want=0
                 break
               fi
-              return 0
+              ;;
+            w)
+              [ "${rest:0:1}" != "=" ] || break
               ;;
             R | q | t)
               [ -n "$rest" ] || skip=1
@@ -117,18 +126,269 @@ pv_wants_comments() {
         ;;
     esac
   done
-  return 1
+  [ "$want" -eq 0 ] || pv_deny=1
+  return 0
 }
 
-pv_bare="$(printf '%s' "$cmd" | jq -Rrs 'gsub("\"[^\"]*\""; "_") | gsub("'"'"'[^'"'"']*'"'"'"; "_")' 2>/dev/null || true)"
-pv_deny=0
-while IFS= read -r pv_seg; do
-  [ -n "$pv_seg" ] || continue
-  if pv_wants_comments "$pv_seg"; then
-    pv_deny=1
-    break
+# One simple command, as words. Looks for `gh pr view`, and for the
+# script handed to `bash -c` / `sh -c` or the words handed to `eval`,
+# which are tokenised in turn.
+pv_command() {
+  local -a w=("$@")
+  local k j
+  for ((k = 0; k < ${#w[@]}; k++)); do
+    case "${w[k]}" in
+      gh | */gh)
+        if [ "${w[k + 1]:-}" = "pr" ] && [ "${w[k + 2]:-}" = "view" ]; then
+          pv_view_flags "${w[@]:k+3}"
+          return 0
+        fi
+        ;;
+      eval)
+        pv_text "${w[*]:k+1}"
+        return 0
+        ;;
+      bash | sh | zsh | dash | */bash | */sh | */zsh | */dash)
+        for ((j = k + 1; j < ${#w[@]}; j++)); do
+          case "${w[j]}" in
+            --*) ;;
+            -*c*)
+              pv_text "${w[j + 1]:-}"
+              return 0
+              ;;
+          esac
+        done
+        ;;
+    esac
+  done
+  return 0
+}
+
+PV_HEREDOC_RE='^(-?)[[:blank:]]*([^[:space:];&|()<>]+)'
+PV_WORD_STOP=$'[ \t\n;|&()`#\\\\\'"$<]*'
+PV_DQ_STOP='["\\$`]*'
+PV_SQ_STOP="[']*"
+PV_ANSI_STOP="['\\\\]*"
+PV_LINE_STOP=$'[\n]*'
+
+# The unread text is pv_b, then pv_s from pv_o on. Reading through a
+# window keeps each step independent of the length of the whole command.
+pv_fill() {
+  if [ "${#pv_b}" -lt 512 ] && [ "$pv_o" -lt "$pv_n" ]; then
+    pv_b+="${pv_s:pv_o:4096}"
+    pv_o=$((pv_o + 4096))
   fi
-done <<<"$(printf '%s' "$pv_bare" | grep -Eo '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+view([[:space:]][^&|;]*)?' || true)"
+  return 0
+}
+
+# Moves the unread text before the first match of the pattern $1 to pv_r.
+pv_run() {
+  local run
+  pv_r=""
+  while :; do
+    pv_fill
+    # shellcheck disable=SC2295
+    run="${pv_b%%$1}"
+    pv_r+="$run"
+    pv_b="${pv_b:${#run}}"
+    [ -z "$pv_b" ] && [ "$pv_o" -lt "$pv_n" ] || break
+  done
+  pv_fill
+  return 0
+}
+
+# Tokenises the unread text up to the terminator in $1 — `)` or a
+# backtick for a substitution, empty for the whole text — and hands each
+# simple command to pv_command. A substitution inside a word is scanned
+# as its own command and contributes nothing to the word.
+pv_scan() {
+  [ "$pv_depth" -lt 32 ] || return 0
+  local pv_depth=$((pv_depth + 1))
+  local end="$1" ch nx hd word="" has=0 act
+  local -a words=()
+  while [ "$pv_deny" -eq 0 ]; do
+    # act — 1: end of word · 2: end of command · 3: end of this scan
+    act=0
+    pv_fill
+    ch="${pv_b:0:1}"
+    pv_b="${pv_b:1}"
+    case "$ch" in
+      '') act=3 ;;
+      ' ' | $'\t') act=1 ;;
+      $'\n' | ';' | '|' | '(') act=2 ;;
+      '&')
+        # `2>&1` and `&>file` are redirections, not the end of a command.
+        act=2
+        case "$word" in
+          *'>' | *'<') act=0 ;;
+        esac
+        [ "${pv_b:0:1}" != ">" ] || act=0
+        if [ "$act" -eq 0 ]; then
+          word+="&"
+          has=1
+        fi
+        ;;
+      ')')
+        act=2
+        [ "$end" != ")" ] || act=3
+        ;;
+      '`')
+        if [ "$end" = '`' ]; then
+          act=3
+        else
+          has=1
+          pv_scan '`'
+        fi
+        ;;
+      '#')
+        if [ "$has" -eq 1 ]; then
+          word+="#"
+        else
+          pv_run "$PV_LINE_STOP"
+        fi
+        ;;
+      \\)
+        nx="${pv_b:0:1}"
+        pv_b="${pv_b:1}"
+        if [ "$nx" != $'\n' ]; then
+          word+="$nx"
+          has=1
+        fi
+        ;;
+      "'")
+        has=1
+        pv_run "$PV_SQ_STOP"
+        word+="$pv_r"
+        pv_b="${pv_b:1}"
+        ;;
+      '"')
+        has=1
+        while :; do
+          pv_run "$PV_DQ_STOP"
+          word+="$pv_r"
+          nx="${pv_b:0:2}"
+          # shellcheck disable=SC1003,SC2016
+          case "$nx" in
+            '' | '"'*)
+              pv_b="${pv_b:1}"
+              break
+              ;;
+            '\$' | '\`' | '\"' | '\\')
+              word+="${nx:1}"
+              pv_b="${pv_b:2}"
+              ;;
+            \\$'\n') pv_b="${pv_b:2}" ;;
+            \\*)
+              word+="$nx"
+              pv_b="${pv_b:2}"
+              ;;
+            '`'*)
+              pv_b="${pv_b:1}"
+              pv_scan '`'
+              ;;
+            '$(')
+              pv_b="${pv_b:2}"
+              pv_scan ')'
+              ;;
+            *)
+              word+="\$"
+              pv_b="${pv_b:1}"
+              ;;
+          esac
+        done
+        ;;
+      '$')
+        has=1
+        case "${pv_b:0:1}" in
+          '(')
+            pv_b="${pv_b:1}"
+            pv_scan ')'
+            ;;
+          "'")
+            pv_b="${pv_b:1}"
+            while :; do
+              pv_run "$PV_ANSI_STOP"
+              word+="$pv_r"
+              nx="${pv_b:0:2}"
+              case "$nx" in
+                \\*)
+                  word+="${nx:1}"
+                  pv_b="${pv_b:2}"
+                  ;;
+                *)
+                  pv_b="${pv_b:1}"
+                  break
+                  ;;
+              esac
+            done
+            ;;
+          '"') ;;
+          *) word+="\$" ;;
+        esac
+        ;;
+      '<')
+        if [ "${pv_b:0:2}" = "<<" ]; then
+          word+="<<<"
+          has=1
+          pv_b="${pv_b:2}"
+        elif [ "${pv_b:0:1}" = "<" ] && [[ "${pv_b:1}" =~ $PV_HEREDOC_RE ]]; then
+          pv_b="${pv_b:1+${#BASH_REMATCH[0]}}"
+          hd="${BASH_REMATCH[2]//[\"\'\\]/}"
+          pv_heredocs+=("${BASH_REMATCH[1]:-+}$hd")
+        else
+          word+="<"
+          has=1
+        fi
+        ;;
+      *)
+        has=1
+        pv_run "$PV_WORD_STOP"
+        word+="$ch$pv_r"
+        ;;
+    esac
+    if [ "$act" -ge 1 ] && [ "$has" -eq 1 ]; then
+      words+=("$word")
+      word=""
+      has=0
+    fi
+    if [ "$act" -ge 2 ] && [ "${#words[@]}" -gt 0 ]; then
+      pv_command "${words[@]}"
+      words=()
+    fi
+    [ "$act" -lt 3 ] || return 0
+    if [ "$act" -eq 2 ] && [ "$ch" = "(" ]; then
+      pv_scan ')'
+    elif [ "$act" -eq 2 ] && [ "$ch" = $'\n' ] && [ "${#pv_heredocs[@]}" -gt 0 ]; then
+      # Here-document bodies start on the next line; drop them unread.
+      for hd in "${pv_heredocs[@]}"; do
+        while :; do
+          pv_run "$PV_LINE_STOP"
+          nx="${pv_b:0:1}"
+          pv_b="${pv_b:1}"
+          [ "${hd:0:1}" != "-" ] || pv_r="${pv_r#"${pv_r%%[!$'\t']*}"}"
+          [ -n "$nx" ] && [ "$pv_r" != "${hd:1}" ] || break
+        done
+      done
+      pv_heredocs=()
+    fi
+  done
+  return 0
+}
+
+# Tokenises one command text. Byte-wise, so a long reply body stays cheap;
+# every character the tokeniser acts on is ASCII.
+pv_text() {
+  local LC_ALL=C
+  local pv_s="$1" pv_b="" pv_o=0 pv_n pv_r=""
+  local -a pv_heredocs=()
+  pv_n="${#pv_s}"
+  pv_scan ''
+  return 0
+}
+
+pv_deny=0
+pv_depth=0
+pv_text "$cmd"
 if [ "$pv_deny" -eq 1 ]; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use gh api instead -- gh pr view --comments misses review-body comments and suppressed co-pilot reviews","additionalContext":"WRONG TOOL: `gh pr view --comments` only shows issue-style comments, NOT inline review comments or suppressed co-pilot reviews. Use ALL THREE gh api endpoints (add `--paginate` to each so nothing past page 1 is missed): `gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments` (inline diff comments), `gh api --paginate repos/{owner}/{repo}/issues/{number}/comments` (top-level conversation comments), and `gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews` (submitted review summaries -- prose feedback in a review `.body` with no inline comments appears in NONE of the others; check both `.body` and `.state`)."}}

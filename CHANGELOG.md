@@ -21,12 +21,25 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `.claude/hooks/pretooluse-pr-review-nudge.sh` no longer denies a
   `gh pr comment --body '...'` whose text only quotes "gh pr view --comments";
-  quoted spans become a placeholder word before the check, so the reply gets
-  the reply nudge instead. It now denies every spelling gh accepts for the flag,
-  including bundled short flags (`-wc`, `-cw`) and `--comments=true`, and
-  reads `-R`, `-q`, `-t`, `--repo`, `--jq`, `--template` and `--json`
-  values as values, so `-Rc`, `--comments=false` and `-- -c` are not denied.
-  Three cases in `tests/test_pr_merge_guard.py`; seven of their subtests fail on
+  the reply gets the reply nudge instead. The command is split into words by a
+  tokeniser that tracks quotes and backslash escapes without evaluating
+  anything, keeps each argument's literal value, and ends a command only at a
+  separator outside quotes. So a body with escaped quotes (`"See \"...\""`),
+  a quote character inside the other kind of quotes and a here-document body
+  are text, while `"--comments"` is the flag and `--comments="false"` is the
+  value `false`.
+- It denies every spelling gh accepts for the flag, including bundled short
+  flags (`-wc`, `-cw`) and `--comments=true`; reads `-R`, `-q`, `-t`, `--repo`,
+  `--jq`, `--template` and `--json` values as values, so `-Rc` and `-- -c` are
+  not denied; and lets the last assignment before `--` decide, as gh does, so
+  `-c --comments=false` is a plain view and `--comments=false -c` is denied.
+  A view inside `$(...)` or backticks is denied, also inside double quotes,
+  and so is one in the string handed to `bash -c`, `sh -c` or `eval`.
+- Limits, stated because the hook is a nudge and not a security boundary: it
+  expands nothing, so a view reached through a variable (`$view`), a script
+  piped to a shell or another wrapper such as `ssh` is not read, and a
+  `$(...)` inside an unquoted here-document body is taken as text.
+- Twelve cases in `tests/test_pr_merge_guard.py`; 31 of their subtests fail on
   the previous hook.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
