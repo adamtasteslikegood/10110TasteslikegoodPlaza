@@ -128,7 +128,7 @@ export class Workspace extends DurableObject<Env> {
 		return this.exclusive(async () => statusOf(await this.refresh()))
 	}
 
-	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string, sync = true): Promise<{ run: number } | "busy" | "missing" | "diverged" | { fetchError: string }> {
+	startRun(prompt: string, fresh: boolean, maxTurns: number, conversationKey?: string, sync = true): Promise<{ run: number; resumed: boolean } | "busy" | "missing" | "diverged" | { fetchError: string }> {
 		return this.exclusive(async () => {
 			const record = await this.refresh()
 			const decision = admit(record.state, record.repo !== undefined)
@@ -269,7 +269,7 @@ export class Workspace extends DurableObject<Env> {
 				}
 			}
 
-			return { run: record.run }
+			return { run: record.run, resumed: resume }
 		})
 	}
 

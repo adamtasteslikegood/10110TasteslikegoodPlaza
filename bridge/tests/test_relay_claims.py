@@ -925,6 +925,42 @@ def test_the_client_names_itself_so_cloudflare_does_not_block_it(tmp_path):
     assert sent["user-agent"] == "plaza-bridge/9"
 
 
+def test_the_client_sorts_the_same_html_page_by_status():
+    """On 403 it refused; on 502 the relay is down, never a refusal (PLZG-304)."""
+    import io
+    import urllib.error
+
+    from bridge.relay_work import RelayWork
+
+    page = b"<html><body>not the relay</body></html>"
+
+    class Opener:
+        def __init__(self, status):
+            self.status = status
+
+        def open(self, request, timeout=None):
+            raise urllib.error.HTTPError(
+                request.full_url, self.status, "", {}, io.BytesIO(page)
+            )
+
+    work = RelayWork(
+        "https://relay.test",
+        {"cf-access-token": "t"},
+        "owner/name",
+        "bridge",
+        "bridge@test",
+        "s" * 32,
+    )
+    work.opener = Opener(403)
+    with pytest.raises(RelayRefused) as refused:
+        work.list()
+    assert refused.value.status == 403
+    assert refused.value.answer == {"error": page.decode()}
+    work.opener = Opener(502)
+    with pytest.raises(RelayDown, match="^502: <html>"):
+        work.list()
+
+
 @pytest.mark.asyncio
 async def test_an_older_generations_replay_never_carries_the_live_claim(
     tmp_path, monkeypatch

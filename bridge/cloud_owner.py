@@ -133,6 +133,9 @@ class CloudOwner:
         self._live = False
         # Set once the start() in flight has settled; stop() waits for it.
         self._started: asyncio.Event | None = None
+        # True when the last conversation_is_new() found the runner holding this
+        # conversation, so the Run was sent without the recap (PLZG-318).
+        self._expect_resume = False
 
     @property
     def healthy(self) -> bool:
@@ -295,11 +298,14 @@ class CloudOwner:
         self._healthy = True
 
     async def conversation_is_new(self) -> bool:
+        self._expect_resume = False
         try:
             status = await self._call("status", self._name)
         except (RunnerDown, RunnerRefused):
             return True
-        return status.get("conversation") != self._conversation
+        new = status.get("conversation") != self._conversation
+        self._expect_resume = not new
+        return new
 
     async def execute(
         self,
@@ -348,8 +354,9 @@ class CloudOwner:
             # The caller asked for it after a 412: the runner skips its
             # fast-forward and the prompt is the caller's to steer the rebase.
             self._warn("run start", "without the branch sync (recover_sync)")
+        expect_resume, self._expect_resume = self._expect_resume, False
         try:
-            run = await self._call(
+            started = await self._call(
                 "start_run",
                 self._name,
                 prompt,
@@ -377,7 +384,14 @@ class CloudOwner:
             return SDKOutcome("", "error", "transport_error", None, None)
         finally:
             self._launched.set()
-        self._run = run
+        run = self._run = started.run
+        if expect_resume and started.resumed is False:
+            # The runner's instance lost the conversation between the status
+            # read and the start, so this Run went without the recap.
+            self._warn(
+                "run start",
+                "the runner started a new conversation; this Run has no recap",
+            )
         seen = dict(session=None, subtype=None, truncated=False)
         try:
             self._check_abort()

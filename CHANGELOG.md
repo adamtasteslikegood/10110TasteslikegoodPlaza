@@ -49,6 +49,35 @@ spec-set versions, and no application release existed before `v0.1.22`.
   still trusts in the agent's clone is listed in `cloud-runner/README.md`
   (known gaps).
 
+### Changed — `bridge/relay_work.py` re-vendored from the upstream client that carries the User-Agent fix (PLZG-304, OFFICE-226)
+
+- The PLZG-303 `User-Agent` fix was already upstream in codex-pr-review-gate-cc
+  (PR #63, `ae4db1d` and `08b9108`), but the vendored file's header still named
+  PR #59 (`f10c59a`) and listed the fix as a local change "to be sent upstream".
+  The header now names main `08b9108` and lists one local change, the error
+  contract in the docstring; the `User-Agent` comment is upstream's wording. No
+  code changes in the client, so the next re-vendor keeps the fix.
+- That contract now says how `_send` sorts an answer once its body has been
+  read and decoded: a 5xx is `RelayDown` without being parsed as JSON, and below
+  500 a body that isn't JSON is `RelayRefused`. It claims nothing past that
+  step: an error raised while an error answer's body is read, or while a
+  successful answer's is decoded, still reaches the caller as it is. A test
+  through the real client sorts one HTML page by status, `RelayRefused` on 403
+  and `RelayDown` on 502, so a re-vendor that takes an HTML 5xx for a refusal
+  fails.
+
+### Changed — the cloud runner's run start says whether it resumed (PLZG-318, OFFICE-239 item 3)
+
+- `POST /workspaces/:name/runs` answers 202 `{run, resumed}`. `resumed` says
+  how the run was launched, not that Claude Code recalled the conversation:
+  `true` with `--resume` on the stored session, `false` with a new session
+  id. It is `false` when the run started a new conversation, including when
+  the instance that held it was replaced at the start (a clone, or a snapshot
+  that did not restore), which the status read before the start cannot show.
+- The bridge logs `the runner started a new conversation; this Run has no
+  recap` when a Run it sent without the recap did not resume. A runner deployed
+  before this change sends no `resumed`, and the bridge reads that as unknown.
+
 ### Fixed — cloud runner reads `GITHUB_TOKENS` keys in any case and logs a malformed map (PLZG-316, OFFICE-237)
 
 - `cloud-runner/src/tokens.ts` compared the requested repository in lower case
@@ -247,7 +276,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
   conservative measure of the copy the action's inputs carry), the push stays
   an unscoped `latest_push_only` delta with a warning. It is never reported as
   a verified `base_sync_only` or `base_rewind_only` skip.
-- The path comparisons and the reviewer's diff commands pass
+- The path comparisons and the reviewer's path-scoped diff commands pass
   `--ignore-submodules=none`, so a submodule pin counts even when the PR's
   `.gitmodules` says to ignore it.
 - One Python process now decodes and encodes the list, in isolated mode
@@ -1020,8 +1049,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
   relay that does not answer never stops local work. Off by default. See
-  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` is vendored
-  from codex-pr-review-gate-cc PR #59.
+  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
+  vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
+  above).
 
 ### Added — bounded SQLite application sessions (PLZG-290, implementation branch)
 
