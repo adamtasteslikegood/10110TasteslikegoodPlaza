@@ -33,11 +33,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
   the agent's rebase was not. The bridge checks of Task 11 were not run.
   Evidence: `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
 - Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
-  checks pass (H as before), the redeploy check passes, and Claude Code,
-  started with `sync: false` and a prompt to fetch and rebase, recovers from
-  a 412 and pushes both commits. The pushed history is linear: the local
-  commit sits on top of the remote one, with no merge commit. Model cost was
-  $0.14. The bridge checks of Task 11 are still not run.
+  checks pass (H as before), the redeploy check passes, and after a 412 the
+  `sync: false` run, prompted to fetch and rebase, succeeds. The runner's
+  closing push reported `pushed.commit` equal to the clone's `HEAD`. The
+  pushed history is linear: the local commit sits directly on top of the
+  remote one, with no merge commit. The agent's own git command was not
+  recorded. Model cost was $0.14. The bridge checks of Task 11 are still not
+  run.
 - `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md`, `bridge/PROTOCOL.md` and
   the roadmap's 2026-12-06 state check now carry that status instead of "not
   deployed". The seven bridge checks are each marked not run in
