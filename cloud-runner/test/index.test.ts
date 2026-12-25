@@ -384,8 +384,7 @@ describe("Workspace answers", () => {
       const res = await worker.fetch(req("PUT", "/workspaces/a", { body: good }), env)
       expect(res.status).toBe(422)
       expect(calls).toEqual([])
-      expect(log.mock.calls.map((call) => String(call[0]))).toEqual(["GITHUB_TOKENS is not valid JSON, so no repository has a token"])
-      expect(log.mock.calls.flat().join(" ")).not.toContain("secret-token-value")
+      expect(log.mock.calls).toEqual([["GITHUB_TOKENS is not valid JSON, so no repository has a token"]])
     } finally {
       log.mockRestore()
     }

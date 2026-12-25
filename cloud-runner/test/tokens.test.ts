@@ -27,11 +27,7 @@ describe("tokenFor", () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {})
 		const clash = { GITHUB_TOKEN: "old", GITHUB_TOKENS: '{"Owner/Repo":"first-secret","owner/repo":"second-secret","a/b":"other"}' }
 		expect(tokenFor(clash, "https://github.com/owner/repo")).toBeUndefined()
-		expect(log).toHaveBeenCalledTimes(1)
-		const line = String(log.mock.calls[0]?.[0])
-		expect(line).toContain("owner/repo")
-		expect(line).not.toContain("first-secret")
-		expect(line).not.toContain("second-secret")
+		expect(log.mock.calls).toEqual([["GITHUB_TOKENS lists owner/repo more than once with different tokens, so it has none"]])
 		expect(tokenFor(clash, "https://github.com/a/b")).toBe("other")
 	})
 
@@ -59,11 +55,10 @@ describe("tokenFor", () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {})
 		expect(tokenFor({ GITHUB_TOKEN: "old", GITHUB_TOKENS: '{"a/b":"ghp_secretvalue",' }, "https://github.com/a/b")).toBeUndefined()
 		expect(tokenFor({ GITHUB_TOKEN: "old", GITHUB_TOKENS: '["ghp_secretvalue"]' }, "https://github.com/a/b")).toBeUndefined()
-		expect(log.mock.calls.map((call) => String(call[0]))).toEqual([
-			"GITHUB_TOKENS is not valid JSON, so no repository has a token",
-			"GITHUB_TOKENS is not a JSON object, so no repository has a token",
+		expect(log.mock.calls).toEqual([
+			["GITHUB_TOKENS is not valid JSON, so no repository has a token"],
+			["GITHUB_TOKENS is not a JSON object, so no repository has a token"],
 		])
-		expect(log.mock.calls.flat().join(" ")).not.toContain("ghp_secretvalue")
 	})
 
 	it("logs nothing when it finds a token or the map does not list the repository", () => {
