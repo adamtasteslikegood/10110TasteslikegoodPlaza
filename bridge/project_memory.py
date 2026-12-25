@@ -1062,6 +1062,8 @@ class ProjectMemoryStore:
             return result
         except MemoryError as error:
             return MemorySaveResult(False, None, error.code)
+        except WorkspaceError:
+            return MemorySaveResult(False, None, "memory_unavailable")
 
     def checkpoint_lifecycle(
         self, *, domain_id: str, domain_session_id: str, event: str
@@ -1086,6 +1088,8 @@ class ProjectMemoryStore:
             return result
         except MemoryError as error:
             return MemorySaveResult(False, None, error.code)
+        except WorkspaceError:
+            return MemorySaveResult(False, None, "memory_unavailable")
 
     def checkpoint_setup(
         self, proposal, approval, initial_commit: str

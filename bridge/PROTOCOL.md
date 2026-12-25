@@ -398,8 +398,8 @@ The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
 If a selected file is missing, the bridge runs without claims. At startup it prints `Relay claims:`
 and either the board's repo and relay or why claims are off. Each file holds
 `NAME=value` lines, `export` allowed; the bridge makes it mode 0600 and runs
-nothing in it. A configuration error names the file, line and setting and never
-shows a value, and a line holding a second setting is refused. Each file is
+nothing in it. A file error names the file, line and setting where identifiable,
+never a value. A line holding a second setting is refused. Each file is
 per user, not per project; bridges using it share its board. See
 [Quick start](../QUICKSTART.md#relay-claims) for setup.
 

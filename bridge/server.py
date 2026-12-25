@@ -115,6 +115,7 @@ class BridgeServer:
         self.application_state = state_coordinator
         self._state_open_task = None
         self._state_error = None
+        self._state_binding_invalid = False
         self._state_generation = 0
         self.bindings = bindings if bindings is not None else BindingRegistry()
         self.conversation = ConversationEngine(
@@ -124,7 +125,7 @@ class BridgeServer:
             self._config,
             runtime_root=Path(__file__).resolve().parent.parent,
             owner_run_id=str(uuid.uuid4()),
-            prepare_storage=self._ensure_application_state,
+            prepare_storage=self._prepare_storage,
             on_bootstrap_failed=self._project_bootstrap_failed,
         )
         self.domains = DomainManager(
@@ -156,6 +157,7 @@ class BridgeServer:
             error_type=(
                 self.application_state.health
                 if self.application_state is not None
+                and not self._state_binding_invalid
                 else self._state_error
             ),
         )
@@ -180,12 +182,28 @@ class BridgeServer:
                 await observer(self.application_state.snapshot())
         except StateError as error:
             self._state_error = error.code
+        except WorkspaceError:
+            self._state_binding_invalid = True
+            self._state_error = "state_store_invalid"
+            if self.application_state is not None:
+                try:
+                    await self.application_state.close()
+                except Exception:
+                    return
+                self.application_state = None
         except Exception:
             # Invalidated project facts cannot become guessed storage paths.
             self._state_error = "state_store_invalid"
 
+    async def _prepare_storage(self):
+        await self._ensure_application_state()
+        if self._state_binding_invalid:
+            raise WorkspaceError(
+                "workspace_invalid", "Application state binding changed"
+            )
+
     async def _ensure_application_state(self):
-        """Ready callback, also the explicit seam for injected ProjectServices."""
+        """Share storage opening between project preparation and dispatch."""
         if self._stopping:
             return
         generation = getattr(self.project, "generation", 0)
@@ -245,6 +263,7 @@ class BridgeServer:
                     return
             self.application_state = None
             self._state_error = None
+            self._state_binding_invalid = False
             self._state_open_task = None
         await self._ensure_application_state()
 

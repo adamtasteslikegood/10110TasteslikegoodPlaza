@@ -483,6 +483,173 @@ async def test_prepare_retry_gives_replacement_notes_their_recovery_policy(tmp_p
 
 
 @pytest.mark.asyncio
+async def test_prepare_waits_for_initial_failure_to_finish_publishing(tmp_path):
+    import asyncio
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    blocker = root / ".git/plaza/session-memory"
+    blocker.parent.mkdir()
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    service = server.project
+    failures = []
+    service._on_bootstrap_failed = failures.append
+    waiting, release = asyncio.Event(), asyncio.Event()
+
+    async def prepare_storage():
+        await server._ensure_application_state()
+        waiting.set()
+        await release.wait()
+
+    service._prepare_storage = prepare_storage
+    try:
+        await service.start()
+        await asyncio.wait_for(waiting.wait(), 10)
+        assert service.snapshot()["stage"] == "failed"
+        request = dict(
+            type="project_setup", agent_id="systems-architect", intent="prepare"
+        )
+        (reply,) = await asyncio.wait_for(
+            server.dispatch(dict(request, request_id="early")), 3
+        )
+        assert "in progress" in reply["output"]
+        assert service._setup_task is None
+        release.set()
+        await service._bootstrap_task
+        assert failures == ["memory_unavailable"]
+        assert service.snapshot()["stage"] == "failed"
+        blocker.unlink()
+        (recovered,) = await server.dispatch(dict(request, request_id="later"))
+        assert recovered["project"]["stage"] == "ready"
+    finally:
+        release.set()
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method", ["application_state_binding", "observe_application_state"]
+)
+async def test_reopened_storage_rejects_even_a_restored_git_swap(
+    tmp_path, monkeypatch, method
+):
+    from dataclasses import replace
+    import shutil
+    from bridge.config import default_config
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    git_dir, original = root / ".git", tmp_path / "original"
+    replacement = tmp_path / "replacement"
+    shutil.copytree(git_dir, replacement, ignore=shutil.ignore_patterns("*.lock"))
+    blocker = git_dir / "plaza"
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    service = server.project
+    await settled(service)
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+    operation = getattr(service, method)
+
+    async def briefly_replaced(*args):
+        git_dir.rename(original)
+        replacement.rename(git_dir)
+        try:
+            return await operation(*args)
+        finally:
+            git_dir.rename(replacement)
+            original.rename(git_dir)
+
+    try:
+        assert server.application_state_status()["error_type"]
+        blocker.unlink()
+        with monkeypatch.context() as patch:
+            patch.setattr(service, method, briefly_replaced)
+            (refused,) = await server.dispatch(dict(request, request_id="swap"))
+        assert refused["project"]["stage"] == "failed"
+        assert refused["error_type"] == "workspace_invalid"
+        assert server.application_state_status()["error_type"] == "state_store_invalid"
+        assert server.application_state is None
+        assert not (replacement / "plaza").exists()
+        (recovered,) = await server.dispatch(dict(request, request_id="recovered"))
+        assert recovered["project"]["stage"] == "ready"
+        assert server.application_state.admission_open
+        assert service._memory._recovery_exclusions is not None
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("during_call", [False, True])
+async def test_extra_keeps_its_reply_when_git_is_replaced(tmp_path, during_call):
+    from dataclasses import replace
+    from unittest.mock import Mock
+    from bridge.agent_bindings import BindingRegistry
+    from bridge.config import default_config
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    git_dir, original = root / ".git", tmp_path / "original"
+    server = BridgeServer(
+        config=replace(default_config(), workspace_root_dir=root),
+        bindings=BindingRegistry(
+            extras={
+                "story-guide": dict(
+                    execution_kind="extra", domain_id=None, definition="Story guide"
+                )
+            }
+        ),
+    )
+    await settled(server.project)
+    store = server.project.require_memory()
+    store.finish_turn = Mock(wraps=store.finish_turn)
+
+    def swap():
+        git_dir.rename(original)
+        git_dir.mkdir()
+
+    async def complete(*args, **kwargs):
+        swap()
+        return "Welcome"
+
+    server.conversation._backend = AsyncMock()
+    server.conversation._backend.complete.side_effect = complete
+    try:
+        if not during_call:
+            swap()
+        (reply,) = await server.dispatch(
+            dict(agent_id="story-guide", task="hello", request_id="extra"), {}
+        )
+        if during_call:
+            assert reply["status"] == "ok" and reply["output"] == "Welcome"
+        else:
+            assert reply["error_type"] == "workspace_invalid"
+            server.conversation._backend.complete.assert_not_called()
+        memory = server.project.snapshot()["memory"]
+        assert memory["status"] == "unsaved"
+        assert memory["error_type"] == "memory_unavailable"
+        assert not list(git_dir.iterdir())
+    finally:
+        if original.exists():
+            git_dir.rmdir()
+            original.rename(git_dir)
+        if during_call and store.finish_turn.called:
+            assert store.finish_turn(
+                *store.finish_turn.call_args.args, **store.finish_turn.call_args.kwargs
+            ).saved
+        await server.domains.shutdown()
+        if server.application_state is not None:
+            await server.application_state.close()
+        await server.project.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("after", ["initialize", "attach_run", "observe"])
 async def test_prepare_rejects_a_git_swap_during_notes_setup(
     tmp_path, monkeypatch, after

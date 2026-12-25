@@ -100,8 +100,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   the same joined to `PR_GATE_RELAY_URL` reached the startup line, and joined
   to `RELAY_WORK_HOLDER` it would have been sent as the holder's name. A line
   that holds a second setting is now refused when the file is read, a bad
-  number or `SSL_CERT_FILE` is reported by name only, and each error names the
-  file and line. A bad `RELAY_WORK_BEAT_SECONDS` in the environment is no
+  number or `SSL_CERT_FILE` is reported by name only, and diagnostics include
+  the file and line where available. A bad `RELAY_WORK_BEAT_SECONDS` in the environment is no
   longer echoed either. An unreadable process-level `SSL_CERT_FILE` still
   stops startup before a file's own can apply; the error now says so.
 - From the outside review of the guarded train, each reproduced first: the

@@ -471,12 +471,9 @@ class ProjectService:
 
     async def interact_setup(self, agent_id, request_id, *, deadline=None, intent=""):
         stage = self._snapshot["stage"]
-        # A retry publishes its stage, ready included, before its storage
-        # callback settles; until then the Chief has one operation in progress.
-        pending = (
-            agent_id == "systems-architect"
-            and self._setup_task is not None
-            and not self._setup_task.done()
+        pending = agent_id == "systems-architect" and any(
+            task is not None and not task.done()
+            for task in (self._bootstrap_task, self._setup_task)
         )
         if stage in ("ready", "unconfigured") and not pending:
             return None

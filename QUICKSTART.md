@@ -614,8 +614,9 @@ client only; without one it uses the process's `SSL_CERT_FILE`, or the system's.
 The client loads the process's one first, so a process `SSL_CERT_FILE` that
 cannot be read stops startup even when the file names its own.
 
-A mistake in either file stops startup with the file, the line and the setting's
-name, never a value, since a value may be a credential. A value that itself
+A mistake in the selected file stops startup. Diagnostics include the file,
+line and setting name where identifiable, never the value, since it may be
+a credential. A value that itself
 holds `NAME=text`, as when a newline is lost, is refused before anything reads
 it, and the address must be a bare `https://host[:port]`. With `local` the
 relay client also ignores the process's proxy settings.
