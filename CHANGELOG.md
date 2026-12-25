@@ -49,6 +49,113 @@ spec-set versions, and no application release existed before `v0.1.22`.
   review or an explicit skip; `incomplete` does not confirm whether the model
   ran.
 
+### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
+
+- A governed document that ends with a `Doc set version:` footer must repeat its
+  frontmatter `doc_set_version` there, or `Validate Specs` fails with
+  "footer says Doc set version … but doc_set_version is …". Nothing read the
+  footer before, so the 0.2.10 bump (PLZG-132) left five documents on `dev`
+  declaring 0.2.10 in frontmatter and 0.2.9 in their footer. The 0.2.11 bump
+  (PLZG-137) missed the same five; review caught that before merge. Footers
+  stay optional; italic and bold forms are both read, from the body only, and
+  every marker in a document is read, not just the first.
+  `tests/spec_enforcement_matrix.sh` gains a matching footer in its baseline
+  and five cases that must fail: a stale italic footer, a stale bold one, a
+  stale one below a matching one, a footer whose version is blank, and one
+  whose version sits on the next line. With the check removed, all five turn
+  red. The `Last updated` half of the footer is still unchecked.
+
+### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
+
+- A hand-edit typo in `specs/meta/doc-registry.json` or
+  `specs/meta/spec-frontmatter.schema.json` used to stop the validator with a
+  raw `JSONDecodeError` traceback, and valid JSON that was not an object (`[]`)
+  crashed with `AttributeError`, and bytes that are not UTF-8 crashed with
+  `UnicodeDecodeError`. Each is now reported under the usual
+  "Spec validation FAILED" banner, naming the file and the read, parse or
+  top-level type error, and the run exits 1 before any check reads the file.
+  The same holds for a file that exists but cannot be opened (`OSError`) and
+  for the two decoder limits that are not syntax errors: nesting deep enough to
+  raise `RecursionError`, and an integer past Python's 4300-digit conversion
+  limit (`ValueError`).
+- `tests/spec_enforcement_matrix.sh` gains eight cases: three syntax errors, a
+  registry that is not UTF-8, a non-object top level for each file, a registry
+  nested 100,000 deep and a 5,000-digit integer. Each needle names the file,
+  and the decoder's own detail wherever Python words it the same from 3.11 to
+  3.14. All eight fail against the old script. The deep-nesting case accepts
+  either diagnostic, because only some Python builds overflow at that depth.
+- `tests/test_validate_specs_read_error.py` covers the two failures no fixture
+  can force portably, for each file: it fails the read itself (a directory in
+  the file's place stops at the earlier "is missing" line, and a permission
+  bit does not stop root) and it makes `json.loads` raise `RecursionError`.
+
+### Fixed — merged PRs comment on their Jira ticket again, and a failed comment fails the job (PLZG-383)
+
+- `jira-auto-transition.yml` read `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN`,
+  which are blank in Actions, so every merge comment went out unauthenticated,
+  Jira answered 404, and the job still ended green. It now sends the
+  pre-encoded `ATLASSIAN_API_TOKEN_BASE64` credential from the
+  `confluence-publish` environment, as `confluence-docs.yml` and
+  `flow-snapshot-refresh.yml` do. That environment admits only `dev` and
+  `main`. Neither PR trigger reaches it: a `pull_request` run is checked
+  against `refs/pull/<n>/merge` even after the merge (refused on PR #569), and
+  `pull_request_target` is blocked by default in public repositories (every run
+  after PR #571 ended in `startup_failure`). The workflow now runs on the push
+  a merge makes to `dev`/`main`, finds the PR whose merge commit is the pushed
+  tip, and binds the environment only when its title names a PLZG key. A merge
+  commit no PR claims raises a warning. A missing secret, an HTTP failure or a
+  connection failure on any key raises an error annotation and fails the job
+  after every key is tried.
+  The workflow still only comments; Done stays a separate step (`D-032`).
+
+### Security — `check_sync.sh` no longer passes an option-shaped base ref to git (PLZG-127)
+
+- `PLZG_BASE_REF=--upload-pack=<program>` (or `origin/--upload-pack=…`) reached
+  `git fetch` as an option, and with a local-path or file remote git ran that
+  program. The script then fell back to `origin/HEAD` and reported "in sync" with
+  a branch nobody asked about. A `PLZG_BASE_REF` starting with `-` is now
+  refused as UNKNOWN (exit 0 in warn mode, 1 with `--strict`), and the by-name
+  fetch ends option parsing with `--`. `tests/check_sync_matrix.sh` covers both
+  spellings and checks that the injected program never runs.
+
+### Fixed — a restarted bridge's memory status, and a check for the cause of a failed setup (PLZG-374)
+
+- After a bridge restart the game could keep the previous bridge's
+  `Memory: saved` beside a new failure (`Setup: failed (memory_unavailable) ·
+  Memory: saved`), because the client store merged memory status across the
+  reconnect. A new connection's first workspace observation now sets current
+  memory status; within a connection an older revision still cannot regress it.
+- `repository_setup_invalid` no longer tells every project to narrow its
+  contents and restart. A project with commits has nothing to initialize; a
+  project without commits whose proposal was too large can narrow the seed with
+  `.gitignore` and ask the Chief Architect again on the same bridge.
+- QUICKSTART's "Setup: failed" section gains a row for that code and a second
+  check that runs the bridge's own inspection and note creation and prints the
+  underlying error the bridge keeps private. It defers recovery as bridge start
+  does, so pending work in existing notes is left alone.
+  `tests/test_quickstart_setup_check.py` runs it.
+
+### Fixed — a failed project setup names its cause in the HUD (PLZG-374, OFFICE-319)
+
+- Every bootstrap failure used to render as `Setup: failed · Memory: unavailable`:
+  the HUD dropped `workspace_state.reason`, and the memory status was the
+  default from before bootstrap, not a memory fault. Both HUD lines now read
+  `Setup: failed (<code>) · Memory: <status>`, with `Memory: not loaded` when
+  setup stopped before the notes were read and the failure was not in memory.
+- The Readiness notice for a failed project no longer gives the department
+  "needs inspection… ask the Chief Architect" text, which led to a
+  `workspace_invalid` dead end at **Prepare this project**. It gives
+  `Project setup failed (<code>)` and a fixed next step per code. Usually that
+  means running the QUICKSTART "Setup: failed" checks and restarting the bridge.
+  A malformed reason (anything but a single lowercase code) renders as
+  `unknown`; a well-formed code the HUD does not know is shown with the generic
+  next step.
+- `tests/character_domain_test.gd` covers `workspace_invalid` and
+  `memory_deadline` in both panes with the packet the real bridge sends for a
+  bare repository. QUICKSTART gains a "Setup: failed" section. The bridge
+  sources, fail-closed behaviour and D-038/D-039 are unchanged. Logging a
+  failed bootstrap and the first-run memory deadline remain separate work.
+
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
 - On Git 2.43 the bridge's fail-closed `--no-lazy-fetch` (QUICKSTART's M12
@@ -108,6 +215,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
   time for the reveal to advance. A frozen reply still fails the test. Two new
   checks confirm that the reveal does not move while no panel time passes and
   that it is partway through before eviction. Test-only change.
+
+### Added — a test pins the `collect_until` timeout message (PLZG-360, OFFICE-305)
+
+- `bridge/tests/test_domain_fakes.py` calls `collect_until` with a count it
+  cannot reach and checks the `AssertionError`, the summary line with both
+  counts, and the printed packet list, which it parses back with
+  `ast.literal_eval` and compares with its own copy of the packets, including
+  a 2,020-character payload. Line wrapping does not matter. Reverting to a
+  bare `TimeoutError`, dropping a packet, dropping one field of a packet,
+  truncating the repr or shortening a packet in place each fails it.
+- `collect_until` takes a `timeout` argument, default 3 s as before, so the
+  test passes `timeout=0` and adds no wait to the bridge suite.
 
 ### Changed — a domain-session timeout in tests now prints what arrived (PLZG-358, OFFICE-303)
 
