@@ -2,10 +2,10 @@ extends RefCounted
 ## Wall-clock watchdog for headless test scenes.
 ##
 ## A SceneTreeTimer counts game time: --fixed-fps runs frames unthrottled, so
-## it fires before its seconds of real time pass, and a slow --time-scale lets
-## a hung run wait far longer. This checks a real-time deadline on the tree's
-## process_frame, which also fires while the tree is paused, unlike a node's
-## _process. expire runs once.
+## it can fire before its seconds of real time pass, and a slow --time-scale
+## lets a hung run wait far longer. This checks a real-time deadline on the
+## tree's process_frame, which also fires while the tree is paused, unlike a
+## normally pausable node's _process. expire runs once.
 
 static func start(test: Node, seconds: float, expire: Callable) -> void:
 	var deadline := Time.get_ticks_msec() + roundi(seconds * 1000.0)
