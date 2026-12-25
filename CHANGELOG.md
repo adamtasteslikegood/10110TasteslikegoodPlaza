@@ -111,8 +111,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   stops local work. It now also says that `relay.env` is the user's, not a
   project's: every bridge that user starts claims on the one board it names and
   sends it the branch, commit and task line of each Run, unless started with
-  `PLAZA_RELAY=off`. Whether the default should instead be tied to a project
-  is with the owner.
+  `PLAZA_RELAY=off`. The owner accepted the credentials file and the per-user
+  default as built on 2026-12-25; `D-045` (PLZG-386) records it.
 
 ### Fixed — the bridge's JSON nesting bound no longer depends on the Python version (PLZG-308, OFFICE-229)
 

@@ -608,8 +608,9 @@ the relay refuses the credential. A relay that does not answer never stops local
 
 The file is this user's, not a project's: every bridge this user starts, whatever
 its `WORKSPACE_ROOT_DIR`, claims on the one board the file names, and after each
-Run sends that board the workspace branch, its commit and the first 300
-characters of the task ([`bridge/PROTOCOL.md`](bridge/PROTOCOL.md#relay-work-claims)).
+Run sends that board the workspace branch, its commit and a step line of at
+most 300 characters: the Run's status and reason, then the start of its task
+([`bridge/PROTOCOL.md`](bridge/PROTOCOL.md#relay-work-claims)).
 Two bridges on different projects therefore contend for the same departments.
 Start a bridge with `PLAZA_RELAY=off` for a project that should not appear there.
 
