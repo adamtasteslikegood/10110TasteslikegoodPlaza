@@ -500,8 +500,11 @@ expect_fail "schema is a string (must not AttributeError)" "specs/meta/spec-fron
 # branch itself is pinned in tests/test_validate_specs_read_error.py.
 d=$(new_case); python3 -c "print('[' * 100000)" > "$d/specs/meta/doc-registry.json"
 expect_fail "registry nested 100000 deep (must not RecursionError)" "specs/meta/doc-registry.json: " "$d"
+# The 4300 in the needle is CPython's default int conversion limit, which
+# PYTHONINTMAXSTRDIGITS overrides (0 disables it). Pin it for this case so an
+# exported value in the caller's shell cannot turn a correct report into a FAIL.
 d=$(new_case); python3 -c "print('1' * 5000)" > "$d/specs/meta/spec-frontmatter.schema.json"
-expect_fail "schema is a 5000-digit integer (must not ValueError)" "specs/meta/spec-frontmatter.schema.json: exceeds a JSON decoder limit -- Exceeds the limit (4300 digits)" "$d"
+PYTHONINTMAXSTRDIGITS=4300 expect_fail "schema is a 5000-digit integer (must not ValueError)" "specs/meta/spec-frontmatter.schema.json: exceeds a JSON decoder limit -- Exceeds the limit (4300 digits)" "$d"
 
 echo
 echo "clause (b) — snapshot freshness and honesty (T5/PLZG-130)"
