@@ -17,6 +17,42 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — every Godot test watchdog counts wall-clock time (PLZG-364, OFFICE-309)
+
+- Seven test scenes still started their watchdog with
+  `get_tree().create_timer(...)`, which counts game time:
+  `character_domain_test`, `domain_history_ui_test`, `domain_panel_test`,
+  `domain_transport_test`, `godot_bridge_integration`,
+  `godot_domain_integration` and `transport_client_test`. All seven, and
+  `dialogue_panel_test` (PLZG-363), now call one helper,
+  `tests/watchdog.gd`, which checks a wall-clock deadline on the tree's
+  `process_frame` and so also fires while the tree is paused. Durations and
+  failure messages are unchanged.
+- `transport_client_test` now proves the helper on every run. It starts a
+  0.2 s watchdog with the tree paused and game time slowed to 0.01, waits on a
+  wall-clock deadline of its own, and checks that the callback ran exactly
+  once and not before 0.2 s had passed.
+- Observed at `--time-scale 8` on Godot 4.7.1, five runs each, the same every
+  run. On `dev`, `domain_panel_test` ended about 3 s after launch with
+  `5 failures / 52 checks`; one of the five was the 22 s game-time watchdog,
+  and the 52 include the watchdog's own check. On this branch it ran to the
+  end with `4 failures / 163 checks` and no watchdog failure.
+- With a hang injected right after the watchdog starts
+  (`await get_tree().create_timer(1e6).timeout`), each of the eight exited 1
+  with only its watchdog message. The process ended 0.25 to 0.46 s after the
+  stated seconds in 24 local runs: no flags, `--fixed-fps 60`, and
+  `--fixed-fps 60` with the tree paused. That is a measurement on one machine,
+  not a bound, and the 400 s live setting of `godot_domain_integration` was
+  not run. Test-only change.
+- Not fixed here: checks that fail the same way on `dev` and on this branch,
+  under flags CI does not use. At `--time-scale 8`, `domain_panel_test` fails
+  `focus release preserves visible running task`,
+  `Tab skips disabled controls and reaches separate End`,
+  `Shift Tab reverses enabled controls` and
+  `unrelated departure preserves anchor`. At `--fixed-fps 60`,
+  `domain_transport_test` fails `progressing setup polls once: preparing` and
+  `discovery response never recursively polls` (three runs each).
+
 ### Fixed — wire-order bridge tests no longer race the memory-save deadline (PLZG-371, OFFICE-316)
 
 - `test_back_to_back_runs_reach_the_socket_in_order` has failed intermittently
