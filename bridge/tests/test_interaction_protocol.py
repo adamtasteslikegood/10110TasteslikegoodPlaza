@@ -626,6 +626,59 @@ async def test_prepare_requires_a_committed_head_after_storage_observation(
 
 
 @pytest.mark.asyncio
+async def test_prepare_rejects_a_consistent_older_notes_backup(tmp_path, monkeypatch):
+    import shutil
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.project_memory import ProjectMemoryStore
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+    from bridge.workspace import inspect_project
+
+    root = repository(tmp_path)
+    notes = root / ".git/plaza/session-memory"
+    backup, original = tmp_path / "backup", tmp_path / "original"
+    store = ProjectMemoryStore(inspect_project(root))
+    assert store.initialize().revision == 1
+    shutil.copytree(notes, backup)
+    event = dict(
+        domain_id="architecture", domain_session_id="generation", event="background"
+    )
+    assert store.checkpoint_lifecycle(**event).revision == 2
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    observe = server.project.observe_application_state
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+
+    async def rollback(view):
+        await observe(view)
+        notes.rename(original)
+        backup.rename(notes)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(server.project, "observe_application_state", rollback)
+            await settled(server.project)
+        assert store.load().revision == 1
+        for attempt in ("startup", "retry"):
+            if attempt == "retry":
+                await server.dispatch(dict(request, request_id=attempt))
+            project = server.project.snapshot()
+            assert project["stage"] == "failed"
+            assert project["reason"] == "memory_unavailable"
+            assert project["memory"]["revision"] == 2
+            assert project["memory"]["status"] == "unavailable"
+        notes.rename(backup)
+        original.rename(notes)
+        assert store.checkpoint_lifecycle(**event).revision == 3
+        (result,) = await server.dispatch(dict(request, request_id="restore"))
+        assert result["project"]["stage"] == "ready"
+        assert result["project"]["memory"]["revision"] == 3
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("empty", [False, True])
 async def test_prepare_requires_active_notes_after_storage_observation(
     tmp_path, monkeypatch, empty

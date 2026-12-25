@@ -223,7 +223,7 @@ class ProjectService:
         if self._prepare_storage is not None:
             await self._prepare_storage()
         if self._snapshot["stage"] != "failed":
-            self.publish_memory(await owned_io(ready_notes))
+            self.publish_memory(await owned_io(ready_notes), required=True)
             self._snapshot.update(stage="ready", reason=None)
         if self._on_ready is not None:
             await self._on_ready()
@@ -287,7 +287,9 @@ class ProjectService:
             self._project = project
             self._project_common_identity = identity
             if self._attached:
-                self.publish_memory(self._memory.load(owner_run_id=self.owner_run_id))
+                self.publish_memory(
+                    self._memory.load(owner_run_id=self.owner_run_id), required=True
+                )
                 return
             self._memory = ProjectMemoryStore(
                 project, defer_recovery=True, common_identity=identity
@@ -296,7 +298,7 @@ class ProjectService:
             self._snapshot["memory"]["path"] = str(
                 project.common_git_dir / "plaza/session-memory"
             )
-            self.publish_memory(self._memory.initialize())
+            self.publish_memory(self._memory.initialize(), required=True)
             self._memory.attach_run(self.owner_run_id)
             self._attached = True
             if setup:
@@ -803,10 +805,14 @@ class ProjectService:
             self._reservation_revisions.get(lease.domain_id, 0) + 1
         )
 
-    def publish_memory(self, result):
+    def publish_memory(self, result, *, required=False):
         value = self._snapshot["memory"]
         if isinstance(result, MemorySnapshot) or result.saved:
             if value["revision"] is not None and result.revision < value["revision"]:
+                if required:
+                    raise MemoryError(
+                        "memory_unavailable", "Project notes revision regressed"
+                    )
                 return
             value.update(status="saved", revision=result.revision, error_type=None)
         else:

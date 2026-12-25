@@ -167,6 +167,8 @@ Git 2.44+ removes the Git skip; some integration tests also need Godot and an
 imported project, and CI's Godot job requires both for those. Safe project files and
 stable locks require POSIX `O_NOFOLLOW`, `O_DIRECTORY`, directory fsync and
 `fcntl.flock`. Native Windows support is not established by the venv example.
+The Git directory must support same-directory hard links to publish a new
+note or run marker without overwriting an existing file.
 A worktree and readiness hook provide cooperative isolation, not a host/network
 sandbox. The execution checkout, configured project and bridge runtime checkout
 must be canonically disjoint.
@@ -351,6 +353,15 @@ Never apply blanket lock/marker deletion, `git reset --hard`, `git clean`, autom
 worktree removal or a claimed daemon-killed shortcut. There is no generic recovery
 CLI; the M13 offline export/delete tool manages application history only. Establish
 actual cleanup and diagnose damaged ownership/notes before manual repair.
+If a notes backup was restored, **Prepare this project** refuses a revision
+older than the last one confirmed by this bridge. Restore the complete current
+set before retrying. A crash publishing a new note can leave two links to the
+same file, which validation refuses. Stop all writers and back up the directory
+first. Only if the regular note and its `.<note-name>.<32-hex-digits>.tmp`
+sibling are the **only** two links to the same device and inode and the note
+contents and revisions check out, remove just that temporary name. Never
+remove a run lock or marker as part of this repair.
+
 For example, an interrupted `git worktree add` may leave a `creating` ownership
 descriptor at `<git-common-dir>/plaza/workspaces/<domain-id>.json`, with incomplete Git
 registration or an execution directory. Preserve the descriptor, registration,

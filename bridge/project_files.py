@@ -69,9 +69,11 @@ def _check(parent: int, name: str, *, missing: bool = False):
     return info
 
 
-def _open(parent: int, name: str, flags: int) -> int:
+def _open(parent: int, name: str, flags: int, *, creation=None) -> int:
     fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent)
     try:
+        if creation is not None:
+            creation.remember(fd)
         info = os.fstat(fd)
         _regular(info)
         current = _check(parent, name)
@@ -241,11 +243,12 @@ class FileLock:
             directory(path.parent) if parent_fd is None else nullcontext(parent_fd)
         ) as parent:
             fd = _open(
-                parent, path.name, os.O_RDWR | os.O_CREAT | (os.O_EXCL if new else 0)
+                parent,
+                path.name,
+                os.O_RDWR | os.O_CREAT | (os.O_EXCL if new else 0),
+                creation=path if new else None,
             )
             try:
-                if new:
-                    path.remember(fd)
                 lock_exclusive(fd, deadline=deadline, stop_waiting=stop_waiting)
                 os.fsync(parent)
                 result = cls(path.path if new else path, fd)

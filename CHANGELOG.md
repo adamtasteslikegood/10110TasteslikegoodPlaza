@@ -37,7 +37,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   identity changed since the earlier attempt, including a `.git` directory
   swapped in at the same path (`workspace_invalid`). A run attachment that
   fails partway (for example a full disk while writing the run marker) now
-  removes its own run files, so the retry can attach the same run.
+  removes its own run files, even on a transient validation failure just
+  after creating the lock, so the retry can attach the same run.
 - A directory swap between notes initialization, run attachment and storage
   recovery no longer lets Prepare publish a false ready state. If the run
   already attached, restoring the original directory lets Prepare validate
@@ -57,7 +58,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   preparation in progress rather than an expired review.
 - After storage recovery, Prepare checks that HEAD still has a commit and
   verifies the active notes and run ownership before reporting ready. A failed
-  read no longer shows the notes as saved. If Prepare fails before reconciliation, it
+  read no longer shows the notes as saved. A restore older than the last
+  confirmed notes revision cannot make the project ready. If Prepare fails
+  before reconciliation, it
   reports that failure separately from any earlier storage warning. The HUD
   directs the operator to preserve the files and use Prepare when offered.
 - A Chief review that fails without a code, such as a provider sign-in

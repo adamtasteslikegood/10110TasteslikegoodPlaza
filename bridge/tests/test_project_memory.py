@@ -892,6 +892,29 @@ def test_a_run_attachment_that_fails_as_its_operation_ends_leaves_nothing(
     store.detach_run("run")
 
 
+def test_attachment_stat_failure_after_exclusive_creation_allows_retry(
+    memory, monkeypatch
+):
+    module, store = memory
+    store.initialize()
+    lock, marker = store._run_paths("run")
+    stat = os.stat
+
+    def transient(name, **kwargs):
+        info = stat(name, **kwargs)
+        if name == lock.name:
+            monkeypatch.setattr(os, "stat", stat)
+            raise OSError("transient lock validation failure")
+        return info
+
+    monkeypatch.setattr(os, "stat", transient)
+    with pytest.raises(module.MemoryError):
+        store.attach_run("run")
+    assert not lock.exists() and not marker.exists()
+    store.attach_run("run")
+    store.detach_run("run")
+
+
 def test_attachment_exit_failure_rolls_back_only_in_the_original_directory(
     tmp_path, monkeypatch
 ):
