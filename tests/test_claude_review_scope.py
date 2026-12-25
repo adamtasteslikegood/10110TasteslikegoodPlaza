@@ -322,24 +322,62 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
 
-    def test_selected_path_that_is_not_utf8_keeps_the_unscoped_delta(self):
+    def rewind_dropping_a_byte_named_pr_file(self, raw):
         self.start_pr("pr-file")
         base = self.advance_base(("bad-\ufffd", "base"))
         self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
         blob = self.git("rev-parse", "HEAD:pr-file")
-        name = os.fsdecode(b"bad-\xff")
+        name = os.fsdecode(b"bad-" + raw)
         self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
         self.git("commit", "-qm", "byte name")
         before = self.git("rev-parse", "HEAD")
         self.git("reset", "-q", "--hard", "HEAD~2")
         head = self.git("rev-parse", "HEAD")
-        result = self.run_scope(before=before, base_sha=base)
+        return before, head, self.run_scope(before=before, base_sha=base)
+
+    def test_selected_path_that_is_not_utf8_keeps_the_unscoped_delta(self):
+        before, head, result = self.rewind_dropping_a_byte_named_pr_file(b"\xff")
         self.assertEqual(
             (result["mode"], result["range"], result["reason"]),
             ("delta", f"{before}..{head}", "latest_push_only"),
         )
         self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
         self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_path_past_the_last_code_point_keeps_the_unscoped_delta(self):
+        before, head, result = self.rewind_dropping_a_byte_named_pr_file(
+            b"\xf4\x90\x80\x80"
+        )
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+        self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
+
+    def test_selected_path_at_the_last_code_point_stays_in_scope(self):
+        _, _, result = self.rewind_dropping_a_byte_named_pr_file("\U0010ffff".encode())
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["bad-\U0010ffff"])
+
+    def test_selected_file_replaced_by_a_base_directory_stays_one_name(self):
+        before = self.start_pr("pkg")
+        self.git("checkout", "-q", "main")
+        (self.repo / "pkg").mkdir()
+        base = self.commit("pkg/base-only", "base")
+        self.git("checkout", "-q", "pr")
+        tree = self.git("rev-parse", f"{base}^{{tree}}")
+        head = self.git(
+            "commit-tree", tree, "-p", before, "-p", base, "-m", "take the base side"
+        )
+        self.git("reset", "-q", "--hard", head)
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_sync_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pkg"])
+        listed = self.git(
+            "--literal-pathspecs", "diff", "--name-only", result["range"], "--", "pkg"
+        )
+        self.assertEqual(listed.splitlines(), ["pkg", "pkg/base-only"])
 
     def test_rewind_past_an_earlier_base_merge_keeps_only_pr_paths(self):
         self.start_pr("pr-file")
@@ -519,6 +557,8 @@ class ReviewPromptTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 text = self.branch(reason)
                 self.assertIn("untrusted filenames", text)
+                self.assertIn("Each name is one exact file", text)
+                self.assertIn("those files are not selected", text)
                 scoped = list(re.finditer("-- <path>", text))
                 self.assertGreaterEqual(len(scoped), 3)
                 for match in scoped:
@@ -833,7 +873,9 @@ class ReviewReportTests(unittest.TestCase):
                 self.assertIn(claim, summary)
                 self.assertNotIn("review was limited", summary)
                 self.assertIn("paths selected for review were limited", summary)
-                self.assertIn("a completed review or an explicit skip", summary)
+                self.assertIn(
+                    "completed, was explicitly skipped or is incomplete", summary
+                )
         for reason in ("base_rewind_pr_paths", "base_rewind_only"):
             with self.subTest(reason=reason):
                 _, summary, _ = self.run_report(
@@ -861,6 +903,7 @@ class ReviewReportTests(unittest.TestCase):
                         "incomplete does not confirm whether the model ran", summary
                     )
                     self.assertNotIn("says whether a model review ran", summary)
+                    self.assertNotIn("reports a completed review", summary)
                     self.assertNotIn("review was limited", summary)
 
     def test_invalid_context_never_posts_comment_but_still_writes_artifacts(self):

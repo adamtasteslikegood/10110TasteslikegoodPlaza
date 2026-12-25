@@ -44,10 +44,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
   never reported as a verified `base_sync_only` or `base_rewind_only` skip.
 - The reviewer prompt passes the selected paths as untrusted filenames and
   uses `git --literal-pathspecs` for every path-scoped command, so pathspec
-  magic or a glob in a filename cannot select other files. The status comment
-  reports the paths selected for review. Its status line reports a completed
-  review or an explicit skip; `incomplete` does not confirm whether the model
-  ran.
+  magic or a glob in a filename cannot select other files. It also says each
+  name is one exact file, because a literal pathspec still lists the files
+  under a directory of that name. The status comment reports how many paths
+  were selected for review, not their names. Its status line says whether the
+  review completed, was explicitly skipped or is incomplete; `incomplete` does
+  not confirm whether the model ran.
 
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
