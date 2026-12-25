@@ -17,6 +17,17 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Verified — guarded bridge train (#581)
+
+- On 2026-12-25, the owner-approved OAuth-only Haiku probe accepted all 33
+  cases in `dontAsk`, then all 33 in `bypassPermissions`, with no errors on
+  `f0a9cceb3b5ae2a014939163977e0086ffd3dc28`. The unchanged reports in
+  `bridge/tool_guard_acceptance.json` match the bundled CLI and all 25 source
+  fingerprints. Both runtime checks passed. This is not a desktop acceptance run.
+- Ten guarded files changed in `bridge/`: `config.py`, `domain_session.py`,
+  `project_files.py`, `project_memory.py`, `project_service.py`, `server.py`,
+  `state_coordinator.py`, `state_image.py`, `workspace.py` and `workspace_lease.py`.
+
 ### Documentation — the in-flight clear says why it comes first (PLZG-337, OFFICE-258)
 
 - `DomainSession._finish_run` now carries the comment PLZG-337 deferred to the
@@ -99,13 +110,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   an earlier call attached. While a retry's storage
   callback is still running, a second Prepare is answered "in progress" rather
   than starting another, and a caller whose deadline passes is told preparation
-  is in progress, not that a review expired. QUICKSTART names the one failure
-  Prepare does not retry (notes that failed to save after the Chief Architect
-  initialized the project in this run), and the HUD offers Prepare "if it is
-  offered" for the same reason.
-- `bridge/project_service.py`, `bridge/project_memory.py` and
-  `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
-  session can start.
+  is in progress, not that a review expired. Prepare does not retry interrupted
+  Chief publication or a setup failure after initialization in this bridge
+  run. Preserve the files and inspect the project in either case.
 
 ### Changed — the bridge uses the claims relay by default (PLZG-369)
 
@@ -165,9 +172,6 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `workspace_busy`. An unreadable marker with no lock file beside it, which
   escaped `observe_reservation` as a raw `ValueError`, is `cleanup_failed`
   too. `test_workspace_lease.py` covers each path at 256 and 1,000 levels.
-- `bridge/workspace.py` and `bridge/workspace_lease.py` are guarded sources: the
-  tool-guard evidence must be refreshed before real domain sessions start on
-  this code.
 
 ### Fixed — the bridge logs a failed project bootstrap with its reason code (PLZG-376, OFFICE-321)
 
@@ -180,9 +184,7 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - QUICKSTART's "Setup: failed" section said the console does not log a failed
   bootstrap yet; it now names the event.
 - Only the reason code is logged, not the exception message, which can carry
-  local paths. `bridge/server.py` and `bridge/project_service.py` are guarded
-  sources, so this change needs fresh tool-guard evidence in both permission
-  modes before it can merge.
+  local paths.
 
 ### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
 
@@ -197,8 +199,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   fail at 1 s. D-039's bounds are unchanged.
 - `bridge/project_memory.py` is a guarded source, so with owner approval the
   guard probe was run on 2c0ed9b in both permission modes on 2026-12-23 (33
-  cases each, all accepted, no errors). A later review fix changed the source
-  again, so the evidence must be re-run before merge.
+  cases each, all accepted, no errors). That run predates the later review
+  fixes; the train verification above supersedes it.
 
 ### Changed — `D-045` amends `D-035`: relay settings may come from a per-user file (PLZG-386)
 
