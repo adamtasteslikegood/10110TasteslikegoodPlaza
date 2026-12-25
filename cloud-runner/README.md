@@ -375,8 +375,8 @@ twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run k
 (version `d19de094`, image unchanged) and wrote exit code 0. Cloudflare's deployment list, read on 2026-12-25, still
 showed `d19de094` at 100% with no later deployment. The way out of a 412 (PLZG-331) is now shown
 on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
-fetch and rebase answered 202. The run ended `succeeded` with both commits pushed and `pushed` equal to the clone's
-`HEAD`. The agent's own git command is not in the record, but the result is a rebase's: read on GitHub on
+fetch and rebase answered 202. The run ended `succeeded` with both commits pushed and `pushed.commit` equal to the
+clone's `HEAD`. The agent's own git command is not in the record, but the result is a rebase's: read on GitHub on
 2026-12-25, the pushed commit `0e4fffa5` is the local change with the remote commit `d9fcc14f` as its only parent,
 and there is no merge commit. The seven bridge checks of Task 11 are still not run. Each is marked so in
 [stage-2.md](../docs/research/cloudflare-durable-objects/stage-2.md), the record the plan names for them.
