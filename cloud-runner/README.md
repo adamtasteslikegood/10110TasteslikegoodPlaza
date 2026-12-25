@@ -344,8 +344,11 @@ the client: the bridge only reads that file and never creates it or writes a sec
 with the value deployed now and keep the file at mode 0600. A bridge that is already running read the file once,
 at start, and keeps sending the old value, so restart it after the file changes; no Worker redeploy is needed.
 `.dev/caller.env` in the owner's checkout ("Where the secrets live") is a copy too. If it still holds the earlier
-value, update it before sourcing it for the commands below: the secret block would put the stale value back on the
-Worker, and `scripts/acceptance.mjs` would send it and be answered 401. Cloudflare does not show a secret's value again once it
+value, update it before sourcing it for the commands below. Sourced stale, it goes wrong in one of two ways. The
+secret block puts the stale value back on the Worker; `scripts/acceptance.mjs` then passes with that value while
+every client holding the newer one is answered 401, so a passing run does not show the rotation survived. Or, with
+the Worker's secret left alone, `scripts/acceptance.mjs` sends the stale value and is answered 401.
+Cloudflare does not show a secret's value again once it
 is put, so if the deployed value is not at hand, put a new `RUNNER_CALLER_SECRET` on the Worker ("Deploy or
 redeploy" below) and write that same value to every client in the same step; each rotation makes every earlier copy
 stale. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
