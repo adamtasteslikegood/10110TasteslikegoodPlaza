@@ -45,8 +45,10 @@ _TRANSPORT = (
 
 
 class RunStarted(NamedTuple):
-    """A run start's 202. ``resumed``: whether the run resumes the stored
-    conversation; None when the runner did not say (one deployed before PLZG-318)."""
+    """A run start's 202. ``resumed``: how the runner launched the run, to resume
+    the stored conversation (True) or with a new one (False). It is not proof
+    that Claude Code recalled the conversation. None when the runner did not say
+    (one deployed before PLZG-318)."""
 
     run: int
     resumed: bool | None
