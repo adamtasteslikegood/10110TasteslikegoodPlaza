@@ -21,26 +21,34 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `.claude/hooks/pretooluse-pr-review-nudge.sh` no longer denies a
   `gh pr comment --body '...'` whose text only quotes "gh pr view --comments";
-  the reply gets the reply nudge instead. The command is split into words by a
-  tokeniser that tracks quotes and backslash escapes without evaluating
-  anything, keeps each argument's literal value, and ends a command only at a
-  separator outside quotes. So a body with escaped quotes (`"See \"...\""`),
-  a quote character inside the other kind of quotes and a here-document body
-  are text, while `"--comments"` is the flag and `--comments="false"` is the
-  value `false`.
-- It denies every spelling gh accepts for the flag, including bundled short
-  flags (`-wc`, `-cw`) and `--comments=true`; reads `-R`, `-q`, `-t`, `--repo`,
-  `--jq`, `--template` and `--json` values as values, so `-Rc` and `-- -c` are
-  not denied; and lets the last assignment before `--` decide, as gh does, so
+  the reply gets the reply nudge instead. One pass that evaluates nothing
+  follows single quotes, double quotes and backslash escapes, keeps each
+  word's literal value, and ends a command only outside quotes. So
+  `"--comments"` is the flag and `--comments="false"` is the value `false`.
+  `$(...)` and backticks are read as commands, also inside double quotes;
+  unquoted redirections and here-document bodies are not arguments.
+- Flags are read the way gh reads them: bundles (`-wc`, `-cw`); `-R`, `-q`,
+  `-t`, `--repo`, `--jq`, `--template` and `--json` take a value, so `-Rc` and
+  `-- -c` are not denied; flags may stand before `pr` or `view`, as in
+  `gh -R owner/repo pr view`; and the last assignment before `--` decides, so
   `-c --comments=false` is a plain view and `--comments=false -c` is denied.
-  A view inside `$(...)` or backticks is denied, also inside double quotes,
-  and so is one in the string handed to `bash -c`, `sh -c` or `eval`.
-- Limits, stated because the hook is a nudge and not a security boundary: it
-  expands nothing, so a view reached through a variable (`$view`), a script
-  piped to a shell or another wrapper such as `ssh` is not read, and a
-  `$(...)` inside an unquoted here-document body is taken as text.
-- Twelve cases in `tests/test_pr_merge_guard.py`; 31 of their subtests fail on
-  the previous hook.
+  `--comments=<value>` is on only for a true spelling gh accepts (`1`, `t`,
+  `T`, `true`, `TRUE`, `True`). A false spelling, a value gh rejects (`maybe`)
+  and a value the hook cannot read (`$FLAG`, `$(...)`, `$'...'`) count as off.
+- Limits: the hook is a nudge, not a security boundary. Only a command whose
+  own first word is `gh` is read, after `VAR=value` prefixes and shell
+  keywords such as `do`. The arguments of any other command are never
+  commands, so a view run through `echo`, `xargs`, `ssh`, `sudo`, `eval`,
+  `bash -c` or `sh -c` is not denied. Nothing is expanded: a variable is never
+  a flag, `$'...'` is not decoded, and a `$(...)` in an unquoted here-document
+  body is text. One here-document per line is followed, and without its
+  terminator line the body is read as commands.
+- The reply nudge no longer goes missing on a multi-line `gh pr comment`: its
+  `printf | grep -q` under `pipefail` failed when grep matched the first line
+  and left (3 of 150 runs on a three-line command, every run past the pipe
+  buffer). The `gh api` nudges still use that pipe.
+- Twenty-three cases in `tests/test_pr_merge_guard.py`; 50 of their checks
+  fail on the previous hook.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
