@@ -31,6 +31,36 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `GITHUB_TOKENS` uses `GITHUB_TOKEN` for every repository, and the empty
   object `{}` refuses every repository with no log line.
 
+### Changed — the development runner is redeployed with stage 2; its acceptance passes eleven of twelve checks (PLZG-311)
+
+- The development cloud runner was redeployed from `dev` at aae68c8 on
+  2026-12-10 and its caller secret rotated. A copy of the caller secret saved
+  before then, including `~/.config/plaza/cloud-runner-secret`, is stale:
+  replace it with the deployed value and restart a bridge that is running.
+  That file is only a copy the bridge reads, at start, so nothing is rotated
+  locally. Rotating `RUNNER_CALLER_SECRET` on Cloudflare again makes every
+  copy stale, so do that only with every client updated in the same step.
+  On that first day the runner acceptance suite passed six of twelve checks.
+  Every check that needs a model answer failed because the AI Gateway's
+  Anthropic account had no credit, and no model cost was charged. The 412
+  refusal and the `sync: false` start (PLZG-331) were shown on the deploy;
+  the agent's rebase was not. The bridge checks of Task 11 were not run.
+  Evidence: `specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json`.
+- Rerun on 2026-12-11, once the credit was topped up: eleven of twelve runner
+  checks pass (H as before), the redeploy check passes, and after a 412 the
+  `sync: false` run, prompted to fetch and rebase, succeeds. The runner's
+  closing push reported `pushed.commit` equal to the clone's `HEAD`. The
+  pushed history is linear: the local commit sits directly on top of the
+  remote one, with no merge commit. The agent's own git command was not
+  recorded. Model cost was $0.14. The bridge checks of Task 11 are still not
+  run.
+- `CLAUDE.md`, `QUICKSTART.md`, `specs/README.md`, `bridge/PROTOCOL.md` and
+  the roadmap's 2026-12-06 state check now carry that status instead of "not
+  deployed". The seven bridge checks are each marked not run in
+  `docs/research/cloudflare-durable-objects/stage-2.md`.
+  Cloudflare's deployment list, read on 2026-12-25, showed version `d19de094`
+  (deployed 2026-12-11) still serving.
+
 ### Changed — each room's rect is written once in `office.gd` (PLZG-267, OFFICE-195)
 
 - `scenes/world/office.gd` repeated the five room rects verbatim in `FLOORS` and
@@ -614,7 +644,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   ends with the closing push in the status; one that leaves the clone diverged
   ends with `pushError`. The Workspace runs in Node with in-memory storage
   (`test-container/workers-stub.ts`). The development deploy has not run the
-  sequence yet.
+  sequence yet. (True when written on 2026-12-08. The deploy ran it on
+  2026-12-10 and 2026-12-11: see the PLZG-311 redeploy entry in this
+  section.)
 
 ### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
 
@@ -759,6 +791,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 
 - Not deployed: the development deploy still runs the earlier code.
+  (True when written in November 2026. Deployed on 2026-12-10: see the
+  PLZG-311 redeploy entry in this section.)
 - `GITHUB_TOKENS`, an optional secret, maps `owner/repo` to a GitHub token.
   With it set, `PUT /workspaces/:name` answers 422 for a repository it does
   not name. Without it, `GITHUB_TOKEN` is used as before.
@@ -810,7 +844,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   unchanged reports. That run used the claude.ai account login, not an API
   key.
 - Not deployed or live-checked: the development deploy still runs the earlier
-  runner code.
+  runner code. (True when written in November 2026. The runner was redeployed
+  on 2026-12-10 and passed eleven of twelve of its own acceptance checks on
+  2026-12-11; the seven bridge checks are not run: see the PLZG-311 redeploy
+  entry in this section.)
 
 ### Decided — the six stage 2 proposals for the cloud runner (PLZG-311)
 

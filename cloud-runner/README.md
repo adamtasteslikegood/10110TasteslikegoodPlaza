@@ -336,12 +336,64 @@ the version is `d1e6e606`, and the image is unchanged. On it (logs 16 and 17):
 - The idle stop comes about 15 minutes after the last request: 15.1 to 15.6 minutes for a workspace that had
   only been cloned, and 15.9 to 16.3 for one whose run had ended. Each case was measured once.
 
+**The deploy runs stage 2 (PRs #431 and #435 and what followed) since 2026-12-10** (PLZG-311, Task 11): redeployed
+from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the image pushed (layout mark `2`).
+The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
+including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works**. Nothing is rotated on
+the client: the bridge only reads that file and never creates it or writes a secret into it. Replace the stale copy
+with the value deployed now and keep the file at mode 0600. A bridge that is already running read the file once,
+at start, and keeps sending the old value, so restart it after the file changes; no Worker redeploy is needed.
+`.dev/caller.env` in the owner's checkout ("Where the secrets live") is a copy too. If it still holds the earlier
+value, update it before sourcing it for the commands below. Sourced stale, it goes wrong in one of two ways. The
+secret block puts the stale value back on the Worker; `scripts/acceptance.mjs` then authenticates with that value
+while every client holding the newer one is answered 401, so successful authentication does not show the rotation
+survived. Or, with
+the Worker's secret left alone, `scripts/acceptance.mjs` sends the stale value and is answered 401.
+Cloudflare does not show a secret's value again once it
+is put, so if the deployed value is not at hand, put a new `RUNNER_CALLER_SECRET` on the Worker ("Deploy or
+redeploy" below) and write that same value to every client in the same step; each rotation makes every earlier copy
+stale. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
+bearer or a wrong one answers 401. The deploy before this one was `39dbf4c3` (2026-11-23), which this file
+had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json).
+
+- **No check that needs a model answer passed.** Every model call through the AI Gateway was refused by the
+  Anthropic account behind it (`billing_error`, "Credit balance is too low"). Each run ended `failed` within
+  about 5 s with `total_cost_usd` 0. The redeploy check failed for that reason: no run was going during the
+  redeploy.
+- The acceptance suite passed six of twelve checks: `U`, `2`, `3`, `R`, `S` and `4`. H fails as
+  before; `1`, `T`, `5`, `6` and `7` could not be judged.
+- The way out of a 412 (PLZG-331) was shown on the deploy only as far as it goes without a model. With a commit on
+  each side, a start answered 412 and launched nothing. The same start with `sync: false` answered 202, and
+  because the agent could not act, the run ended with `pushError` (non-fast-forward). The rebase by Claude Code
+  and the push of both commits were not shown.
+- The seven bridge checks of Task 11 were not run.
+- On 2026-12-11 the gateway got a dynamic route that falls back from Anthropic to `zai-org/GLM-5.3-Flash`. The
+  runner cannot reach it. Dynamic routes resolve only on the gateway's OpenAI-compatible `/compat` endpoint, which the
+  egress policy refuses (403). On the `/anthropic/` path the runner uses, the request, even with the model
+  `dynamic/<route>`, goes to Anthropic unchanged and is refused for credit. Claude Code also speaks only the
+  Anthropic Messages format.
+
+**Rerun on 2026-12-11, after the owner topped up the Anthropic credit** (same evidence file). Every call was
+served by Anthropic `claude-sonnet-5.5`, and the gateway logged $0.14 over 21 calls. The acceptance suite passes eleven of
+twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run kept running across the redeploy
+(version `d19de094`, image unchanged) and wrote exit code 0. Cloudflare's deployment list, read on 2026-12-25, still
+showed `d19de094` at 100% with no later deployment. The way out of a 412 (PLZG-331) is now shown
+on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
+fetch and rebase answered 202. The run ended `succeeded` with both commits pushed and `pushed.commit` equal to the
+clone's `HEAD`. The agent's own git command is not in the record, but the result is a rebase's: read on GitHub on
+2026-12-25, the pushed commit `0e4fffa5` is the local change with the remote commit `d9fcc14f` as its only parent,
+and there is no merge commit. The seven bridge checks of Task 11 are still not run. Each is marked so in
+[stage-2.md](../docs/research/cloudflare-durable-objects/stage-2.md), the record the plan names for them.
+
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout
-and is refused. On this redeploy that was seen only for a stand-in: a snapshot of a current instance whose layout
-mark had been removed was refused that way (spike C, log 11). The one workspace really taken across the redeploy
-was started while the old code still answered, and got its old snapshot back (see the known gaps). A run that is in
-progress during such a redeploy may lose its unpushed work, so redeploy with no run active.
+and is refused. That evidence is from November, not from the December redeploys above: on the redeploy of
+2026-11-15 that changed the layout (the non-root agent image, mark `2`) it was seen only for a stand-in: a snapshot of
+a current instance whose layout mark had been removed was refused that way (spike C, log 11, on version `b2ecfa8e`).
+The one workspace really taken across that redeploy was started while the old code still answered, and got its old
+snapshot back (see the known gaps). The redeploys of 2026-12-10 and 2026-12-11 kept layout mark `2`, so they add
+nothing here. A run that is in progress during such a redeploy may lose its unpushed work, so redeploy with no run
+active.
 
 ### Parts
 
@@ -400,6 +452,12 @@ printf %s "$RUNNER_CALLER_SECRET" | npx wrangler secret put RUNNER_CALLER_SECRET
 npx wrangler deploy -c wrangler.dev.jsonc --dry-run
 systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 -- npx wrangler deploy -c wrangler.dev.jsonc
 ```
+
+Where `systemd-run --user` fails with `Failed to connect to bus` (no user session), run the system
+`systemd-run --scope` with the same limits under `sudo`, then drop back to your user with `sudo -u <you>` inside the
+scope so the Docker group still applies. On 2026-12-10 wrangler ran with a short-lived account token scoped
+to Workers Scripts, Workers Containers and Cloudchamber write plus Account Settings read; that was enough to deploy,
+put a secret and list containers.
 
 If `docker login` to `registry.cloudflare.com` fails because the configured
 credential store does not work, run the deploy with a throwaway
@@ -560,7 +618,12 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced start on an instance
   a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path with the fake host;
   a replacement that restores a snapshot was not tried in a container. `GET .../diff` shows the uncommitted changes
-  but not the unpushed commits; the `run refused` event carries git's reason. Not tried on the deploy. At run start
+  but not the unpushed commits; the `run refused` event carries git's reason. None of this had been tried on the
+  deploy before December 2026. On 2026-12-10 and 2026-12-11 the deploy showed, for a clone with a commit on each
+  side, the 412 with its `run refused` event, the `sync: false` start (202), the `pushError` when the clone is left
+  diverged, and the recovery by Claude Code ("The development deploy" above). Still not tried on the deploy: a 412
+  from an uncommitted file or a stale `.git/index.lock`, and an unsynced start on an instance marked for replacing
+  or restored from a snapshot, with its warning. At run start
   the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_fast_forward_refused` and a 409 as `cloud_run_active`;
   a Run with `recover_sync` sends `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in
