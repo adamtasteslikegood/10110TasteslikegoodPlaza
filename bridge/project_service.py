@@ -141,7 +141,7 @@ class ProjectService:
         self._workspaces = {}
         self._readiness_by_domain = {}
         self._workspace_states = {}
-        # A failed Start's state, shown while its department has no workspace.
+        # A failed Start's reason, shown while its department has no workspace.
         self._start_failures = {}
         # Orders a provisioning worker's install against a no-record settle.
         self._install_lock = threading.Lock()
@@ -336,11 +336,12 @@ class ProjectService:
         with self._install_lock:
             if domain_id in self._workspaces:
                 return
-            failure = self._start_failures.get(domain_id)
-            if failure is None:
-                self._workspace_states.pop(domain_id, None)
-            else:
-                self._workspace_states[domain_id] = deepcopy(failure)
+            self._workspace_states.pop(domain_id, None)
+            reason = self._start_failures.get(domain_id)
+            if reason is not None:
+                state = self.workspace_snapshot(domain_id)
+                state.update(stage="failed", reason=reason)
+                self._workspace_states[domain_id] = state
 
     def _observe_workspace(self, project, domain_id):
         legacy = (
@@ -494,7 +495,7 @@ class ProjectService:
                 )
                 with self._install_lock:
                     self._workspace_states[domain_id] = state
-                    self._start_failures[domain_id] = deepcopy(state)
+                    self._start_failures[domain_id] = state["reason"]
                 raise
 
         task = self._domain_tasks.get(domain_id)

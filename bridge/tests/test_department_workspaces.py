@@ -748,3 +748,36 @@ async def test_no_record_read_never_removes_a_start_that_installed_meanwhile(
         )
     finally:
         await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_start_fallback_carries_no_stale_legacy_identity(
+    tmp_path, monkeypatch
+):
+    from bridge import project_service as module
+
+    project, old, _ = legacy_workspace(tmp_path)
+    service, _ = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "legacy-start", root=project.root
+    )
+
+    def refuse(*args, **kwargs):
+        raise WorkspaceError("workspace_unsafe", "Start refused")
+
+    monkeypatch.setattr(module, "prepare_worktree", refuse)
+    try:
+        observed = await service.refresh_snapshot("core")
+        assert observed["workspace_id"] == old.workspace_id
+        with pytest.raises(WorkspaceError, match="Start refused"):
+            await service.prepare_domain("core")
+        (project.common_git_dir / "plaza/workspace.json").unlink()
+        kept = await service.refresh_snapshot("core")
+        assert (kept["stage"], kept["reason"]) == ("failed", "workspace_unsafe")
+        assert (
+            kept["workspace_id"],
+            kept["worktree_path"],
+            kept["branch"],
+            kept["reservation"],
+        ) == (None, None, None, None)
+    finally:
+        await service.close()
