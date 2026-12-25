@@ -601,7 +601,12 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   for `snapshot saved` before an unsynced start avoids the last case. The tests under "unsynced start on an instance
   a refused sync marked for replacing" in `test/workspace.test.ts` (OFFICE-251) cover each path with the fake host;
   a replacement that restores a snapshot was not tried in a container. `GET .../diff` shows the uncommitted changes
-  but not the unpushed commits; the `run refused` event carries git's reason. Not tried on the deploy. At run start
+  but not the unpushed commits; the `run refused` event carries git's reason. None of this had been tried on the
+  deploy before December 2026. On 2026-12-10 and 2026-12-11 the deploy showed, for a clone with a commit on each
+  side, the 412 with its `run refused` event, the `sync: false` start (202), the `pushError` when the clone is left
+  diverged, and the recovery by Claude Code ("The development deploy" above). Still not tried on the deploy: a 412
+  from an uncommitted file or a stale `.git/index.lock`, and an unsynced start on an instance marked for replacing
+  or restored from a snapshot, with its warning. At run start
   the bridge (`bridge/cloud_owner.py`) shows a 412 as `cloud_fast_forward_refused` and a 409 as `cloud_run_active`;
   a Run with `recover_sync` sends `sync: false` (PLZG-329).
 - **A workspace that never ran has no snapshot.** Its files outside a commit are gone after the idle stop (seen in

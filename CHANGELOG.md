@@ -211,7 +211,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   ends with the closing push in the status; one that leaves the clone diverged
   ends with `pushError`. The Workspace runs in Node with in-memory storage
   (`test-container/workers-stub.ts`). The development deploy has not run the
-  sequence yet.
+  sequence yet. (True when written on 2026-12-08. The deploy ran it on
+  2026-12-10 and 2026-12-11: see the PLZG-311 redeploy entry in this
+  section.)
 
 ### Fixed — the stop-budget test no longer depends on scheduler speed (PLZG-326, OFFICE-247)
 
@@ -356,6 +358,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 ### Changed — the cloud runner's contract, ahead of stage 2 (PLZG-311)
 
 - Not deployed: the development deploy still runs the earlier code.
+  (True when written in November 2026. Deployed on 2026-12-10: see the
+  PLZG-311 redeploy entry in this section.)
 - `GITHUB_TOKENS`, an optional secret, maps `owner/repo` to a GitHub token.
   With it set, `PUT /workspaces/:name` answers 422 for a repository it does
   not name. Without it, `GITHUB_TOKEN` is used as before.
@@ -407,7 +411,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   unchanged reports. That run used the claude.ai account login, not an API
   key.
 - Not deployed or live-checked: the development deploy still runs the earlier
-  runner code.
+  runner code. (True when written in November 2026. The runner was redeployed
+  on 2026-12-10 and passed eleven of twelve of its own acceptance checks on
+  2026-12-11; the seven bridge checks are not run: see the PLZG-311 redeploy
+  entry in this section.)
 
 ### Decided — the six stage 2 proposals for the cloud runner (PLZG-311)
 
