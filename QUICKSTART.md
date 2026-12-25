@@ -199,7 +199,10 @@ press **Prepare this project** at the Chief Architect: it inspects the project
 again, retries bootstrap on a committed repository without a review or model
 call, and asks for the Chief review only when the directory has no commits.
 Restarting the bridge also retries; **Refresh status** only reads the result
-again. `Memory: not loaded` means setup stopped before the
+again. One failure is left to a restart: if the Chief Architect initialized the
+project in this bridge run and saving its notes then failed, Prepare is no
+longer offered and answers that setup needs operator inspection.
+`Memory: not loaded` means setup stopped before the
 project notes were read. It is not a memory fault. The Chief Architect
 initializes only a directory without commits and cannot repair an
 existing repository. The bridge console and the run archive log a failed

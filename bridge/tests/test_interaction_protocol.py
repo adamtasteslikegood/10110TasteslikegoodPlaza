@@ -480,3 +480,74 @@ async def test_prepare_retry_gives_replacement_notes_their_recovery_policy(tmp_p
         if server.application_state is not None:
             await server.application_state.close()
         await service.close()
+
+
+@pytest.mark.asyncio
+async def test_a_request_during_a_prepare_retry_cannot_spend_its_storage_retry(
+    tmp_path, monkeypatch
+):
+    """Production wiring: the server's own ProjectService and ready callback.
+
+    A status request dispatched while the retry is still inspecting must not
+    use up the retry on the notes store that is about to be replaced.
+    """
+    import asyncio
+    import threading
+    from dataclasses import replace
+    from bridge import project_service
+    from bridge.config import default_config
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza" / "session-memory"
+    blocker.parent.mkdir()
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    service = server.project
+    await settled(service)
+    request = dict(type="agent_status", agent_id="systems-architect")
+    inspecting, resume = threading.Event(), threading.Event()
+    original = project_service.inspect_project
+
+    def held_once(path):
+        if not inspecting.is_set():
+            inspecting.set()
+            assert resume.wait(10)
+        return original(path)
+
+    try:
+        before = (await server.dispatch(dict(request, request_id="before")))[0]
+        assert before["project"]["reason"] == "memory_unavailable"
+        assert before["capabilities"]["state_store"]["error_type"] is None
+        opened, failed_store = server.application_state, service._memory
+
+        blocker.unlink()
+        monkeypatch.setattr(project_service, "inspect_project", held_once)
+        retry = asyncio.ensure_future(
+            server.dispatch(
+                dict(
+                    type="project_setup",
+                    agent_id="systems-architect",
+                    request_id="fixed",
+                    intent="prepare",
+                )
+            )
+        )
+        assert await asyncio.to_thread(inspecting.wait, 10)
+        during = (await server.dispatch(dict(request, request_id="during")))[0]
+        assert during["project"]["stage"] == "preparing"
+        resume.set()
+        assert (await retry)[0]["project"]["stage"] == "ready"
+
+        assert service._memory is not failed_store
+        assert service._memory._recovery_exclusions is not None
+        assert server.application_state is opened
+        after = (await server.dispatch(dict(request, request_id="after")))[0]
+        assert after["capabilities"]["can_start"]
+    finally:
+        resume.set()
+        await server.domains.shutdown()
+        if server.application_state is not None:
+            await server.application_state.close()
+        await service.close()

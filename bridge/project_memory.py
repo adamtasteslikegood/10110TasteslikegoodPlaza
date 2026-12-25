@@ -564,34 +564,52 @@ class ProjectMemoryStore:
             raise _error()
 
     def attach_run(self, owner_run_id: str) -> files.FileLock:
-        """Attach a never-reused bridge run ID. Clean close uses detach_run."""
-        with self._operation() as (check, _):
-            path, marker = self._run_paths(owner_run_id)
-            with files.directory(path.parent, create=True):
-                pass
-            check()
-            if os.path.lexists(path) or os.path.lexists(marker):
-                raise _error()
-            lock = files.FileLock.acquire(path)
+        """Attach a never-reused bridge run ID. Clean close uses detach_run.
+
+        A run that never attached leaves no files, so a retry of project setup
+        can attach the same run ID.
+        """
+        path = marker = None
+        try:
+            with self._operation() as (check, _):
+                path, marker = self._run_paths(owner_run_id)
+                with files.directory(path.parent, create=True):
+                    pass
+                check()
+                if os.path.lexists(path) or os.path.lexists(marker):
+                    raise _error()
+                # From here both files are this attachment's own: the ID is
+                # never reused and the memory lock is held.
+                lock = None
+                try:
+                    lock = files.FileLock.acquire(path)
+                    check()
+                    files.atomic_replace(
+                        marker, _json(self._marker(owner_run_id)).encode("utf-8")
+                    )
+                    check()
+                    self._runs[owner_run_id] = lock
+                    return lock
+                except BaseException:
+                    self._discard_run(path, marker, lock)
+                    raise
+        except BaseException:
+            # Attached, then the operation itself failed as it ended.
+            lock = self._runs.pop(owner_run_id, None)
+            if lock is not None:
+                self._discard_run(path, marker, lock)
+            raise
+
+    @staticmethod
+    def _discard_run(path, marker, lock):
+        for leftover in (marker, path):
             try:
-                check()
-                files.atomic_replace(
-                    marker, _json(self._marker(owner_run_id)).encode("utf-8")
-                )
-                check()
-                self._runs[owner_run_id] = lock
-                return lock
-            except BaseException:
-                # A run that never attached leaves no files, so a retry of
-                # project setup can attach the same run ID.
-                for leftover in (marker, path):
-                    try:
-                        if os.path.lexists(leftover):
-                            files.durable_unlink(leftover)
-                    except OSError:
-                        pass
-                lock.close()
-                raise
+                if os.path.lexists(leftover):
+                    files.durable_unlink(leftover)
+            except OSError:
+                pass
+        if lock is not None:
+            lock.close()
 
     def _owned(self, owner):
         lock = self._runs.get(owner)

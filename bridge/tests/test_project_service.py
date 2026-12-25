@@ -1248,6 +1248,132 @@ async def test_failed_bootstrap_retry_never_binds_a_swapped_git_directory(tmp_pa
 
 
 @pytest.mark.asyncio
+async def test_failed_bootstrap_retry_never_binds_a_git_directory_swapped_mid_retry(
+    tmp_path,
+):
+    """The swap lands after the retry's inspection and before its preparation."""
+    import shutil
+
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    (root / ".git" / "plaza").write_text("not a directory")
+    other = repository(tmp_path, "other")
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=AsyncMock(),
+    )
+    await settled(service)
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    original, identity = service._project, service._project_common_identity
+    prepare = service._prepare
+
+    async def swap_then_prepare(project, *args, **kwargs):
+        (root / ".git").rename(tmp_path / "original.git")
+        shutil.copytree(other / ".git", root / ".git")
+        return await prepare(project, *args, **kwargs)
+
+    service._prepare = swap_then_prepare
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "failed"
+    assert service.snapshot()["reason"] == "workspace_invalid"
+    assert service._project is original
+    assert service._project_common_identity == identity
+    assert not (root / ".git" / "plaza").exists()
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_retries_after_a_run_lock_that_was_made_but_not_confirmed(
+    tmp_path, monkeypatch
+):
+    """The run lock's directory fsync fails after the lock file exists."""
+    from bridge import project_files
+    from bridge.project_service import ProjectService
+
+    original = project_files.FileLock.acquire.__func__
+    failures = []
+
+    def unconfirmed(cls, path, **kwargs):
+        lock = original(cls, path, **kwargs)
+        if path.parent.name == "runs" and not failures:
+            failures.append(path)
+            lock.close()
+            raise OSError(5, "Input/output error")
+        return lock
+
+    monkeypatch.setattr(project_files.FileLock, "acquire", classmethod(unconfirmed))
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=repository(tmp_path)),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+    )
+    await settled(service)
+    assert failures
+    assert service.snapshot()["reason"] == "memory_unavailable"
+    assert not list(failures[0].parent.iterdir())
+
+    await service.interact_setup("systems-architect", "retry")
+    assert service.snapshot()["stage"] == "ready"
+    assert reviewer.await_count == 0
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["ready", "failed"])
+async def test_a_retry_held_by_its_storage_callback_is_one_operation_in_progress(
+    tmp_path, outcome
+):
+    """The retry publishes its stage before the storage callback settles."""
+    from bridge.project_service import ProjectService
+
+    root = repository(tmp_path)
+    blocker = root / ".git" / "plaza"
+    blocker.write_text("not a directory")
+    calls, release = [], asyncio.Event()
+
+    async def storage():
+        calls.append(service.snapshot()["stage"])
+        if len(calls) > 1:
+            await release.wait()
+
+    reviewer = AsyncMock()
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id="run",
+        reviewer=reviewer,
+        on_ready=storage,
+    )
+    await settled(service)
+    assert calls == ["failed"]
+    if outcome == "ready":
+        blocker.unlink()
+
+    # Long enough for the retry to reach its callback, which then holds it.
+    loop = asyncio.get_running_loop()
+    first = await service.interact_setup(
+        "systems-architect", "first", deadline=loop.time() + 2
+    )
+    assert calls == ["failed", outcome]
+    assert first == "Project preparation is in progress."
+    task = service._setup_task
+    if outcome == "failed":
+        second = await service.interact_setup("systems-architect", "second")
+        assert "in progress" in second
+        assert service._setup_task is task and len(calls) == 2
+    release.set()
+    assert outcome in await task
+    assert service.snapshot()["stage"] == outcome
+    assert reviewer.await_count == 0
+    await service.close()
+
+
+@pytest.mark.asyncio
 async def test_slow_bootstrap_retry_reports_preparation_not_review(
     tmp_path, monkeypatch
 ):
