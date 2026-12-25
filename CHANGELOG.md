@@ -17,6 +17,51 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
+
+- `claude-review.yml` now treats a push whose merge base with the base branch
+  moved backward as its own scope. A force-push that drops an earlier merge of
+  `dev` does that, and so does a rebase onto an older base; the step sees only
+  the move, so it says the range may remove base-branch work, not that it
+  does. Before, when the runner had the previous head, such a push was an
+  ordinary delta, so the model could be reviewing the removal of every `dev`
+  file that merge had brought in (a PR #512 review finding). Without the
+  previous head it was a full review. Now the scope is only the push's paths
+  that the PR changes against its old or new merge base
+  (`base_rewind_pr_paths`), or the model run is skipped when there are none
+  (`base_rewind_only`, status `skipped_base_rewind_only`). A PR-authored file
+  the rewind removes stays in scope, which is what the earlier strict-ancestor
+  test protected.
+- A fresh checkout attempts a bounded fetch of the previous head, without
+  credentials or submodule recursion. If that head is still missing after the
+  fetch, the existing full-review fallback applies.
+- Merge-from-base pushes and rebases use the same rule, so a conflict
+  resolution or rebase that drops the PR's own change to a file now keeps that
+  file in scope rather than skipping it.
+- If a path comparison fails (a diff or sort error), a selected filename is
+  not valid UTF-8 and so cannot be passed on as JSON without changing it, or
+  the selected list is longer than 64 KiB as an ASCII-escaped JSON string (a
+  conservative measure of the copy the action's inputs carry), the push stays
+  an unscoped `latest_push_only` delta with a warning. It is never reported as
+  a verified `base_sync_only` or `base_rewind_only` skip.
+- The path comparisons and the reviewer's diff commands pass
+  `--ignore-submodules=none`, so a submodule pin counts even when the PR's
+  `.gitmodules` says to ignore it.
+- One Python process now decodes and encodes the list, in isolated mode
+  (`-I`) so it imports nothing from the PR checkout; `jq -Rs`, which did it
+  before, could replace a non-ASCII character that fell across its read
+  buffer.
+- The reviewer prompt passes the selected paths as untrusted filenames and
+  uses `git --literal-pathspecs` for every path-scoped command, so pathspec
+  magic or a glob in a filename cannot select other files. The list is written
+  into the prompt once, for both path-scoped cases, so it does not double the
+  prompt's size. The prompt also says each name is one exact file, because a
+  literal pathspec still lists the files under a directory of that name; those
+  count only if the list names them too. The status comment reports how many
+  paths were selected for review, not their names. Its status line says
+  whether the review completed, was explicitly skipped or is incomplete;
+  `incomplete` does not confirm whether the model ran.
+
 ### Fixed — `validate_specs.py` now reads the `Doc set version` footer (PLZG-160, OFFICE-86)
 
 - A governed document that ends with a `Doc set version:` footer must repeat its
@@ -214,13 +259,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
-  still has the old head (otherwise a force-push falls back to a full review,
-  as before). A rewind past an earlier merge stays an ordinary delta. The review then
+  has the old head (since PLZG-359 above it tries a bounded fetch of that
+  head first; a force-push whose old head is still missing after the fetch
+  falls back to a full review). The review then
   covers only the paths in the push that the PR itself changes against its
-  base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
-  skips the model run. Before this, the delta review described other PRs'
-  work, and on PR #503 its "no changes needed" verdict was about PR #507's
-  code.
+  merge base (since PLZG-359 above, its old or new merge base, so a change the
+  push dropped counts), such as a conflict resolution in `CHANGELOG.md`. If
+  there are none, it skips the model run. Before this, the delta review
+  described other PRs' work, and on PR #503 its "no changes needed" verdict
+  was about PR #507's code.
 - The status comment names the new scopes (`base_sync_pr_paths`,
   `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
   says a limited review is no verdict on the base branch.
@@ -945,7 +992,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Review follow-up pushes from the event's previous PR head to its validated
   current head, including every commit in that push. Earlier failed reviews do
   not force replay; completion certifies only that range. Missing previous-head
-  objects fall back to full review; open/ready/label/manual reviews remain full.
+  objects fall back to full review (since PLZG-359, only when still missing
+  after a bounded fetch); open/ready/label/manual reviews remain full.
 - Bound full reviews to high effort, 20 turns, 8 minutes and approximately $3
   SDK-estimated cost; deltas use low effort, 8 turns, 4 minutes and approximately
   $1. These cost estimates can overshoot and are not billing caps. No automatic
@@ -1020,7 +1068,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   decisions remain owner work. Missing model credentials still skip cleanly.
 - Follow-up pushes use low-effort review of changes since a genuine completed
   review checkpoint. Skipped/failed reviews, force-pushed history and merge ranges
-  fall back to a full review. Dispatch validates its PR and records the actual
+  fall back to a full review (historical: superseded by the bounded-review entry
+  above and by PLZG-355/PLZG-359). Dispatch validates its PR and records the actual
   reviewed head. Scope regression tests now run in CI.
 
 ### Added — bridge-first platform design for review
