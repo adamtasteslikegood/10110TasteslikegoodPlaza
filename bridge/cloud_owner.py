@@ -134,7 +134,9 @@ class CloudOwner:
         # Set once the start() in flight has settled; stop() waits for it.
         self._started: asyncio.Event | None = None
         # True when the last conversation_is_new() found the runner holding this
-        # conversation, so the Run was sent without the recap (PLZG-318).
+        # conversation, so the Run was sent without the recap (PLZG-318). The
+        # next execute() takes it whatever its end, and stop() drops it, so it
+        # belongs to one attempted start (PLZG-395).
         self._expect_resume = False
 
     @property
@@ -344,6 +346,7 @@ class CloudOwner:
 
     async def _execute(self, prompt: str, recover_sync: bool) -> SDKOutcome:
         before = self._unsynced
+        expect_resume, self._expect_resume = self._expect_resume, False
         if not await self._mark(True):
             return SDKOutcome("", "error", "cloud_sync_failed", None, None)
         if self._stopping:
@@ -354,7 +357,6 @@ class CloudOwner:
             # The caller asked for it after a 412: the runner skips its
             # fast-forward and the prompt is the caller's to steer the rebase.
             self._warn("run start", "without the branch sync (recover_sync)")
-        expect_resume, self._expect_resume = self._expect_resume, False
         try:
             started = await self._call(
                 "start_run",
@@ -555,6 +557,7 @@ class CloudOwner:
     async def stop(self) -> CleanupOutcome:
         self._healthy = False
         self._stopping = True
+        self._expect_resume = False
         loop = asyncio.get_running_loop()
         # One budget for every wait: a start() in flight, start_run's answer,
         # then execute()'s return.
