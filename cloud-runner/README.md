@@ -546,7 +546,7 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   does not count), carries a `warning` that such changes may be missing; a synced run is not warned (the owner's
   choice on OFFICE-251, for the recovery run only), so the drop stays silent there. The clone the last run left is
   lost only where any start would lose it, and the run still starts, on a fresh clone of the branch, with `202
-  {run}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when
+  {run, resumed: false}`. The status then reads `restored: "branch"` and `uncommittedLost: true` (unpushed commits are lost too when
   the last push failed), and the events say which case it was: no stored snapshot gives `instance started` with
   `from: "branch"`; a snapshot that does not start adds its `snapshotError`; a pending snapshot dropped by the start
   comes first as `snapshot failed` (`The instance was replaced before the snapshot was saved`). A caller that waits
