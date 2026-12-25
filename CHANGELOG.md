@@ -21,9 +21,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 - The note under the title of `specs/sprint-5-charter.md` said the whole of
   `scripts/sprint_5_gate.py` "is expected to fail now". The `PLZG-268` freeze
-  covers close-time evidence only, as `.claude/pr-workflow.md` and the script's
-  own docstring already say. The note now names `t2`, `t3` and `t4` as the
-  frozen checks, and `t1` and `t5` as live checks whose failure is a finding.
+  covers close-time evidence only, as `.claude/pr-workflow.md` already says;
+  the script's docstring names `t2`, `t3` and `t4` as the checks that drift.
+  The note now names those three as the frozen checks, and `t1` and `t5` as
+  live checks whose failure is a finding.
 - `t6` is neither: it runs `t1` to `t4` in order and then
   `scripts/validate_delivery_coordinates.py`, stopping at the first failure.
   It stops at `t2` today, which is the frozen drift; a stop at `t1` would be a
