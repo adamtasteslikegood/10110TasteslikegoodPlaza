@@ -1362,10 +1362,12 @@ async def test_a_retry_held_by_its_storage_callback_is_one_operation_in_progress
     assert calls == ["failed", outcome]
     assert first == "Project preparation is in progress."
     task = service._setup_task
-    if outcome == "failed":
-        second = await service.interact_setup("systems-architect", "second")
-        assert "in progress" in second
-        assert service._setup_task is task and len(calls) == 2
+    second = await service.interact_setup("systems-architect", "second")
+    assert "in progress" in second
+    assert service._setup_task is task and len(calls) == 2
+    # Anyone else is unaffected: ready is ready, and a failure is referred.
+    other = await service.interact_setup("builder", "other")
+    assert other is None if outcome == "ready" else "Chief Architect" in other
     release.set()
     assert outcome in await task
     assert service.snapshot()["stage"] == outcome

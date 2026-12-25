@@ -569,7 +569,7 @@ class ProjectMemoryStore:
         A run that never attached leaves no files, so a retry of project setup
         can attach the same run ID.
         """
-        path = marker = None
+        path = marker = attached = None
         try:
             with self._operation() as (check, _):
                 path, marker = self._run_paths(owner_run_id)
@@ -588,16 +588,17 @@ class ProjectMemoryStore:
                         marker, _json(self._marker(owner_run_id)).encode("utf-8")
                     )
                     check()
-                    self._runs[owner_run_id] = lock
+                    self._runs[owner_run_id] = attached = lock
                     return lock
                 except BaseException:
                     self._discard_run(path, marker, lock)
                     raise
         except BaseException:
-            # Attached, then the operation itself failed as it ended.
-            lock = self._runs.pop(owner_run_id, None)
-            if lock is not None:
-                self._discard_run(path, marker, lock)
+            # This call attached, then the operation itself failed as it ended.
+            # A run some earlier call attached is never this call's to remove.
+            if attached is not None and self._runs.get(owner_run_id) is attached:
+                del self._runs[owner_run_id]
+                self._discard_run(path, marker, attached)
             raise
 
     @staticmethod

@@ -890,3 +890,21 @@ def test_a_run_attachment_that_fails_as_its_operation_ends_leaves_nothing(
     store.attach_run("run")
     assert len(list(runs.iterdir())) == 2
     store.detach_run("run")
+
+
+def test_a_refused_second_attachment_leaves_the_first_one_whole(tmp_path):
+    """The cleanup of a failed attachment is only ever for its own files."""
+    from bridge import project_memory
+    from bridge.project_memory import ProjectMemoryStore
+
+    _, _, work = bootstrap(tmp_path)
+    store = ProjectMemoryStore(work)
+    store.initialize()
+    lock = store.attach_run("run")
+    before = sorted(store._run_paths("run")[0].parent.iterdir())
+    with pytest.raises(project_memory.MemoryError):
+        store.attach_run("run")
+    assert store._runs["run"] is lock
+    lock.validate()
+    assert sorted(store._run_paths("run")[0].parent.iterdir()) == before
+    store.detach_run("run")
