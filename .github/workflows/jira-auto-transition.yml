@@ -1,8 +1,16 @@
 name: Jira Auto-Transition
 
+# Comments on each PLZG ticket named in a merged PR's title (PLZG-383). The
+# only working Atlassian credential is the ATLASSIAN_API_TOKEN_BASE64 secret
+# of the confluence-publish environment, whose branch policy admits dev and
+# main only (docs/confluence-publishing.md). Neither PR trigger can reach it:
+# - pull_request is checked as refs/pull/<n>/merge even after the merge, and
+#   the policy refused it on PR #569;
+# - pull_request_target is blocked by default in public repositories since
+#   2026-12-02, and every run after PR #571 ended in startup_failure.
+# So this runs on the push a merge makes and finds the PR from the merge commit.
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [dev, main]
 
 permissions:
@@ -10,53 +18,106 @@ permissions:
   pull-requests: read
 
 jobs:
-  transition:
-    if: github.event.pull_request.merged == true
+  find:
+    name: Find the merged PR
     runs-on: ubuntu-latest
+    outputs:
+      keys: ${{ steps.pr.outputs.keys }}
+      number: ${{ steps.pr.outputs.number }}
+      url: ${{ steps.pr.outputs.url }}
     steps:
-      - name: Extract PLZG keys from PR title
-        id: keys
+      - name: Extract PLZG keys from the merged PR's title
+        id: pr
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          KEYS=$(printf '%s' "$PR_TITLE" | grep -oP '\bPLZG-[0-9]+\b' | sort -u | tr '\n' ' ' || true)
-          KEYS=$(echo "$KEYS" | xargs)
-          echo "keys=$KEYS" >> "$GITHUB_OUTPUT"
+          # GitHub's merge button makes one push per merge, with the merge
+          # commit at the tip, so only the tip is looked up. A tip with two
+          # parents is a merge; if no merged PR claims it after a short wait
+          # for the association to appear, say so instead of passing silently.
+          PARENTS=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.parents | length')
+          PR=""
+          for ATTEMPT in 1 2 3 4; do
+            PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA)][0] // empty')
+            if [ -n "$PR" ] || [ "$PARENTS" -lt 2 ]; then
+              break
+            fi
+            if [ "$ATTEMPT" -lt 4 ]; then
+              sleep 10
+            fi
+          done
+          if [ -z "$PR" ]; then
+            if [ "$PARENTS" -ge 2 ]; then
+              echo "::warning title=Jira merge comment::merge commit $GITHUB_SHA has no merged PR; no Jira comment posted"
+            else
+              echo "$GITHUB_SHA is not a merge commit; nothing to comment on"
+            fi
+            exit 0
+          fi
+          NUMBER=$(printf '%s' "$PR" | jq -r .number)
+          URL=$(printf '%s' "$PR" | jq -r .html_url)
+          KEYS=$(printf '%s' "$PR" | jq -r .title | grep -oP '\bPLZG-[0-9]+\b' | sort -u | xargs || true)
+          {
+            echo "number=$NUMBER"
+            echo "url=$URL"
+            echo "keys=$KEYS"
+          } >> "$GITHUB_OUTPUT"
           if [ -z "$KEYS" ]; then
-            echo "No PLZG keys found in PR title"
+            echo "No PLZG keys found in the title of PR #$NUMBER"
           else
-            echo "Found keys: $KEYS"
+            echo "PR #$NUMBER: found keys $KEYS"
           fi
 
+  comment:
+    name: Comment on linked Jira issues
+    needs: find
+    if: needs.find.outputs.keys != ''
+    runs-on: ubuntu-latest
+    environment: confluence-publish
+    steps:
       - name: Comment on linked Jira issues
-        if: steps.keys.outputs.keys != ''
         env:
-          ATLASSIAN_EMAIL: ${{ secrets.ATLASSIAN_EMAIL }}
-          ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN }}
-          ISSUE_KEYS: ${{ steps.keys.outputs.keys }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}
+          ISSUE_KEYS: ${{ needs.find.outputs.keys }}
+          PR_NUMBER: ${{ needs.find.outputs.number }}
+          PR_URL: ${{ needs.find.outputs.url }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
-          # Done is a human transition (delivery-coordinates.md §Pull requests
-          # drive status). This step adds a merge comment for visibility only.
+          # Comment only. Moving a ticket to Done is a separate step taken
+          # after the merge is verified (D-032).
           SITE="https://tasteslikegood.atlassian.net"
 
+          if [ -z "$ATLASSIAN_API_TOKEN_BASE64" ]; then
+            echo "::error title=Jira merge comment::ATLASSIAN_API_TOKEN_BASE64 is not set; no merge comment posted on $ISSUE_KEYS"
+            exit 1
+          fi
+
+          FAILED=""
           for KEY in $ISSUE_KEYS; do
             echo "Commenting on $KEY..."
 
             BODY=$(printf '{"body":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"PR #%s merged into %s: "},{"type":"text","text":"%s","marks":[{"type":"link","attrs":{"href":"%s"}}]}]}]}}' \
               "$PR_NUMBER" "$TARGET_BRANCH" "$PR_URL" "$PR_URL")
 
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-              -u "$ATLASSIAN_EMAIL:$ATLASSIAN_API_TOKEN" \
+            : > /tmp/jira-response.json
+            HTTP_CODE=$(curl -s -o /tmp/jira-response.json -w "%{http_code}" \
+              -H "Authorization: Basic $ATLASSIAN_API_TOKEN_BASE64" \
               -X POST "$SITE/rest/api/3/issue/$KEY/comment" \
               -H "Content-Type: application/json" \
-              -d "$BODY")
+              -d "$BODY") || HTTP_CODE="000"
 
             if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
               echo "  $KEY: merge comment added"
             else
-              echo "  $KEY: comment failed (HTTP $HTTP_CODE)"
+              echo "::error title=Jira merge comment::$KEY: comment failed (HTTP $HTTP_CODE)"
+              head -c 500 /tmp/jira-response.json || true
+              echo
+              FAILED="$FAILED $KEY"
             fi
           done
+
+          if [ -n "$FAILED" ]; then
+            echo "No merge comment on:$FAILED"
+            exit 1
+          fi
