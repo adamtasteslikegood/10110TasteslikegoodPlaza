@@ -160,7 +160,11 @@ M12 requires Git with linked worktrees, `--no-lazy-fetch`,
 `--no-optional-locks`, `rev-parse --path-format=absolute` and `show-ref --exists`.
 Unsupported Git fails closed; do not remove those flags. On Git without
 `--no-lazy-fetch` (before 2.44), bridge tests that need the bridge's Git skip
-with the found version; `PLAZA_REQUIRE_GIT=1` makes them fail instead, as CI does. Safe project files and
+with the found version; `PLAZA_REQUIRE_GIT=1` makes them fail instead, as CI does.
+Claude Code cloud sessions ship Git 2.43, so there `bridge/tests` passes green
+with the Git-backed tests skipped (PLZG-370). Other tests still run there.
+Git 2.44+ removes the Git skip; some integration tests also need Godot and an
+imported project, and CI's Godot job requires both for those. Safe project files and
 stable locks require POSIX `O_NOFOLLOW`, `O_DIRECTORY`, directory fsync and
 `fcntl.flock`. Native Windows support is not established by the venv example.
 A worktree and readiness hook provide cooperative isolation, not a host/network
@@ -189,6 +193,80 @@ the selected representative and department again; it never starts or retries wor
 Readiness notices clear when refreshed state confirms recovery. Unconfirmed cleanup
 requires operator inspection with ownership evidence retained, as described below;
 refreshing or restarting alone does not prove safe reuse.
+
+### Setup: failed
+
+`Setup: failed (<code>) · Memory: <status>` in the HUD means the bridge could not
+bootstrap the configured project. The NPC and domain transcripts carry a
+**Readiness** notice with the same code and the next step. The bridge bootstraps
+only when it starts: fix the cause, then restart the bridge; **Refresh status**
+only reads the result again. `Memory: not loaded` means setup stopped before the
+project notes were read. It is not a memory fault. **Prepare this project** at the
+Chief Architect initializes only a directory without commits and cannot repair an
+existing repository. The bridge console does not log a failed bootstrap yet, so
+the code and these checks are the evidence. Run them as the user that starts the
+bridge:
+
+```bash
+P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR
+git --version                                     # 2.44 or newer (--no-lazy-fetch)
+git -C "$P" rev-parse --is-bare-repository        # must print false
+git -C "$P" rev-parse --show-toplevel             # must print $P itself; "dubious ownership" means another user owns it
+git -C "$P" --no-lazy-fetch rev-parse --verify 'HEAD^{commit}'  # a committed project must resolve HEAD locally
+namei -l "$P"                                     # every directory readable by you
+COMMON=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir)
+test -w "$COMMON" && echo writable                # a read-only .git fails memory setup
+ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once setup succeeds
+```
+
+| Code | Usual cause |
+|---|---|
+| `workspace_invalid` | At startup: one of the Git checks above fails, or a directory on the path is unreadable. After **Prepare this project**: the Chief review failed (for example model sign-in); existing files were preserved, so ask again |
+| `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
+| `memory_deadline` | Creating the notes missed the 1 s storage limit, usually a slow disk on the first run; restart the bridge to retry |
+| `timeout` | Setup did not finish in time; after **Prepare this project**, ask again, otherwise restart the bridge |
+| `repository_setup_denied`, `repository_approval_invalid` | The Chief Architect declined or gave an unusable review; ask again with **Prepare this project** |
+| `repository_setup_invalid` | Appears after **Prepare this project**. On a project with commits there is nothing to initialize, and this code replaces the earlier one: fix that earlier cause and restart the bridge. On a project without commits the setup proposal could not be used. The cause you can fix in place is size (more than 256 files or 8 MiB to seed, or a proposal over 64 KiB): narrow it with the project's `.gitignore` and ask the Chief Architect again, with no restart. The code also covers a project that changed during the review and Git metadata the project does not own; asking again covers the first |
+
+When those checks pass and setup still fails, run this from the Plaza checkout
+in the bridge's Python environment. It performs the bridge's project inspection
+and note creation and nothing after them, so it does not cover a fault in
+`plaza/runs/`, where the bridge records its own run. Like bridge start it
+creates only missing note files and leaves pending work in existing notes
+alone. It prints the underlying error the bridge keeps private. Stop the bridge
+first: the 1 s limit also covers waiting for the notes lock, so a
+`memory_deadline` with no bridge running points at slow storage:
+
+<!-- setup-check:start -->
+```bash
+python3 - /absolute/path/to/project <<'EOF'
+import sys
+from pathlib import Path
+from bridge.workspace import inspect_project
+from bridge.project_memory import ProjectMemoryStore
+try:
+    project = inspect_project(Path(sys.argv[1]))
+    print("inspection ok:", project.root, "commit", project.head_commit)
+    if project.head_commit:
+        store = ProjectMemoryStore(project, defer_recovery=True)
+        print("memory ok: revision", store.initialize().revision)
+    else:
+        print("no commits yet: ask the Chief Architect to Prepare this project")
+except Exception as error:
+    print("FAILED:", getattr(error, "code", type(error).__name__), "-", error)
+    cause = error.__context__
+    while cause is not None:
+        detail = (getattr(cause, "stderr", None) or b"").decode(errors="replace")
+        print("  caused by:", repr(cause), detail.strip())
+        cause = cause.__context__
+EOF
+```
+<!-- setup-check:end -->
+
+On a healthy repository with commits, the bridge onboards it automatically:
+`Setup: ready · Memory: saved`, with the three note files created under
+`<git-common-dir>/plaza/session-memory`. The department worktree is created on
+the first Start.
 
 These blocked-state/recovery messages have provider-free UI regression coverage.
 Earlier live and clipboard evidence remains bound to its recorded sources and
@@ -273,8 +351,16 @@ to delete an ownership record or discard the execution tree.
 ## Run a department in the cloud (opt-in)
 
 Some departments can run their agent on the cloud runner instead of on this
-machine. It is off by default and not deployed or live-checked yet, so nothing
-here works against a real runner until the owner redeploys it. The reference is
+machine. It is off by default. The development runner has run the stage 2 code
+since 2026-12-10, and its own acceptance passed eleven of twelve checks on
+2026-12-11. The seven bridge checks were not run, so nothing here has been
+checked live from the bridge yet
+([evidence](specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json)).
+The runner's caller secret was rotated on 2026-12-10. A copy saved before then
+is a wrong bearer, which the runner answers with 401: replace the file named
+below with the deployed value, then restart the bridge if it is running,
+because it reads the file only at start. That needs no new deploy. The
+reference is
 [Cloud departments](bridge/PROTOCOL.md#cloud-departments-opt-in).
 
 Before a real project's token goes onto the runner's deploy, turn its test

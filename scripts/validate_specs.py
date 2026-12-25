@@ -40,6 +40,7 @@ SCENE_ID_RE = re.compile(r"\bSB-\d{2}\b")
 DECISION_ID_RE = re.compile(r"\bD-\d{3}\b")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_LINK_RE = re.compile(r"^(https?:|mailto:|#)")
+FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:[ \t]*([^\s*·]*)", re.M)
 
 
 class Problem:
@@ -321,6 +322,28 @@ def check_version_agreement(documents: dict, registry: dict, problems: list) -> 
                     "bump every governed document together",
                 )
             )
+
+
+def check_footer_versions(documents: dict, problems: list) -> None:
+    """A ``Doc set version:`` footer must repeat the frontmatter's version.
+
+    The footer is optional. Where a document carries one, nothing else reads it:
+    PLZG-132's 0.2.10 bump moved frontmatter only and left five documents
+    declaring one version up top and another on their last line. PLZG-137's
+    0.2.11 bump missed the same five until review caught it before merge.
+    """
+    for doc_id, info in sorted(documents.items()):
+        declared = info["fields"].get("doc_set_version")
+        for match in FOOTER_VERSION_RE.finditer(document_body(info["text"])):
+            footer = match.group(1)
+            if footer != declared:
+                problems.append(
+                    Problem(
+                        info["path"],
+                        f"footer says Doc set version {footer!r} but doc_set_version "
+                        f"is {declared!r} -- bump the footer with the frontmatter",
+                    )
+                )
 
 
 def uninitialised_submodules() -> list:
@@ -815,6 +838,48 @@ def check_enforcement(
 # --------------------------------------------------------------------------
 
 
+def load_meta_json(path: Path, problems: list) -> dict | None:
+    """Read the schema or the registry, reporting a bad file instead of crashing.
+
+    Both are hand-edited, so a trailing comma or a stray brace is an ordinary
+    mistake. Every check below assumes a JSON object, so anything else is
+    reported here and validation stops before it can turn into a traceback.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        problems.append(Problem(path, f"cannot be read as UTF-8 text -- {exc}"))
+        return None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        problems.append(Problem(path, f"is not valid JSON -- {exc}"))
+        return None
+    except (ValueError, RecursionError) as exc:
+        problems.append(Problem(path, f"exceeds a JSON decoder limit -- {exc}"))
+        return None
+    if not isinstance(data, dict):
+        problems.append(
+            Problem(
+                path,
+                f"must be a JSON object at the top level, not {type(data).__name__}",
+            )
+        )
+        return None
+    return data
+
+
+def report_failure(problems: list) -> int:
+    print(f"Spec validation FAILED -- {len(problems)} problem(s):\n")
+    for problem in problems:
+        print(f"  - {problem}")
+    print(
+        "\nSee specs/meta/META-SPEC.md for the rules, and section 8 for how to "
+        "add or change a governed document."
+    )
+    return 1
+
+
 def main() -> int:
     problems: list = []
 
@@ -823,14 +888,17 @@ def main() -> int:
             print(f"fatal: {required.relative_to(REPO_ROOT)} is missing")
             return 1
 
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    schema = load_meta_json(SCHEMA_PATH, problems)
+    registry = load_meta_json(REGISTRY_PATH, problems)
+    if schema is None or registry is None:
+        return report_failure(problems)
 
     documents = load_documents(registry, schema, problems)
     check_no_orphans(registry, problems)
     check_references(documents, problems)
     check_single_concept_origin(documents, problems)
     check_version_agreement(documents, registry, problems)
+    check_footer_versions(documents, problems)
     skipped_links = check_links(documents, problems)
     check_scene_ids(documents, problems)
     check_decisions(documents, problems)
@@ -838,14 +906,7 @@ def main() -> int:
     check_enforcement(documents, registry, schema, problems)
 
     if problems:
-        print(f"Spec validation FAILED -- {len(problems)} problem(s):\n")
-        for problem in problems:
-            print(f"  - {problem}")
-        print(
-            "\nSee specs/meta/META-SPEC.md for the rules, and section 8 for how to "
-            "add or change a governed document."
-        )
-        return 1
+        return report_failure(problems)
 
     summary = (
         f"Spec validation passed: {len(documents)} governed document(s), "

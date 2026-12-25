@@ -31,7 +31,8 @@ export type Env = {
 	RUNNER_CALLER_SECRET: string
 	AI_GATEWAY_TOKEN: string
 	GITHUB_TOKEN: string
-	// Optional JSON object from "owner/repo" (lower case) to a token; when set, it replaces GITHUB_TOKEN.
+	// Optional JSON object from "owner/repo" (in any case) to a token; when set and not "", it replaces GITHUB_TOKEN.
+	// Keys differing only in case must hold the same token, or that repository has none (tokenFor).
 	GITHUB_TOKENS?: string
 	AI_GATEWAY_ACCOUNT_ID: string
 	AI_GATEWAY_ID: string
