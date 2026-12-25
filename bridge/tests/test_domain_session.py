@@ -24,6 +24,13 @@ from bridge.tests.domain_fakes import (
     collect_until,
 )
 
+SLOWDOWN = 60
+# Under unhurried_memory a Run ends by its save's 1 s deadline on the slowed
+# clock, SLOWDOWN s of real time. A wait shorter than that fails on a slow disk
+# while the save is still on time (PLZG-391); this one fails only on a Run that
+# never ends.
+ORDER_WAIT = SLOWDOWN + 15
+
 
 @pytest_asyncio.fixture
 async def setup(tmp_path, monkeypatch):
@@ -63,7 +70,9 @@ def unhurried_memory(monkeypatch):
     Under CI load a save can outlast the deadline (OFFICE-316): the first Run
     then ends memory_deadline and the next fails readiness, so the order is
     never reached. The store reads its deadline from its own time module, so
-    that clock runs 60 times slower here, as does the lock wait sharing it.
+    that clock runs SLOWDOWN times slower here, as does the lock wait sharing
+    it. The tests using it wait ORDER_WAIT, not the usual 3 s, for the same
+    reason.
     The guarded production source stays untouched; test_project_memory.py and
     test_short_lock_contention.py cover the deadline itself.
     """
@@ -75,7 +84,8 @@ def unhurried_memory(monkeypatch):
 def slowed_clock():
     start = time.monotonic()
     return SimpleNamespace(
-        monotonic=lambda: start + (time.monotonic() - start) / 60, sleep=time.sleep
+        monotonic=lambda: start + (time.monotonic() - start) / SLOWDOWN,
+        sleep=time.sleep,
     )
 
 
@@ -134,7 +144,7 @@ def test_unhurried_memory_lets_the_same_slow_writes_save(
     result, moved = save_across_slow_writes(tmp_path, monkeypatch)
     assert result.saved and result.error_type is None
     assert len(moved) > 1
-    assert moved == [pytest.approx([1.5 / 60, 1.5 / 60])] * len(moved)
+    assert moved == [pytest.approx([1.5 / SLOWDOWN, 1.5 / SLOWDOWN])] * len(moved)
 
 
 @pytest.mark.asyncio
@@ -189,8 +199,8 @@ async def test_run_admitted_while_terminal_is_pending_is_accepted_after_it(
 
     await session.admit_query(query(), context=context(), emit=emit)
     waiter = asyncio.ensure_future(admit_on_clear())
-    assert await asyncio.wait_for(waiter, 3)
-    await collect_until(session, packets, 2)
+    assert await asyncio.wait_for(waiter, ORDER_WAIT)
+    await collect_until(session, packets, 2, timeout=ORDER_WAIT)
     assert [(p["type"], p["request_id"]) for p in packets] == [
         ("domain_accepted", "run"),
         ("domain_result", "run"),
@@ -239,8 +249,10 @@ async def test_back_to_back_runs_reach_the_socket_in_order(unhurried_memory, set
 
     try:
         await submit(query())
-        assert await asyncio.wait_for(asyncio.ensure_future(submit_on_clear()), 3)
-        await collect_until(session, wire, 2)
+        assert await asyncio.wait_for(
+            asyncio.ensure_future(submit_on_clear()), ORDER_WAIT
+        )
+        await collect_until(session, wire, 2, timeout=ORDER_WAIT)
         assert [(p["type"], p["request_id"]) for p in wire] == [
             ("domain_accepted", "run"),
             ("domain_result", "run"),

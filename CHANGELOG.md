@@ -17,6 +17,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the wire-order bridge tests no longer time out while a slow save is still on time (PLZG-391, OFFICE-337)
+
+- `test_run_admitted_while_terminal_is_pending_is_accepted_after_it` failed on
+  `dev` CI (run 51771541293) with `TimeoutError`: the first Run was still
+  running after the test's 3 s real-time wait. The cause is slow disk I/O, not a
+  hang. After admission a Run makes three atomic memory writes, and under
+  `unhurried_memory` (PLZG-371) its save may take up to 60 s of real time and
+  still meet its deadline; a CI disk that stalls about a second per write
+  passes 3 s. Reproduced locally by adding 1.2 s to each write: the old test
+  failed the same way and its save succeeded.
+- Both wire-order tests now wait `ORDER_WAIT` (the 60 s slowed deadline plus
+  15 s) for the first Run to clear and for both terminals, so they fail only on
+  a Run that never ends. A forced hang still fails with `TimeoutError`. The
+  change is test-only; no guarded source moves.
+
 ### Changed — `D-045` amends `D-035`: relay settings may come from a per-user file (PLZG-386)
 
 - **Owner ruling of 2026-12-25, doc set 0.2.20.** `D-035` kept credentials in
