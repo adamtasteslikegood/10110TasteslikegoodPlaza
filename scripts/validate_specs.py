@@ -823,12 +823,17 @@ def load_meta_json(path: Path, problems: list) -> dict | None:
     reported here and validation stops before it can turn into a traceback.
     """
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        problems.append(Problem(path, f"cannot be read as UTF-8 text -- {exc}"))
+        return None
+    try:
+        data = json.loads(text)
     except json.JSONDecodeError as exc:
         problems.append(Problem(path, f"is not valid JSON -- {exc}"))
         return None
-    except (OSError, UnicodeDecodeError) as exc:
-        problems.append(Problem(path, f"cannot be read as UTF-8 text -- {exc}"))
+    except (ValueError, RecursionError) as exc:
+        problems.append(Problem(path, f"exceeds a JSON decoder limit -- {exc}"))
         return None
     if not isinstance(data, dict):
         problems.append(

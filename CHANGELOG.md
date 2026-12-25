@@ -24,11 +24,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
   raw `JSONDecodeError` traceback, and valid JSON that was not an object (`[]`)
   crashed with `AttributeError`, and bytes that are not UTF-8 crashed with
   `UnicodeDecodeError`. Each is now reported under the usual
-  "Spec validation FAILED" banner, naming the file and the parse error, and the
-  run exits 1 before any check reads the file.
-- `tests/spec_enforcement_matrix.sh` gains five cases (bad JSON and a non-object
-  top level for each file, and a registry that is not UTF-8); all five fail
-  against the old script.
+  "Spec validation FAILED" banner, naming the file and the read, parse or
+  top-level type error, and the run exits 1 before any check reads the file.
+  The same holds for a file that exists but cannot be opened (`OSError`) and
+  for the two decoder limits that are not syntax errors: nesting deep enough to
+  raise `RecursionError`, and an integer past Python's 4300-digit conversion
+  limit (`ValueError`).
+- `tests/spec_enforcement_matrix.sh` gains eight cases: three syntax errors, a
+  registry that is not UTF-8, a non-object top level for each file, and the two
+  decoder limits. Each needle names the file, and the decoder's own detail
+  wherever Python words it the same from 3.11 to 3.14. All eight fail against
+  the old script. `tests/test_validate_specs_read_error.py` fails the read
+  itself for each file, which no fixture can do portably: a directory in the
+  file's place stops at the earlier "is missing" line, and a permission bit
+  does not stop root.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 

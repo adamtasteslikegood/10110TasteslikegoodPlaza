@@ -450,16 +450,30 @@ expect_fail "schema publishes a value with no semantics" "publishes enforcement 
 
 echo
 echo "meta files — a hand-edit typo is reported, not a traceback (PLZG-153)"
+# Each needle names the file, and the syntax cases the decoder's own detail as
+# well: a report that dropped the parse error, or blamed the other file, must
+# not pass. The trailing comma alone stops at the prefix, because Python 3.13
+# reworded and relocated that one error; the stray brace beside it pins the
+# detail for the same file.
 d=$(new_case); printf '{ "broken": ' > "$d/specs/meta/doc-registry.json"
-expect_fail "registry is not valid JSON" "doc-registry.json: is not valid JSON" "$d"
+expect_fail "registry is not valid JSON" "specs/meta/doc-registry.json: is not valid JSON -- Expecting value: line 1 column 13 (char 12)" "$d"
 d=$(new_case); printf '{ "type": "object", }\n' > "$d/specs/meta/spec-frontmatter.schema.json"
-expect_fail "schema is not valid JSON" "spec-frontmatter.schema.json: is not valid JSON" "$d"
+expect_fail "schema is not valid JSON" "specs/meta/spec-frontmatter.schema.json: is not valid JSON -- " "$d"
+d=$(new_case); printf '{ "type": "object" } }\n' > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema has a stray closing brace" "specs/meta/spec-frontmatter.schema.json: is not valid JSON -- Extra data: line 1 column 22 (char 21)" "$d"
 d=$(new_case); printf '{ "doc_set_version": "\377" }\n' > "$d/specs/meta/doc-registry.json"
-expect_fail "registry is not UTF-8 (must not UnicodeDecodeError)" "doc-registry.json: cannot be read as UTF-8 text" "$d"
+expect_fail "registry is not UTF-8 (must not UnicodeDecodeError)" "specs/meta/doc-registry.json: cannot be read as UTF-8 text -- 'utf-8' codec can't decode byte 0xff" "$d"
 d=$(new_case); printf '[]\n' > "$d/specs/meta/doc-registry.json"
-expect_fail "registry is a list (must not AttributeError)" "must be a JSON object at the top level, not list" "$d"
+expect_fail "registry is a list (must not AttributeError)" "specs/meta/doc-registry.json: must be a JSON object at the top level, not list" "$d"
 d=$(new_case); printf '"schema"\n' > "$d/specs/meta/spec-frontmatter.schema.json"
-expect_fail "schema is a string (must not AttributeError)" "must be a JSON object at the top level, not str" "$d"
+expect_fail "schema is a string (must not AttributeError)" "specs/meta/spec-frontmatter.schema.json: must be a JSON object at the top level, not str" "$d"
+# Two failures json.loads raises that are not JSONDecodeError. 100000 brackets,
+# not a few thousand: Python 3.12 and later decode 2000 levels and report an
+# ordinary syntax error, which would leave the RecursionError branch untested.
+d=$(new_case); python3 -c "print('[' * 100000)" > "$d/specs/meta/doc-registry.json"
+expect_fail "registry nested past the decoder (must not RecursionError)" "specs/meta/doc-registry.json: exceeds a JSON decoder limit -- " "$d"
+d=$(new_case); python3 -c "print('1' * 5000)" > "$d/specs/meta/spec-frontmatter.schema.json"
+expect_fail "schema is a 5000-digit integer (must not ValueError)" "specs/meta/spec-frontmatter.schema.json: exceeds a JSON decoder limit -- Exceeds the limit (4300 digits)" "$d"
 
 echo
 echo "clause (b) — snapshot freshness and honesty (T5/PLZG-130)"
