@@ -25,6 +25,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
   appears once, in its past-tense §9 provenance, and §1 separates enforced rules
   from convention. All three now point at §1 for what is enforced and §8 for the
   workflows not yet built. `CLAUDE.md` keeps its line count.
+- §1 is a dated reading, and its `main` rows are behind: it says protection on
+  `main` is not configured, while `gh api
+  repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/main`
+  returned the `pull_request` and `Spec Enforcement Matrix` rules of ruleset
+  `18798438` on 2026-12-25. The pointers therefore tell the reader to check the
+  live rules before asserting one. Refreshing §§1, 2, 5 and 8 is not part of
+  this change.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
