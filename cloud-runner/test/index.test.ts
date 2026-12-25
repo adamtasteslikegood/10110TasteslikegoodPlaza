@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import worker from "../src/index"
 import { CreateBody, ExecBody, MAX_EXEC_ARGS, RunBody, authorized, parseRoute } from "../src/router"
 import type { Env } from "../src/types"
@@ -19,7 +19,7 @@ function fakeEnv(calls: Call[] = [], results: Results = {}, vars: Partial<Env> =
   const stub = {
     create: record("create", { status: { state: "idle", run: 0, generation: 1 } }),
     status: record("status", { state: "none", run: 0, generation: 0 }),
-    startRun: record("startRun", { run: 1 }),
+    startRun: record("startRun", { run: 1, resumed: false }),
     events: record("events", { events: [], next: 0 }),
     stop: record("stop", { state: "stopped", run: 1, generation: 1 }),
     diff: record("diff", { ok: true, text: "diff text" }),
@@ -250,7 +250,7 @@ describe("run requests", () => {
     const calls: Call[] = []
     const res = await run({ prompt: "do it", fresh: true, maxTurns: 7 }, calls)
     expect(res.status).toBe(202)
-    expect(await res.json()).toEqual({ run: 1 })
+    expect(await res.json()).toEqual({ run: 1, resumed: false })
     expect(calls).toEqual([{ method: "startRun", args: ["do it", true, 7, undefined, true] }])
 
     const keyed: Call[] = []
@@ -376,6 +376,27 @@ describe("Workspace answers", () => {
     expect(calls).toHaveLength(1)
   })
 
+  it("create: a malformed GITHUB_TOKENS is a 422 with a log line naming the problem, not the value", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const calls: Call[] = []
+      const env = fakeEnv(calls, {}, { GITHUB_TOKENS: '{"owner/repo":"secret-token-value"' })
+      const res = await worker.fetch(req("PUT", "/workspaces/a", { body: good }), env)
+      expect(res.status).toBe(422)
+      expect(calls).toEqual([])
+      expect(log.mock.calls).toEqual([["GITHUB_TOKENS is not valid JSON, so no repository has a token"]])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it("create: a map key in another case still finds the repository's token", async () => {
+    const calls: Call[] = []
+    const env = fakeEnv(calls, { create: { status } }, { GITHUB_TOKENS: '{"Owner/Repo":"t"}' })
+    expect((await worker.fetch(req("PUT", "/workspaces/a", { body: good }), env)).status).toBe(200)
+    expect(calls).toHaveLength(1)
+  })
+
   it("create: an empty GITHUB_TOKEN is no token to send, not a refusal", async () => {
     const calls: Call[] = []
     const res = await worker.fetch(req("PUT", "/workspaces/a", { body: good }), fakeEnv(calls, {}, { GITHUB_TOKEN: "" }))
@@ -383,11 +404,11 @@ describe("Workspace answers", () => {
     expect(calls).toHaveLength(1)
   })
 
-  it("run: 202 with the run number, 409 when busy, 404 when the workspace is missing", async () => {
+  it("run: 202 with the run number and whether it resumed, 409 when busy, 404 when the workspace is missing", async () => {
     const run = (result: unknown) => call(req("POST", "/workspaces/a/runs", { body: { prompt: "hi" } }), [], { startRun: result })
-    const started = await run({ run: 3 })
+    const started = await run({ run: 3, resumed: true })
     expect(started.status).toBe(202)
-    expect(await started.json()).toEqual({ run: 3 })
+    expect(await started.json()).toEqual({ run: 3, resumed: true })
     expect((await run("busy")).status).toBe(409)
     expect((await run("missing")).status).toBe(404)
     const diverged = await run("diverged")

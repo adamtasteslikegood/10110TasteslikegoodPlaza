@@ -30,6 +30,8 @@ for recorded owner answers, governance conflicts and the next-session review gat
   development deploy of `cloud-runner/`, its acceptance results, login path,
   resume after replacement, cost, and surprises (2026-11-15, with live tests
   added on 2026-11-17).
+- [Stage 2: the bridge checks on the development deploy](stage-2.md): the seven
+  bridge checks of the M14 stage 2 plan, none run as of 2026-12-25.
 
 
 ## Imported project artifacts

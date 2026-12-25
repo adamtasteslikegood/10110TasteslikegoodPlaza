@@ -53,7 +53,7 @@ func frames(n: int = 8) -> void:
 		await get_tree().process_frame
 
 func _ready() -> void:
-	get_tree().create_timer(20).timeout.connect(func(): check(false, "history UI watchdog"); finish())
+	preload("res://tests/watchdog.gd").start(self, 20, func(): check(false, "history UI watchdog"); finish())
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	BridgeClient._socket.close()
