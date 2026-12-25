@@ -20,18 +20,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Fixed — a relay outage no longer delays every domain Run (PLZG-307, OFFICE-228)
 
 - With relay work claims on, a claim that is not held was asked for again
-  before every Run. When the relay did not answer, each Run could wait for the
-  client's 10 s timeout, for as long as the outage lasted (a refused connection
-  or a 5xx comes back sooner). Now a re-claim that gets no answer starts a
-  30 s wait (`RETRY_SECONDS` in `bridge/relay_claims.py`), counted from that
-  no answer, during which Runs go ahead unclaimed without asking; the first
-  Run after it asks again. Only no answer starts the wait: a
+  before every Run. When the relay did not answer, every Run made its own
+  failed re-claim attempt for as long as the outage lasted, and an attempt that
+  times out holds its Run for at least the client's 10 s socket timeout (a
+  refused connection or a 5xx can return sooner). Now a re-claim that gets no
+  answer starts a 30 s wait (`RETRY_SECONDS` in `bridge/relay_claims.py`),
+  counted from that no answer, during which Runs go ahead unclaimed without
+  asking; the first Run after it asks again. An outage now costs one failed
+  re-claim attempt per wait, not one per Run. Only no answer starts the wait: a
   claim held elsewhere (`work_claimed`) or a refused credential
   (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
   and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
   states the wait.
 - Both Godot notices now say so. The lost-claim and unclaimed notices used to
-  promise a claim check before the next Run, or before each Run; they now add
+  promise a claim check before the next Run, or before each Run; they now
+  promise it only outside the 30-second wait after an unanswered retry, and add
   that when the relay gives no answer, Runs continue unclaimed for 30 seconds
   before the next check, so nobody expects another holder to block a Run the
   bridge will not ask about. The notice text is the only Godot change; the
@@ -40,7 +43,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   measured from the re-claim's no answer, so the constant cannot drift from
   what `bridge/PROTOCOL.md` and the notices say; and a re-claim refused with
   403 or answered unusably is asked for again by the very next Run.
-  `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held.
+  `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held and
+  rejects the old unconditional promise in either notice on both surfaces.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 

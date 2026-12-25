@@ -417,8 +417,8 @@ A half-made setting stops the bridge at startup with a configuration error.
   or an unusable answer (`relay_refused`); the session stays up, so results stay
   readable, Stop works, and a later Run tries again. No answer: the Run goes
   ahead unclaimed, as at Start, and for the next 30 s later Runs go ahead
-  unclaimed without asking, so an outage costs one client timeout per wait
-  rather than one per Run; the first Run after the wait asks again. Only a
+  unclaimed without asking, so an outage costs one failed re-claim attempt per
+  wait rather than one per Run; the first Run after the wait asks again. Only a
   re-claim's no answer starts the wait (Start's does not, and a refusal or an
   unusable answer never does), and a claim obtained clears it. A Stop at any point
   in that re-claim, including while the old beats are being stopped, waits for

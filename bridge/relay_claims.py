@@ -12,8 +12,9 @@ domain across runtimes; SQLite stays the bridge's record of the session.
 
 A relay that does not answer never stops local work: the session runs unclaimed.
 A claim live under another holder, or a refused credential, refuses Start.
-A claim lost later never interrupts the running Run; the next Run claims again
-first, and is refused alone, not the session, when another runtime holds it.
+A claim lost later never interrupts the running Run; a later Run claims again
+first (none asks in the RETRY_SECONDS after a re-claim gets no answer), and is
+refused alone, not the session, when another runtime holds it.
 """
 
 import asyncio
@@ -44,7 +45,8 @@ HOLDER_MAX = 200 - 13
 QUEUE_MAX = 20
 FLUSH_SECONDS = 15.0
 # After a re-claim gets no answer, later Runs go ahead unclaimed without asking
-# for this long, so an outage costs one client timeout per wait, not one per Run.
+# for this long, so an outage costs one failed re-claim attempt per wait, not
+# one per Run.
 RETRY_SECONDS = 30.0
 # GitHub's own name rules, so the repo can't reshape the claim endpoint's path.
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
