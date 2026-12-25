@@ -395,13 +395,42 @@ class ReviewScopeTests(unittest.TestCase):
         self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
         self.assertEqual((result["fork"], result["prior_fork"]), ("", ""))
 
+    def test_selected_paths_are_bounded_as_the_escaped_string_the_action_gets(self):
+        names = ["\\" * 200 + f"{index:03d}" for index in range(100)]
+        listed = json.dumps(names, separators=(",", ":"))
+        self.assertLess(len(listed), 65536)
+        self.assertGreater(len(json.dumps(listed)), 65536)
+        before, head, result = self.rewind_dropping_pr_files(names)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "latest_push_only"),
+        )
+        self.assertEqual((result["paths"], result["path_count"]), ("[]", "0"))
+
+    def test_scope_step_imports_nothing_from_the_pr_checkout(self):
+        self.start_pr("pr-file")
+        planted = 'raise SystemExit("PR code ran in the scope step")\n'
+        for module in ("json.py", "re.py"):
+            self.commit(module, planted)
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        before = self.commit("pr-after-merge")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        self.assertTrue((self.repo / "json.py").exists())
+        self.assertTrue((self.repo / "re.py").exists())
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(result["reason"], "base_rewind_pr_paths")
+        self.assertEqual(json.loads(result["paths"]), ["pr-after-merge"])
+
     def test_selected_paths_just_under_the_prompt_bound_stay_in_scope(self):
-        names = [f"{index:04d}-" + "n" * 105 for index in range(570)]
-        self.assertLess(len(json.dumps(names, separators=(",", ":"))), 65536)
+        names = [f"{index:04d}-" + "n" * 105 for index in range(560)]
+        self.assertLess(
+            len(json.dumps(json.dumps(names, separators=(",", ":")))), 65536
+        )
         _, _, result = self.rewind_dropping_pr_files(names)
         self.assertEqual(result["reason"], "base_rewind_pr_paths")
         self.assertEqual(json.loads(result["paths"]), names)
-        self.assertEqual(result["path_count"], "570")
+        self.assertEqual(result["path_count"], "560")
 
     def test_selected_file_replaced_by_a_base_directory_stays_one_name(self):
         before = self.start_pr("pkg")

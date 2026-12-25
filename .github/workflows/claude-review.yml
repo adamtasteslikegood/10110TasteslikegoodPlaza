@@ -175,8 +175,10 @@ jobs:
                       # iconv lets code points past U+10FFFF through, and jq turns
                       # bytes that are not UTF-8, or a character split across its
                       # read buffer, into U+FFFD, which can name a different file.
-                      # A list past 64 KiB fails too, so the prompt, which carries
-                      # it once, stays within what one process argument can hold.
+                      # -I keeps it from importing a module the PR put in the
+                      # checkout. A list past 64 KiB, measured as the JSON string the
+                      # action's inputs carry it in, fails too, so the prompt, which
+                      # holds it once, stays within what one process argument takes.
                       if LISTS=$(mktemp -d) &&
                         git diff --no-renames --name-only -z "$BEFORE" "$HEAD_SHA" > "$LISTS/push" &&
                         git diff --no-renames --name-only -z "$NEW_FORK" "$HEAD_SHA" > "$LISTS/pr" &&
@@ -184,7 +186,7 @@ jobs:
                         LC_ALL=C sort -zu -o "$LISTS/push" "$LISTS/push" &&
                         LC_ALL=C sort -zu -o "$LISTS/pr" "$LISTS/pr" &&
                         PR_PATHS=$(LC_ALL=C comm -z -12 "$LISTS/push" "$LISTS/pr" |
-                          python3 -c 'import json, sys; names = [n for n in sys.stdin.buffer.read().decode("utf-8").split("\0") if n]; out = json.dumps(names, ensure_ascii=False, separators=(",", ":")).encode(); len(out) > 65536 and sys.exit("selected paths exceed 64 KiB"); sys.stdout.buffer.write(out)'); then
+                          python3 -I -c 'import json, sys; names = [n for n in sys.stdin.buffer.read().decode("utf-8").split("\0") if n]; out = json.dumps(names, ensure_ascii=False, separators=(",", ":")); len(json.dumps(out, ensure_ascii=False).encode()) > 65536 and sys.exit("selected paths exceed 64 KiB"); sys.stdout.buffer.write(out.encode())'); then
                         FORK=$NEW_FORK PRIOR_FORK=$OLD_FORK
                         if [ "$PR_PATHS" = "[]" ]; then
                           MODE=skip REASON=${SYNC}_only
