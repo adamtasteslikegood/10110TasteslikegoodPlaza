@@ -129,6 +129,7 @@ func _ready() -> void:
 		check(label.get_parsed_text().contains("this session runs unclaimed") and not label.get_parsed_text().contains("Relay work claim lost"), "both surfaces show an unclaimed session, not a lost claim")
 		check(label.get_parsed_text().contains("if the relay still gives no answer, Runs continue unclaimed for 30 seconds before the next check."), "an unclaimed session's notice says Runs go unclaimed for 30 seconds after no answer")
 		check(not label.get_parsed_text().contains("Each Run tries to claim"), "an unclaimed session's notice does not promise a claim check before every Run")
+		check(label.get_parsed_text().contains("Outside the 30-second wait after an unanswered retry, a Run tries to claim the domain first") and not label.get_parsed_text().contains("A Run tries to claim the domain first"), "an unclaimed session's notice promises a claim check only outside the 30-second wait")
 	work_claim = "held"
 	BridgeClient.domain_status("core")
 	await frames(25)
@@ -142,6 +143,8 @@ func _ready() -> void:
 	for label in claim_labels:
 		check(label.get_parsed_text().contains("Relay work claim lost") and label.get_parsed_text().contains("claims it again"), "both surfaces show a lost relay work claim")
 		check(label.get_parsed_text().contains("If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check."), "a lost claim's notice says Runs go unclaimed for 30 seconds after no answer")
+		check(not label.get_parsed_text().contains("The next Run claims it again first"), "a lost claim's notice does not promise a claim check before the next Run")
+		check(label.get_parsed_text().contains("Outside the 30-second wait after an unanswered retry, a Run claims it again first"), "a lost claim's notice promises a claim check only outside the 30-second wait")
 		check(not label.get_parsed_text().contains("this session runs unclaimed"), "a lost claim is not shown as an unclaimed session")
 	work_claim = "held"
 	BridgeClient.domain_status("core")

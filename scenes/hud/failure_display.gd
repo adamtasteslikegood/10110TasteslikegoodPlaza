@@ -97,8 +97,8 @@ static func persistence(snapshot: Dictionary) -> String:
 	elif snapshot.get("state") == "inactive" and not selected.is_empty(): notices.append("Stopped/restored application history · use explicit Start before Run. End session closes this application separately.")
 	if snapshot.get("state") in ["activating", "active", "background"]:
 		var claim: Variant = snapshot.get("work_claim", "")
-		if claim == "lost": notices.append("Relay work claim lost (lapsed or taken over). The next Run claims it again first; if another runtime holds it, that Run is refused. If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check. Results and Stop stay available.")
-		elif claim == "unclaimed": notices.append("Relay did not answer · this session runs unclaimed. A Run tries to claim the domain first; if the relay still gives no answer, Runs continue unclaimed for 30 seconds before the next check.")
+		if claim == "lost": notices.append("Relay work claim lost (lapsed or taken over). Outside the 30-second wait after an unanswered retry, a Run claims it again first; if another runtime holds it, that Run is refused. If the relay gives no answer, Runs continue unclaimed for 30 seconds before the next check. Results and Stop stay available.")
+		elif claim == "unclaimed": notices.append("Relay did not answer · this session runs unclaimed. Outside the 30-second wait after an unanswered retry, a Run tries to claim the domain first; if the relay still gives no answer, Runs continue unclaimed for 30 seconds before the next check.")
 	for fact in snapshot.get("memory_reconciliation", []):
 		if fact.get("error_type") != null: notices.append("Project notes recovery: %s. Saved application history and notes may differ; operator inspection is required." % fact.error_type)
 		elif fact.get("note_state") != null: notices.append("Recovered project notes: %s · application recovery reports the execution outcome separately." % fact.note_state)
