@@ -155,11 +155,26 @@ pv_view() {
 PV_WORD_END=$'[ \t\n;|&()`#\\\\\'"$<>}]*'
 PV_FD='^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$'
 
-# Command position: VAR=value prefixes and shell keywords, then gh.
+# Command position: VAR=value prefixes and shell keywords, then gh. Three
+# keywords bring words of their own: `time` its `-p` and `--`, `function`
+# a name, and `coproc` a name before `{`. Nothing else is stepped over.
 pv_command() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      [A-Za-z_]*=* | if | then | elif | else | do | while | until | '!' | '{' | time) shift ;;
+      [A-Za-z_]*=* | if | then | elif | else | do | while | until | '!' | '{') shift ;;
+      time)
+        shift
+        [ "${1:-}" != "-p" ] || shift
+        [ "${1:-}" != "--" ] || shift
+        ;;
+      function)
+        shift
+        [ "$#" -eq 0 ] || shift
+        ;;
+      coproc)
+        shift
+        [ "${2:-}" != "{" ] || shift
+        ;;
       gh | */gh)
         shift
         pv_view "$@"

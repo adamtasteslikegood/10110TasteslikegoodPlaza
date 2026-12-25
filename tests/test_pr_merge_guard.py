@@ -352,6 +352,27 @@ class MergeGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
 
+    def test_view_comments_after_reserved_word_with_its_own_words_is_denied(self):
+        for command in (
+            "gh pr checks 536 && time -p gh pr view 536 --comments",
+            "time -- gh pr view 536 -c",
+            "time -p -- gh pr view 536 -c",
+            "if ! time -p gh pr view 536 -c; then echo failed; fi",
+            "function view { gh pr view 536 -c; }; view",
+            "function view() { gh pr view 536 -c; }; view",
+            "coproc gh pr view 536 -c",
+            "coproc REVIEW { gh pr view 536 -c; }",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        for command in (
+            "time -p gh pr view 536",
+            "time -v gh pr view 536 -c",
+            "nice -p gh pr view 536 -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
     def test_parenthesis_that_opens_no_subshell_is_text(self):
         for command in (
             'gh pr checks 536 && example=("gh" "pr" "view" "--comments")',
