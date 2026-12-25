@@ -3,11 +3,12 @@ name: Jira Auto-Transition
 # Comments on each PLZG ticket named in a merged PR's title. The only working
 # Atlassian credential is the ATLASSIAN_API_TOKEN_BASE64 secret of the
 # confluence-publish environment, whose branch policy admits dev and main only
-# (docs/confluence-publishing.md). A pull_request run's ref is
-# refs/pull/<n>/merge, which that policy refuses, so this runs on the push the
-# merge makes and looks the PR up from the merge commit (PLZG-383).
+# (docs/confluence-publishing.md). A merged pull_request run's ref is the branch
+# it merged into, so the policy admits it; an unmerged one never reaches the
+# job (PLZG-383).
 on:
-  push:
+  pull_request:
+    types: [closed]
     branches: [dev, main]
 
 permissions:
@@ -15,53 +16,33 @@ permissions:
   pull-requests: read
 
 jobs:
-  find:
-    name: Find the merged PR
-    runs-on: ubuntu-latest
-    outputs:
-      keys: ${{ steps.pr.outputs.keys }}
-      number: ${{ steps.pr.outputs.number }}
-      url: ${{ steps.pr.outputs.url }}
-    steps:
-      - name: Extract PLZG keys from the merged PR's title
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA)][0] // empty')
-          if [ -z "$PR" ]; then
-            echo "No merged PR has $GITHUB_SHA as its merge commit"
-            exit 0
-          fi
-          NUMBER=$(printf '%s' "$PR" | jq -r .number)
-          URL=$(printf '%s' "$PR" | jq -r .html_url)
-          KEYS=$(printf '%s' "$PR" | jq -r .title | grep -oP '\bPLZG-[0-9]+\b' | sort -u | xargs || true)
-          {
-            echo "number=$NUMBER"
-            echo "url=$URL"
-            echo "keys=$KEYS"
-          } >> "$GITHUB_OUTPUT"
-          if [ -z "$KEYS" ]; then
-            echo "No PLZG keys found in the title of PR #$NUMBER"
-          else
-            echo "PR #$NUMBER: found keys $KEYS"
-          fi
-
-  comment:
-    name: Comment on linked Jira issues
-    needs: find
-    if: needs.find.outputs.keys != ''
+  transition:
+    if: github.event.pull_request.merged == true && contains(github.event.pull_request.title, 'PLZG-')
     runs-on: ubuntu-latest
     environment: confluence-publish
     steps:
+      - name: Extract PLZG keys from PR title
+        id: keys
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          KEYS=$(printf '%s' "$PR_TITLE" | grep -oP '\bPLZG-[0-9]+\b' | sort -u | tr '\n' ' ' || true)
+          KEYS=$(echo "$KEYS" | xargs)
+          echo "keys=$KEYS" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEYS" ]; then
+            echo "No PLZG keys found in PR title"
+          else
+            echo "Found keys: $KEYS"
+          fi
+
       - name: Comment on linked Jira issues
+        if: steps.keys.outputs.keys != ''
         env:
           ATLASSIAN_API_TOKEN_BASE64: ${{ secrets.ATLASSIAN_API_TOKEN_BASE64 }}
-          ISSUE_KEYS: ${{ needs.find.outputs.keys }}
-          PR_NUMBER: ${{ needs.find.outputs.number }}
-          PR_URL: ${{ needs.find.outputs.url }}
-          TARGET_BRANCH: ${{ github.ref_name }}
+          ISSUE_KEYS: ${{ steps.keys.outputs.keys }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
           # Comment only. Moving a ticket to Done is a separate step taken
           # after the merge is verified (D-032).

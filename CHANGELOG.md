@@ -25,9 +25,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   pre-encoded `ATLASSIAN_API_TOKEN_BASE64` credential from the
   `confluence-publish` environment, as `confluence-docs.yml` and
   `flow-snapshot-refresh.yml` do. That environment admits only `dev` and
-  `main`, which a `pull_request` run's `refs/pull/<n>/merge` ref never matches,
-  so the workflow now runs on the push to `dev`/`main` and finds the PR from the
-  merge commit. A missing secret, an HTTP failure or a connection failure on any
+  `main`; a merged PR's run carries the branch it merged into, so the job binds
+  it only for merged PRs whose title names a PLZG key. A missing secret, an
+  HTTP failure or a connection failure on any
   key raises an error annotation and fails the job after every key is tried.
   The workflow still only comments; Done stays a separate step (`D-032`).
 
