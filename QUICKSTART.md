@@ -572,8 +572,8 @@ These are the keys and their built-in/shipped defaults (the `CLOUD_*` keys are i
 
 ### Relay claims
 
-By default the bridge claims each working domain on the pr-gate relay, so two
-runtimes that can both reach the relay do not work the same one. It needs a
+By default the bridge claims each working domain on the pr-gate relay and
+refuses to start one that another runtime is known to hold. It needs a
 credential file on this machine; without one it runs as before and prints why
 at startup:
 
@@ -605,6 +605,13 @@ relay client also ignores the process's proxy settings.
 
 With claims on, Start is refused if another bridge or agent holds the domain, or if
 the relay refuses the credential. A relay that does not answer never stops local work.
+
+The file is this user's, not a project's: every bridge this user starts, whatever
+its `WORKSPACE_ROOT_DIR`, claims on the one board the file names, and after each
+Run sends that board the workspace branch, its commit and the first 300
+characters of the task ([`bridge/PROTOCOL.md`](bridge/PROTOCOL.md#relay-work-claims)).
+Two bridges on different projects therefore contend for the same departments.
+Start a bridge with `PLAZA_RELAY=off` for a project that should not appear there.
 
 Numeric settings reject booleans, non-finite values and fractional integer limits.
 Models have no fallback or automatic upgrade. `config.model_for("opus")` resolves
