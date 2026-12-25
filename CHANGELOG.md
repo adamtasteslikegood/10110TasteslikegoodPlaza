@@ -29,6 +29,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
   (`relay_refused`) still refuses that Run, a claim obtained clears the wait,
   and Start's own claim is unchanged. `bridge/PROTOCOL.md` § Relay work claims
   states the wait.
+- Both Godot notices now say so. The lost-claim and unclaimed notices used to
+  promise a claim check before the next Run, or before each Run; they now add
+  that when the relay gives no answer, Runs continue unclaimed for 30 seconds
+  before the next check, so nobody expects another holder to block a Run the
+  bridge will not ask about. The notice text is the only Godot change; the
+  wire is unchanged.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
@@ -637,9 +643,10 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   running Run still finishes undisturbed, but the next Run now claims the domain
   again first, with the same holder, checkout and branch. If another runtime
   holds it, that Run is refused with `work_claimed` and the session stays up; if
-  the relay does not answer, the Run goes ahead unclaimed and the next one tries
-  again. A session whose relay did not answer at Start now also claims at its
-  first Run.
+  the relay does not answer, the Run goes ahead unclaimed and a later one tries
+  again (since PLZG-307, the first Run after a 30 s wait rather than the very
+  next one). A session whose relay did not answer at Start now also claims at
+  its first Run.
 - `domain_state` carries `work_claim` (`held`, `lost`, `unclaimed`) when claims
   are on, and both Godot surfaces show a notice for a lost or unclaimed domain.
 
