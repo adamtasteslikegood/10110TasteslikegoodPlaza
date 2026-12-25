@@ -113,6 +113,8 @@ weakest_claim: this fixture constitution asserts one checkable thing
 # Fixture constitution
 
 this fixture constitution asserts one checkable thing
+
+*Doc set version: 9.9.9 · Last updated: August 2026*
 DOC
 
     # The `n/a` document. Also the vehicle for the widened job-existence case:
@@ -428,6 +430,30 @@ d=$(new_case); set_key "$d/docs/subject.md" weakest_claim "42"
 expect_fail "weakest_claim as an int (must not TypeError)" "declares a non-string weakest_claim" "$d"
 d=$(new_case); set_key "$d/docs/subject.md" weakest_claim '"   "'
 expect_fail "weakest_claim whitespace only" "declares no weakest_claim" "$d"
+
+echo
+echo "footer — a Doc set version footer repeats the frontmatter (PLZG-160)"
+# The baseline carries a matching footer on META-SPEC, so it already proves a
+# correct footer passes. These cases prove a stale one does not.
+d=$(new_case)
+sed -i.bak 's|^\*Doc set version: 9.9.9|*Doc set version: 9.9.8|' "$d/specs/meta/META-SPEC.md"
+rm -f "$d/specs/meta/META-SPEC.md.bak"
+expect_fail "italic footer behind the frontmatter" "footer says Doc set version '9.9.8'" "$d"
+d=$(new_case)
+printf '\n**Doc set version: 9.9.8 · Last updated: August 2026**\n' >> "$d/docs/subject.md"
+expect_fail "bold footer behind the frontmatter" "footer says Doc set version '9.9.8'" "$d"
+# Every marker is read, not just the first: a correct footer must not hide a
+# stale one further down the same document.
+d=$(new_case)
+printf '\n**Doc set version: 9.9.8 · Last updated: August 2026**\n' >> "$d/specs/meta/META-SPEC.md"
+expect_fail "stale footer after a matching one" "footer says Doc set version '9.9.8'" "$d"
+d=$(new_case)
+sed -i.bak 's|^\*Doc set version: 9.9.9|*Doc set version: |' "$d/specs/meta/META-SPEC.md"
+rm -f "$d/specs/meta/META-SPEC.md.bak"
+expect_fail "footer with a blank version" "footer says Doc set version ''" "$d"
+d=$(new_case)
+printf '\n*Doc set version:\n9.9.9 on the next line is not the footer value*\n' >> "$d/docs/subject.md"
+expect_fail "footer version only on the next line" "footer says Doc set version ''" "$d"
 
 echo
 echo "cross-file — the checks must not disable themselves silently"
