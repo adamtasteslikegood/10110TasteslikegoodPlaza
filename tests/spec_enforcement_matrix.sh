@@ -463,22 +463,22 @@ echo "footer — a Last updated footer names the frontmatter's month (PLZG-385)"
 d=$(new_case)
 sed -i.bak 's|· Last updated: August 2026|· Last updated: July 2026|' "$d/specs/meta/META-SPEC.md"
 rm -f "$d/specs/meta/META-SPEC.md.bak"
-expect_fail "Doc set footer month behind the frontmatter" "footer says Last updated 'July 2026'" "$d"
+expect_fail "Doc set footer month behind the frontmatter" "specs/meta/META-SPEC.md: footer says Last updated 'July 2026'" "$d"
 d=$(new_case)
 printf '\n*Last updated: July 2026*\n' >> "$d/docs/subject.md"
-expect_fail "plain italic footer month behind" "footer says Last updated 'July 2026'" "$d"
+expect_fail "plain italic footer month behind" "docs/subject.md: footer says Last updated 'July 2026'" "$d"
 d=$(new_case)
 printf '\n**Last updated: August 2025**\n' >> "$d/docs/subject.md"
-expect_fail "bold footer a year behind" "footer says Last updated 'August 2025'" "$d"
+expect_fail "bold footer a year behind" "docs/subject.md: footer says Last updated 'August 2025'" "$d"
 d=$(new_case)
 printf '\n*Last updated: July 2026*\n' >> "$d/specs/meta/META-SPEC.md"
-expect_fail "stale date footer after a matching one" "footer says Last updated 'July 2026'" "$d"
+expect_fail "stale date footer after a matching one" "specs/meta/META-SPEC.md: footer says Last updated 'July 2026'" "$d"
 d=$(new_case)
 printf '\n*Last updated: Aug 2026*\n' >> "$d/docs/subject.md"
-expect_fail "footer month not spelled out" "which is not '<Month> <YYYY>'" "$d"
+expect_fail "footer month not spelled out" "docs/subject.md: footer says Last updated 'Aug 2026', which is not '<Month> <YYYY>'" "$d"
 d=$(new_case)
 printf '\n*Last updated: August 20*6*\n' >> "$d/docs/subject.md"
-expect_fail "footer year with a stray star" "which is not '<Month> <YYYY>'" "$d"
+expect_fail "footer year with a stray star" "docs/subject.md: footer says Last updated 'August 20*6', which is not '<Month> <YYYY>'" "$d"
 d=$(new_case)
 printf '\n*Last updated: August 2026*\n' >> "$d/docs/subject.md"
 printf '\nEnd each doc with a `*Last updated: <month> <year>*` line.\n' >> "$d/docs/subject.md"
