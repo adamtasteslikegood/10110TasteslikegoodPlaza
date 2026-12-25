@@ -20,9 +20,12 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Changed — the development runner is redeployed with stage 2; its acceptance passes eleven of twelve checks (PLZG-311)
 
 - The development cloud runner was redeployed from `dev` at aae68c8 on
-  2026-12-10 and its caller secret rotated. Any saved caller secret, including
-  `~/.config/plaza/cloud-runner-secret`, must be rotated again. The runner
-  acceptance suite passed six of twelve checks. Every check that needs a model
+  2026-12-10 and its caller secret rotated. A copy of the caller secret saved
+  before then, including `~/.config/plaza/cloud-runner-secret`, is stale: replace
+  it with the deployed value. That file is only a copy the bridge reads, so
+  nothing is rotated locally. Rotating `RUNNER_CALLER_SECRET` on Cloudflare
+  again makes every copy stale, so do that only with every client updated in
+  the same step. The runner acceptance suite passed six of twelve checks. Every check that needs a model
   answer failed because the AI Gateway's Anthropic account has no credit, and
   no model cost was charged. The 412 refusal and the `sync: false` start (PLZG-331)
   were shown on the deploy; the agent's rebase was not. The bridge checks of Task 11

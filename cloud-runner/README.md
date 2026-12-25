@@ -339,8 +339,12 @@ the version is `d1e6e606`, and the image is unchanged. On it (logs 16 and 17):
 **The deploy runs stage 2 (PRs #431 and #435 and what followed) since 2026-12-10** (PLZG-311, Task 11): redeployed
 from `dev` at aae68c8 by the owner's go-ahead, version `4704278f`, with the image pushed (layout mark `2`).
 The caller secret was rotated the same day (version `f432847b`), so **a caller secret saved before 2026-12-10,
-including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works** and must be rotated
-again where it is used. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
+including `~/.config/plaza/cloud-runner-secret` on the owner's machine, no longer works**. Nothing is rotated on
+the client: the bridge only reads that file and never creates it or writes a secret into it. Replace the stale copy
+with the value deployed now and keep the file at mode 0600. Cloudflare does not show a secret's value again once it
+is put, so if the deployed value is not at hand, put a new `RUNNER_CALLER_SECRET` on the Worker ("Deploy or
+redeploy" below) and write that same value to every client in the same step; each rotation makes every earlier copy
+stale. `scripts/redeploy.mjs` made version `a016fc07`, which served until the rerun of 2026-12-11 replaced it with `d19de094`. A request with no
 bearer or a wrong one answers 401. The deploy before this one was `39dbf4c3` (2026-11-23), which this file
 had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../specs/evidence/m14-stage2-redeploy-acceptance-2026-12-10.json).
 
