@@ -20,19 +20,32 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Fixed — Claude review of a push that rewinds past a base merge (PLZG-359, OFFICE-304)
 
 - `claude-review.yml` now treats a push whose merge base with the base branch
-  moved backward as its own scope. That is a force-push that drops an earlier
-  merge of `dev`. Before, such a push was an ordinary delta, so the model
-  reviewed the removal of every `dev` file that merge had brought in (a PR
-  #512 review finding). Now the review covers only the push's paths that the
-  PR changes against its old or new merge base (`base_rewind_pr_paths`), or
-  skips the model run when there are none (`base_rewind_only`, status
-  `skipped_base_rewind_only`). A PR-authored file the rewind removes stays in
-  scope, which is what the earlier strict-ancestor test protected.
-  A fresh checkout attempts a bounded fetch of the previous head; if it is
-  unavailable from the server, the existing full-review fallback still applies.
-- Merge-from-base pushes use the same rule, so a conflict resolution that
-  drops the PR's own change to a file now keeps that file in scope rather
-  than skipping it.
+  moved backward as its own scope. A force-push that drops an earlier merge of
+  `dev` does that, and so does a rebase onto an older base; the step sees only
+  the move, so it says the range may remove base-branch work, not that it
+  does. Before, when the runner had the previous head, such a push was an
+  ordinary delta, so the model could be reviewing the removal of every `dev`
+  file that merge had brought in (a PR #512 review finding). Without the
+  previous head it was a full review. Now the scope is only the push's paths
+  that the PR changes against its old or new merge base
+  (`base_rewind_pr_paths`), or the model run is skipped when there are none
+  (`base_rewind_only`, status `skipped_base_rewind_only`). A PR-authored file
+  the rewind removes stays in scope, which is what the earlier strict-ancestor
+  test protected.
+- A fresh checkout attempts a bounded fetch of the previous head, without
+  credentials or submodule recursion. If that head is still missing after the
+  fetch, the existing full-review fallback applies.
+- Merge-from-base pushes and rebases use the same rule, so a conflict
+  resolution or rebase that drops the PR's own change to a file now keeps that
+  file in scope rather than skipping it.
+- If a path comparison fails (a diff or sort error), the push stays an
+  unscoped `latest_push_only` delta with a warning. It is never reported as a
+  verified `base_sync_only` or `base_rewind_only` skip.
+- The reviewer prompt passes the selected paths as untrusted filenames and
+  uses `git --literal-pathspecs` for every path-scoped command, so pathspec
+  magic or a glob in a filename cannot select other files. The status comment
+  reports the paths selected for review and leaves whether a model review ran
+  to its status line.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
@@ -113,13 +126,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - `claude-review.yml` now notices when a push brings in base-branch commits:
   a merge of `dev` into the PR branch, or a rebase onto it when the runner
   has the old head (since PLZG-359 above it tries a bounded fetch of that
-  head first; a force-push whose old head cannot be fetched still falls back
-  to a full review). The review then
+  head first; a force-push whose old head is still missing after the fetch
+  falls back to a full review). The review then
   covers only the paths in the push that the PR itself changes against its
-  base, such as a conflict resolution in `CHANGELOG.md`. If there are none, it
-  skips the model run. Before this, the delta review described other PRs'
-  work, and on PR #503 its "no changes needed" verdict was about PR #507's
-  code.
+  merge base (since PLZG-359 above, its old or new merge base, so a change the
+  push dropped counts), such as a conflict resolution in `CHANGELOG.md`. If
+  there are none, it skips the model run. Before this, the delta review
+  described other PRs' work, and on PR #503 its "no changes needed" verdict
+  was about PR #507's code.
 - The status comment names the new scopes (`base_sync_pr_paths`,
   `base_sync_only`) and the skip status `skipped_base_sync_only`. It also
   says a limited review is no verdict on the base branch.
@@ -844,7 +858,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
 - Review follow-up pushes from the event's previous PR head to its validated
   current head, including every commit in that push. Earlier failed reviews do
   not force replay; completion certifies only that range. Missing previous-head
-  objects fall back to full review; open/ready/label/manual reviews remain full.
+  objects fall back to full review (since PLZG-359, only when still missing
+  after a bounded fetch); open/ready/label/manual reviews remain full.
 - Bound full reviews to high effort, 20 turns, 8 minutes and approximately $3
   SDK-estimated cost; deltas use low effort, 8 turns, 4 minutes and approximately
   $1. These cost estimates can overshoot and are not billing caps. No automatic
@@ -919,7 +934,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   decisions remain owner work. Missing model credentials still skip cleanly.
 - Follow-up pushes use low-effort review of changes since a genuine completed
   review checkpoint. Skipped/failed reviews, force-pushed history and merge ranges
-  fall back to a full review. Dispatch validates its PR and records the actual
+  fall back to a full review (historical: superseded by the bounded-review entry
+  above and by PLZG-355/PLZG-359). Dispatch validates its PR and records the actual
   reviewed head. Scope regression tests now run in CI.
 
 ### Added — bridge-first platform design for review
