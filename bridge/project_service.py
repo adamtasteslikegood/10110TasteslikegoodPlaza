@@ -195,6 +195,9 @@ class ProjectService:
         return deepcopy(self._snapshot)
 
     def _failure(self, error):
+        memory = self._snapshot["memory"]
+        if isinstance(error, MemoryError) and memory["status"] != "unsaved":
+            memory.update(status="unavailable", error_type=error.code)
         self._snapshot.update(
             stage="failed",
             reason=getattr(
@@ -205,6 +208,13 @@ class ProjectService:
         )
 
     async def _ready(self, retry):
+        def ready_notes():
+            if self._validated_project().head_commit is None:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project has no commit"
+                )
+            return self._memory.load(owner_run_id=self.owner_run_id)
+
         if retry:
             # Published only now, after any replacement notes store is in
             # place: a request dispatched while the retry was still inspecting
@@ -213,10 +223,7 @@ class ProjectService:
         if self._prepare_storage is not None:
             await self._prepare_storage()
         if self._snapshot["stage"] != "failed":
-            await owned_io(self._validated_project)
-            self.publish_memory(
-                await owned_io(self._memory.load, owner_run_id=self.owner_run_id)
-            )
+            self.publish_memory(await owned_io(ready_notes))
             self._snapshot.update(stage="ready", reason=None)
         if self._on_ready is not None:
             await self._on_ready()

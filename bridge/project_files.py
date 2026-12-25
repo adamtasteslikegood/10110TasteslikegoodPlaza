@@ -146,7 +146,7 @@ class NewFile(AnchoredFile):
 
 
 def atomic_replace(path: Path | AnchoredFile, data: bytes) -> None:
-    """Fsync new bytes, rename within the anchored parent, then fsync parent."""
+    """Publish synced bytes under the anchor, never overwriting a NewFile."""
     new = isinstance(path, NewFile)
     with _parent(path) as parent:
         if _check(parent, path.name, missing=True) is not None and new:
@@ -166,8 +166,20 @@ def atomic_replace(path: Path | AnchoredFile, data: bytes) -> None:
         finally:
             os.close(fd)
         # Failed writes intentionally leave their temporary for operator inspection.
-        if _check(parent, path.name, missing=True) is not None and new:
-            raise FileExistsError()
+        if new:
+            try:
+                os.link(
+                    temporary,
+                    path.name,
+                    src_dir_fd=parent,
+                    dst_dir_fd=parent,
+                    follow_symlinks=False,
+                )
+            finally:
+                os.unlink(temporary, dir_fd=parent)
+                os.fsync(parent)
+            return
+        _check(parent, path.name, missing=True)
         os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)
         os.fsync(parent)
 

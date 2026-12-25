@@ -588,6 +588,44 @@ async def test_prepare_reads_the_notes_directory_under_the_memory_lock(
 
 
 @pytest.mark.asyncio
+async def test_prepare_requires_a_committed_head_after_storage_observation(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+    from bridge.config import default_config
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import git, repository
+
+    root = repository(tmp_path)
+    blocker = root / ".git/plaza/session-memory"
+    blocker.parent.mkdir()
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    await settled(server.project)
+    observe = server.project.observe_application_state
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+
+    async def unborn(view):
+        await observe(view)
+        git(root, "symbolic-ref", "HEAD", "refs/heads/unborn")
+
+    try:
+        blocker.unlink()
+        with monkeypatch.context() as patch:
+            patch.setattr(server.project, "observe_application_state", unborn)
+            (refused,) = await server.dispatch(dict(request, request_id="unborn"))
+        assert refused["project"]["stage"] == "failed"
+        assert refused["error_type"] == "workspace_invalid"
+        git(root, "symbolic-ref", "HEAD", "refs/heads/main")
+        git(root, "commit", "--allow-empty", "-m", "ordinary new commit")
+        (recovered,) = await server.dispatch(dict(request, request_id="restore"))
+        assert recovered["project"]["stage"] == "ready"
+    finally:
+        await server._shutdown()
+        server.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("empty", [False, True])
 async def test_prepare_requires_active_notes_after_storage_observation(
     tmp_path, monkeypatch, empty
@@ -621,6 +659,10 @@ async def test_prepare_requires_active_notes_after_storage_observation(
             (refused,) = await server.dispatch(dict(request, request_id="swap"))
         assert refused["project"]["stage"] == "failed"
         assert refused["error_type"] == "memory_unavailable"
+        memory = refused["project"]["memory"]
+        assert memory["status"] == "unavailable"
+        assert memory["error_type"] == "memory_unavailable"
+        assert memory["revision"] == 1
         (observed,) = await server.dispatch(
             dict(type="agent_status", agent_id="systems-architect", request_id="status")
         )
@@ -631,6 +673,8 @@ async def test_prepare_requires_active_notes_after_storage_observation(
         original.rename(notes)
         (restored,) = await server.dispatch(dict(request, request_id="restore"))
         assert restored["project"]["stage"] == "ready"
+        assert restored["project"]["memory"]["status"] == "saved"
+        assert restored["project"]["memory"]["error_type"] is None
     finally:
         if original.exists():
             notes.rename(tmp_path / "replacement")

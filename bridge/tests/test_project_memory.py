@@ -980,6 +980,26 @@ def test_missing_note_repair_refuses_a_target_created_after_inspection(
     assert target.read_bytes() == b"preserve this note"
 
 
+def test_new_note_never_replaces_a_restore_at_publication(memory, monkeypatch):
+    module, store = memory
+    target = store.workspace.common_git_dir / "plaza/session-memory/HANDOFF.md"
+
+    def restore_then(publish):
+        def raced(source, destination, **kwargs):
+            if destination == target.name:
+                target.write_bytes(b"restored at publication")
+            return publish(source, destination, **kwargs)
+
+        return raced
+
+    monkeypatch.setattr(os, "replace", restore_then(os.replace))
+    monkeypatch.setattr(os, "link", restore_then(os.link))
+    with pytest.raises(module.MemoryError):
+        store.initialize()
+    assert target.read_bytes() == b"restored at publication"
+    assert not list(target.parent.glob("*.tmp"))
+
+
 def test_a_refused_second_attachment_leaves_the_first_one_whole(tmp_path):
     """The cleanup of a failed attachment is only ever for its own files."""
     from bridge import project_memory

@@ -193,9 +193,10 @@ After a bootstrap failure, `project_setup` with the Chief retries a committed
 project without review or a model call. A provider failure during review of
 an uncommitted project reports `repository_review_failed`. If startup recovery
 left an unconfirmed SQLite write, the coordinator keeps the writer lock and
-remains unavailable for work. Only explicit preparation retries reconciliation
-and recovery under that lock; status requests do not. A changed binding or
-incompatible revision blocks admission.
+remains unavailable for work. While setup is failed, extras refer the caller
+to the Chief instead of starting a model turn. Only explicit preparation
+retries reconciliation and recovery under that lock; status requests do not.
+A changed binding or incompatible revision blocks admission.
 
 Configured extras turns checkpoint intent and supply labeled prior project notes
 outside conversation history and instruction authority. The same response may
