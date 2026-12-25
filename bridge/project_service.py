@@ -130,6 +130,7 @@ class ProjectService:
         self._reviewer = reviewer
         self._on_ready = on_ready
         self._generation = 0
+        self._retrying = False
         self._on_bootstrap_failed = on_bootstrap_failed
         self._project = None
         self._project_common_identity = None
@@ -197,7 +198,16 @@ class ProjectService:
             ),
         )
 
-    async def _bootstrap(self):
+    async def _ready(self, retry):
+        if retry:
+            # Published only now, after any replacement notes store is in
+            # place: a request dispatched while the retry was still inspecting
+            # must not spend it on the store being replaced.
+            self._generation += 1
+        if self._on_ready is not None:
+            await self._on_ready()
+
+    async def _bootstrap(self, *, retry=False):
         if self._config.workspace_root_dir is None:
             return
 
@@ -225,20 +235,33 @@ class ProjectService:
                     stage="needs_architect", reason="repository_setup_required"
                 )
                 return
-            await self._prepare(project)
+            await self._prepare(project, retry=retry)
         except Exception as error:
             self._failure(error)
             if self._on_bootstrap_failed is not None:
                 self._on_bootstrap_failed(self._snapshot["reason"])
             # An inspected, prepared Git project may still have readable saved
             # application history when its independent Markdown store failed.
-            if self._project is not None and self._on_ready is not None:
-                await self._on_ready()
+            if self._project is not None:
+                await self._ready(retry)
 
-    async def _prepare(self, project, setup=None):
+    async def _prepare(self, project, setup=None, *, retry=False):
+        def bound():
+            # The binding an earlier attempt opened state under never changes:
+            # a Git directory swapped in at the same path, even between the
+            # retry's inspection and this step, is refused here and by every
+            # later validation.
+            identity = _identity(project.common_git_dir)
+            if self._project_common_identity not in (None, identity):
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
+            return identity
+
         def prepare():
+            identity = bound()
             self._project = project
-            self._project_common_identity = _identity(project.common_git_dir)
+            self._project_common_identity = identity
             self._memory = ProjectMemoryStore(project, defer_recovery=True)
             self._snapshot["project_id"] = project.project_id
             self._snapshot["memory"]["path"] = str(
@@ -254,6 +277,7 @@ class ProjectService:
                     raise WorkspaceError(
                         "memory_unavailable", "Setup checkpoint was not saved"
                     )
+            bound()
 
         await owned_io(prepare)
         # Observe persisted departments without provisioning or migrating them.
@@ -267,8 +291,7 @@ class ProjectService:
                 )
                 self._workspace_states[domain_id] = state
         self._snapshot.update(stage="ready", reason=None)
-        if self._on_ready is not None:
-            await self._on_ready()
+        await self._ready(retry)
 
     def _observe_workspace(self, project, domain_id):
         legacy = (
@@ -441,7 +464,11 @@ class ProjectService:
             return None
         if agent_id != "systems-architect":
             return REFERRAL
-        if stage in ("preparing", "reviewing", "initializing"):
+        if stage in ("preparing", "reviewing", "initializing") or (
+            # A retry publishes its stage before its storage callback settles.
+            self._setup_task is not None
+            and not self._setup_task.done()
+        ):
             return "Project preparation or Chief Architect review is in progress."
         if self._closing or self._initialized:
             return "Project setup needs operator inspection; initialized files were preserved."
@@ -459,18 +486,18 @@ class ProjectService:
             reason=None,
             architect_decision=None,
         )
-        self._setup_task = asyncio.create_task(
+        task = self._setup_task = asyncio.create_task(
             self._setup(deadline, intent, retry=retry), name="chief-project-setup"
         )
         # A caller's response budget never cancels approved initialization. The
         # service retains that task through completion and shutdown drainage.
         done, _ = await asyncio.wait(
-            {self._setup_task},
+            {task},
             timeout=max(0, deadline - asyncio.get_running_loop().time()),
         )
         if done:
-            return self._setup_task.result()
-        if self._snapshot["stage"] == "preparing":
+            return task.result()
+        if self._retrying:
             return "Project preparation is in progress."
         decision = self._snapshot["architect_decision"]
         if decision is not None and decision["approved"]:
@@ -491,8 +518,13 @@ class ProjectService:
 
     async def _setup(self, deadline, intent="", *, retry=False):
         if retry:
-            self._generation += 1
-            await self._bootstrap()
+            # Until the retry and its storage callback settle, no review has
+            # run, whatever stage the retry has already published.
+            self._retrying = True
+            try:
+                await self._bootstrap(retry=True)
+            finally:
+                self._retrying = False
             stage = self._snapshot["stage"]
             if stage == "ready":
                 return "Project bootstrap succeeded. Project workspace and memory are ready."

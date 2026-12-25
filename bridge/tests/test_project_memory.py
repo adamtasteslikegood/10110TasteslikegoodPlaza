@@ -856,3 +856,37 @@ def test_trusted_setup_checkpoint_retains_exact_decision(memory, reason):
     assert entry["event"] == "repository_setup"
     assert "Bridge-validated" in entry["summary"]
     assert len(snapshot.progress.encode()) <= module.CAPS["progress"]
+
+
+def test_a_run_attachment_that_fails_as_its_operation_ends_leaves_nothing(
+    tmp_path, monkeypatch
+):
+    """The deadline can pass between the last step and the operation's own exit."""
+    from contextlib import contextmanager
+
+    from bridge import project_memory
+    from bridge.project_memory import ProjectMemoryStore
+
+    _, _, work = bootstrap(tmp_path)
+    store = ProjectMemoryStore(work)
+    store.initialize()
+    original = ProjectMemoryStore._operation
+    expired = []
+
+    @contextmanager
+    def expiring(self, **kwargs):
+        with original(self, **kwargs) as value:
+            yield value
+        if not expired:
+            expired.append(True)
+            raise project_memory._error("memory_deadline")
+
+    monkeypatch.setattr(ProjectMemoryStore, "_operation", expiring)
+    with pytest.raises(project_memory.MemoryError) as error:
+        store.attach_run("run")
+    assert error.value.code == "memory_deadline"
+    runs = store._run_paths("run")[0].parent
+    assert not list(runs.iterdir()) and not store._runs
+    store.attach_run("run")
+    assert len(list(runs.iterdir())) == 2
+    store.detach_run("run")

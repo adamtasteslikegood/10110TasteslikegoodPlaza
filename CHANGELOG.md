@@ -50,6 +50,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
   changed with it. The `memory_deadline` row keeps #557's limits and gains the
   retry, and QUICKSTART says #556's `project_bootstrap_failed` event is logged
   for a failed retry too.
+- From the outside review of the guarded train, each with a test that fails
+  without it. A request dispatched while a retry was still inspecting could use
+  up the retry's storage step on the notes store about to be replaced, leaving
+  the new store without its recovery exclusions; the retry now publishes its
+  generation only once the replacement is in place. The project binding an
+  earlier attempt opened state under no longer changes: a `.git` swapped in
+  between the retry's inspection and its preparation is `workspace_invalid`.
+  A run attachment also removes its files when the run lock was created but not
+  confirmed, and when the operation fails as it ends. While a retry's storage
+  callback is still running, a second Prepare is answered "in progress" rather
+  than starting another, and a caller whose deadline passes is told preparation
+  is in progress, not that a review expired. QUICKSTART names the one failure
+  Prepare does not retry (notes that failed to save after the Chief Architect
+  initialized the project in this run).
 - `bridge/project_service.py`, `bridge/project_memory.py` and
   `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
   session can start.
