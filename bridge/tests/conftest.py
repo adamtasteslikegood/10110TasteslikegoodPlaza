@@ -65,6 +65,12 @@ def forbid_live_model_transports(monkeypatch):
     monkeypatch.setattr("httpx.HTTPTransport.handle_request", blocked_sync)
 
 
+@pytest.fixture(autouse=True)
+def no_machine_relay(monkeypatch, tmp_path):
+    """RELAY defaults to on: a test must never find this machine's relay.env."""
+    monkeypatch.setattr("bridge.relay_claims.CONFIG_DIR", tmp_path / "no-plaza-config")
+
+
 @pytest.fixture
 def offline_clients(monkeypatch, explicit_extras):
     # NPC SDK seam is separate from the domain SDK seam. Fresh clients record

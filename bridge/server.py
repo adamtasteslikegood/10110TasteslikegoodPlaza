@@ -38,7 +38,7 @@ from bridge.connection import ConnectionState
 from bridge.project_service import ProjectService, REFERRAL
 from bridge.project_memory import TurnIntent
 from bridge.readiness import owned_io
-from bridge.relay_claims import RelayClaims
+from bridge.relay_claims import RelayClaims, relay_settings
 from bridge.application_state import StateError
 from bridge.state_coordinator import (
     StateCoordinator,
@@ -914,26 +914,36 @@ async def serve(*, stop_event: asyncio.Event | None = None):
     """Process composition root: load once, then construct network clients."""
     try:
         config = load_config()
-        claims = RelayClaims.from_env()
+        relay, relay_off = relay_settings(config.relay)
+        claims = RelayClaims.from_env(relay)
         # None unless CLOUD_DOMAINS names a department; a half-made setting stops here.
         cloud = CloudRunner.from_env(config)
     except (ConfigError, ValueError, OSError) as exc:
         print(f"Bridge configuration error: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
+    # Always said, so a bridge that is not claiming never looks like one that is.
+    print(
+        (
+            f"Relay claims: off ({relay_off})"
+            if claims is None
+            else f"Relay claims: {config.relay} ({claims.board})"
+        ),
+        file=sys.stderr,
+    )
     recorder = BridgeRecorder(
         config,
         Path.cwd().name,
         redactions=(
             *(os.environ.get(name, "") for name in _SDK_ENV_PASSTHROUGH),
             *_relay_redactions(os.environ),
+            *_relay_redactions(relay),
             *(() if cloud is None else cloud.redactions()),
         ),
     )
     server = None
     clean = False
     try:
-        # Relay claims and cloud departments are opt-in; without them the
-        # composition is unchanged.
+        # Without relay claims or cloud departments the composition is unchanged.
         extra = {} if claims is None else dict(claims=claims)
         if cloud is not None:
             extra["cloud"] = cloud

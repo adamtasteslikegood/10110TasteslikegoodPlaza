@@ -43,6 +43,7 @@ DEFAULTS = {
     "CLOUD_DOMAINS": "",
     "CLOUD_DOMAIN_LIMIT": 3,
     "CLOUD_RUNNER_URL": "",
+    "RELAY": "on",
 }
 DEFAULT_PATH = Path(__file__).resolve().parents[1] / "config.json"
 INTEGER_KEYS = [
