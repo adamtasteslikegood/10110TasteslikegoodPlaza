@@ -41,6 +41,24 @@ DECISION_ID_RE = re.compile(r"\bD-\d{3}\b")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_LINK_RE = re.compile(r"^(https?:|mailto:|#)")
 FOOTER_VERSION_RE = re.compile(r"^\*{1,2}Doc set version:[ \t]*([^\s*·]*)", re.M)
+FOOTER_UPDATED_RE = re.compile(
+    r"^\*{1,2}(?:Doc set version:[^\n]*?·[ \t]*)?Last updated:[ \t]*([^\n*]*?)[ \t]*\*{0,2}[ \t]*$",
+    re.M,
+)
+MONTHS = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 
 class Problem:
@@ -342,6 +360,47 @@ def check_footer_versions(documents: dict, problems: list) -> None:
                         info["path"],
                         f"footer says Doc set version {footer!r} but doc_set_version "
                         f"is {declared!r} -- bump the footer with the frontmatter",
+                    )
+                )
+
+
+def check_footer_dates(documents: dict, problems: list) -> None:
+    """A ``Last updated: <Month> <YYYY>`` footer must name the frontmatter's month.
+
+    The footer is optional, but every governed document that carries one is
+    read: the six ``Doc set version`` footers and the plain ``*Last updated:*``
+    lines alike. PLZG-160 left this half of the footer unchecked, so a stale
+    month passed while the frontmatter moved on (PLZG-385). A footer that is
+    not ``<Month> <YYYY>`` is reported too, rather than skipped -- a typo must
+    not switch the check off.
+    """
+    for doc_id, info in sorted(documents.items()):
+        declared = info["fields"].get("last_updated")
+        if not isinstance(declared, str):
+            continue
+        for match in FOOTER_UPDATED_RE.finditer(document_body(info["text"])):
+            footer = match.group(1)
+            parts = footer.split()
+            if (
+                len(parts) != 2
+                or parts[0] not in MONTHS
+                or not re.fullmatch(r"\d{4}", parts[1])
+            ):
+                problems.append(
+                    Problem(
+                        info["path"],
+                        f"footer says Last updated {footer!r}, which is not "
+                        "'<Month> <YYYY>'",
+                    )
+                )
+                continue
+            month = f"{parts[1]}-{MONTHS.index(parts[0]) + 1:02d}"
+            if month != declared:
+                problems.append(
+                    Problem(
+                        info["path"],
+                        f"footer says Last updated {footer!r} but last_updated "
+                        f"is {declared!r} -- update the footer with the frontmatter",
                     )
                 )
 
@@ -899,6 +958,7 @@ def main() -> int:
     check_single_concept_origin(documents, problems)
     check_version_agreement(documents, registry, problems)
     check_footer_versions(documents, problems)
+    check_footer_dates(documents, problems)
     skipped_links = check_links(documents, problems)
     check_scene_ids(documents, problems)
     check_decisions(documents, problems)
