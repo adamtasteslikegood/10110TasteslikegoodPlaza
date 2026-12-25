@@ -442,6 +442,11 @@ expect_fail "italic footer behind the frontmatter" "footer says Doc set version 
 d=$(new_case)
 printf '\n**Doc set version: 9.9.8 · Last updated: August 2026**\n' >> "$d/docs/subject.md"
 expect_fail "bold footer behind the frontmatter" "footer says Doc set version '9.9.8'" "$d"
+# Every marker is read, not just the first: a correct footer must not hide a
+# stale one further down the same document.
+d=$(new_case)
+printf '\n**Doc set version: 9.9.8 · Last updated: August 2026**\n' >> "$d/specs/meta/META-SPEC.md"
+expect_fail "stale footer after a matching one" "footer says Doc set version '9.9.8'" "$d"
 d=$(new_case)
 sed -i.bak 's|^\*Doc set version: 9.9.9|*Doc set version: |' "$d/specs/meta/META-SPEC.md"
 rm -f "$d/specs/meta/META-SPEC.md.bak"

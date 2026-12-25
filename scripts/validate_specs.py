@@ -328,8 +328,9 @@ def check_footer_versions(documents: dict, problems: list) -> None:
     """A ``Doc set version:`` footer must repeat the frontmatter's version.
 
     The footer is optional. Where a document carries one, nothing else reads it:
-    PLZG-132 and PLZG-137 bumped frontmatter only, and five documents spent two
-    releases declaring one version up top and another on their last line.
+    PLZG-132's 0.2.10 bump moved frontmatter only and left five documents
+    declaring one version up top and another on their last line. PLZG-137's
+    0.2.11 bump missed the same five until review caught it before merge.
     """
     for doc_id, info in sorted(documents.items()):
         declared = info["fields"].get("doc_set_version")

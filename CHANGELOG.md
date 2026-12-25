@@ -22,12 +22,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - A governed document that ends with a `Doc set version:` footer must repeat its
   frontmatter `doc_set_version` there, or `Validate Specs` fails with
   "footer says Doc set version … but doc_set_version is …". Nothing read the
-  footer before, so PLZG-132 and PLZG-137 left five documents declaring two
-  versions of themselves for two releases. Footers stay optional; italic and bold
-  forms are both read, from the body only. `tests/spec_enforcement_matrix.sh`
-  gains a matching footer in its baseline and four cases that must fail: a stale
-  italic footer, a stale bold one, a footer whose version is blank, and one
-  whose version sits on the next line. With the check removed, all four turn
+  footer before, so the 0.2.10 bump (PLZG-132) left five documents on `dev`
+  declaring 0.2.10 in frontmatter and 0.2.9 in their footer. The 0.2.11 bump
+  (PLZG-137) missed the same five; review caught that before merge. Footers
+  stay optional; italic and bold forms are both read, from the body only, and
+  every marker in a document is read, not just the first.
+  `tests/spec_enforcement_matrix.sh` gains a matching footer in its baseline
+  and five cases that must fail: a stale italic footer, a stale bold one, a
+  stale one below a matching one, a footer whose version is blank, and one
+  whose version sits on the next line. With the check removed, all five turn
   red. The `Last updated` half of the footer is still unchecked.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
