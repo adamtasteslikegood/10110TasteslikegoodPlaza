@@ -17,6 +17,30 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `validate_specs.py` reports a malformed registry or schema (PLZG-153, OFFICE-79)
+
+- A hand-edit typo in `specs/meta/doc-registry.json` or
+  `specs/meta/spec-frontmatter.schema.json` used to stop the validator with a
+  raw `JSONDecodeError` traceback, and valid JSON that was not an object (`[]`)
+  crashed with `AttributeError`, and bytes that are not UTF-8 crashed with
+  `UnicodeDecodeError`. Each is now reported under the usual
+  "Spec validation FAILED" banner, naming the file and the read, parse or
+  top-level type error, and the run exits 1 before any check reads the file.
+  The same holds for a file that exists but cannot be opened (`OSError`) and
+  for the two decoder limits that are not syntax errors: nesting deep enough to
+  raise `RecursionError`, and an integer past Python's 4300-digit conversion
+  limit (`ValueError`).
+- `tests/spec_enforcement_matrix.sh` gains eight cases: three syntax errors, a
+  registry that is not UTF-8, a non-object top level for each file, a registry
+  nested 100,000 deep and a 5,000-digit integer. Each needle names the file,
+  and the decoder's own detail wherever Python words it the same from 3.11 to
+  3.14. All eight fail against the old script. The deep-nesting case accepts
+  either diagnostic, because only some Python builds overflow at that depth.
+- `tests/test_validate_specs_read_error.py` covers the two failures no fixture
+  can force portably, for each file: it fails the read itself (a directory in
+  the file's place stops at the earlier "is missing" line, and a permission
+  bit does not stop root) and it makes `json.loads` raise `RecursionError`.
+
 ### Fixed — merged PRs comment on their Jira ticket again, and a failed comment fails the job (PLZG-383)
 
 - `jira-auto-transition.yml` read `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN`,
