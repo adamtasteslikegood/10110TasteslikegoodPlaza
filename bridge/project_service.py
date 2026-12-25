@@ -119,6 +119,7 @@ class ProjectService:
         runtime_root: Path,
         owner_run_id: str,
         reviewer=None,
+        prepare_storage=None,
         on_ready=None,
         on_bootstrap_failed=None
     ):
@@ -128,6 +129,7 @@ class ProjectService:
             owner_run_id,
         )
         self._reviewer = reviewer
+        self._prepare_storage = prepare_storage
         self._on_ready = on_ready
         self._generation = 0
         self._retrying = False
@@ -204,6 +206,11 @@ class ProjectService:
             # place: a request dispatched while the retry was still inspecting
             # must not spend it on the store being replaced.
             self._generation += 1
+        if self._prepare_storage is not None:
+            await self._prepare_storage()
+        if self._snapshot["stage"] != "failed":
+            await owned_io(self._validated_project)
+            self._snapshot.update(stage="ready", reason=None)
         if self._on_ready is not None:
             await self._on_ready()
 
@@ -235,17 +242,23 @@ class ProjectService:
                     stage="needs_architect", reason="repository_setup_required"
                 )
                 return
-            await self._prepare(project, retry=retry)
+            await self._prepare(project)
         except Exception as error:
             self._failure(error)
-            if self._on_bootstrap_failed is not None:
-                self._on_bootstrap_failed(self._snapshot["reason"])
-            # An inspected, prepared Git project may still have readable saved
-            # application history when its independent Markdown store failed.
-            if self._project is not None:
+        # An inspected, prepared Git project may still have readable saved
+        # application history when its independent Markdown store failed.
+        if self._project is not None:
+            try:
                 await self._ready(retry)
+            except Exception as error:
+                self._failure(error)
+        if (
+            self._snapshot["stage"] == "failed"
+            and self._on_bootstrap_failed is not None
+        ):
+            self._on_bootstrap_failed(self._snapshot["reason"])
 
-    async def _prepare(self, project, setup=None, *, retry=False):
+    async def _prepare(self, project, setup=None):
         def prepare():
             # The binding an earlier attempt opened state under never changes:
             # a Git directory swapped in at the same path, even between the
@@ -258,7 +271,12 @@ class ProjectService:
                 )
             self._project = project
             self._project_common_identity = identity
-            self._memory = ProjectMemoryStore(project, defer_recovery=True)
+            if self._attached:
+                self.publish_memory(self._memory.load(owner_run_id=self.owner_run_id))
+                return
+            self._memory = ProjectMemoryStore(
+                project, defer_recovery=True, common_identity=identity
+            )
             self._snapshot["project_id"] = project.project_id
             self._snapshot["memory"]["path"] = str(
                 project.common_git_dir / "plaza/session-memory"
@@ -285,8 +303,6 @@ class ProjectService:
                     stage="failed", reason=getattr(error, "code", "workspace_invalid")
                 )
                 self._workspace_states[domain_id] = state
-        self._snapshot.update(stage="ready", reason=None)
-        await self._ready(retry)
 
     def _observe_workspace(self, project, domain_id):
         legacy = (
@@ -579,6 +595,7 @@ class ProjectService:
 
             project = await owned_io(initialize)
             await self._prepare(project, (proposal, approval))
+            await self._ready(False)
             return "Chief Architect approved setup. Project workspace and memory are ready."
         except Exception as error:
             self._failure(error)

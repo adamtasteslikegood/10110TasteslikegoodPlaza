@@ -19,7 +19,13 @@ import time
 from uuid import uuid4
 
 from bridge import project_files as files
-from bridge.workspace import ExecutionWorkspace, ProjectInspection, _decode
+from bridge.workspace import (
+    ExecutionWorkspace,
+    ProjectInspection,
+    WorkspaceError,
+    _decode,
+    _identity,
+)
 
 CAPS = {"todo": 16384, "handoff": 16384, "progress": 32768}
 SECTIONS = ("Goal", "Active work", "Decisions", "Evidence", "Blockers", "Next action")
@@ -243,7 +249,11 @@ class ProjectMemoryStore:
     """One project binding shared by departments; no Git/provider calls under lock."""
 
     def __init__(
-        self, workspace: ExecutionWorkspace | ProjectInspection, *, defer_recovery=False
+        self,
+        workspace: ExecutionWorkspace | ProjectInspection,
+        *,
+        defer_recovery=False,
+        common_identity=None,
     ):
         if isinstance(workspace, ProjectInspection):
             workspace = ProjectMemoryBinding(
@@ -254,6 +264,7 @@ class ProjectMemoryStore:
                 workspace.head_commit,
             )
         self.workspace = workspace
+        self._common_identity = common_identity
         self._base = workspace.common_git_dir / "plaza"
         self._directory = self._base / "session-memory"
         self._runs: dict[str, files.FileLock] = {}
@@ -276,6 +287,19 @@ class ProjectMemoryStore:
     @contextmanager
     def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
         deadline = (time.monotonic() if started is None else started) + seconds
+        if self._common_identity is not None:
+            try:
+                valid = (
+                    _identity(self.workspace.common_git_dir) == self._common_identity
+                    and _identity(self.workspace.project_root)
+                    == self.workspace.source_identity
+                )
+            except OSError:
+                valid = False
+            if not valid:
+                raise WorkspaceError(
+                    "workspace_invalid", "Configured project identity changed"
+                )
 
         def check():
             if time.monotonic() >= deadline:
@@ -511,9 +535,11 @@ class ProjectMemoryStore:
     def _snapshot(self, revision, documents):
         return MemorySnapshot(self.workspace.project_id, revision, **documents)
 
-    def load(self) -> MemorySnapshot:
+    def load(self, *, owner_run_id=None) -> MemorySnapshot:
         """Read only; never reconcile pending owners or repair canonical files."""
         with self._operation() as (check, _):
+            if owner_run_id is not None:
+                self._owned(owner_run_id)
             _, revision, documents, _ = self._read(check)
             return self._snapshot(revision, documents)
 

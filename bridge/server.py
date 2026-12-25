@@ -37,6 +37,7 @@ from bridge.domain_session import deliver
 from bridge.connection import ConnectionState
 from bridge.project_service import ProjectService, REFERRAL
 from bridge.project_memory import TurnIntent
+from bridge.workspace import WorkspaceError
 from bridge.readiness import owned_io
 from bridge.relay_claims import RelayClaims, relay_settings
 from bridge.application_state import StateError
@@ -123,7 +124,7 @@ class BridgeServer:
             self._config,
             runtime_root=Path(__file__).resolve().parent.parent,
             owner_run_id=str(uuid.uuid4()),
-            on_ready=self._ensure_application_state,
+            prepare_storage=self._ensure_application_state,
             on_bootstrap_failed=self._project_bootstrap_failed,
         )
         self.domains = DomainManager(
@@ -228,6 +229,8 @@ class BridgeServer:
             if self.application_state is not None and observer is not None:
                 try:
                     await observer(self.application_state.snapshot())
+                except WorkspaceError:
+                    raise
                 except Exception:
                     # Recovery stays deferred, which is the fail-closed policy.
                     pass

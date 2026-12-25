@@ -483,6 +483,104 @@ async def test_prepare_retry_gives_replacement_notes_their_recovery_policy(tmp_p
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("after", ["initialize", "attach_run", "observe"])
+async def test_prepare_rejects_a_git_swap_during_notes_setup(
+    tmp_path, monkeypatch, after
+):
+    from dataclasses import replace
+    import shutil
+    from bridge.config import default_config
+    from bridge.project_memory import ProjectMemoryStore
+    from bridge.tests.test_project_service import settled
+    from bridge.tests.test_workspace import repository
+
+    root = repository(tmp_path)
+    git_dir = root / ".git"
+    original = tmp_path / "original"
+    replacement = tmp_path / "replacement"
+    shutil.copytree(git_dir, replacement, ignore=shutil.ignore_patterns("*.lock"))
+    blocker = git_dir / "plaza" / "session-memory"
+    blocker.parent.mkdir()
+    blocker.write_text("not a directory")
+    server = BridgeServer(config=replace(default_config(), workspace_root_dir=root))
+    service = server.project
+    await settled(service)
+    request = dict(type="project_setup", agent_id="systems-architect", intent="prepare")
+
+    def swap():
+        if not replacement.exists():
+            return
+        shutil.copytree(
+            git_dir / "plaza/session-memory", replacement / "plaza/session-memory"
+        )
+        git_dir.rename(original)
+        replacement.rename(git_dir)
+
+    observed = []
+    if after == "observe":
+        observe = service.observe_application_state
+
+        async def swapped_observe(view):
+            observed.append(service.snapshot()["stage"])
+            swap()
+            await observe(view)
+
+        monkeypatch.setattr(service, "observe_application_state", swapped_observe)
+    else:
+        operation = getattr(ProjectMemoryStore, after)
+
+        def swapped_operation(store, *args):
+            result = operation(store, *args)
+            swap()
+            return result
+
+        monkeypatch.setattr(ProjectMemoryStore, after, swapped_operation)
+
+    try:
+        assert service.snapshot()["reason"] == "memory_unavailable"
+        assert server.application_state.admission_open
+        blocker.unlink()
+        result = (await server.dispatch(dict(request, request_id="swap")))[0]
+        assert result["project"]["stage"] == "failed"
+        assert result["error_type"] == "workspace_invalid"
+        if after == "observe":
+            assert observed == ["preparing"]
+        assert {p.name for p in (git_dir / "plaza").iterdir()} == {"session-memory"}
+        status = dict(
+            type="agent_status", agent_id="systems-architect", request_id="status"
+        )
+        failed = (await server.dispatch(status))[0]
+        assert not failed["capabilities"]["can_start"]
+        start = dict(
+            type="activate_domain",
+            protocol_version=2,
+            expected_domain_revision=failed["domain_state"]["domain_revision"],
+            domain_id="core",
+            request_id="start",
+        )
+        assert (await server.dispatch(start))[0]["error_type"] == "workspace_not_ready"
+        assert {p.name for p in (git_dir / "plaza").iterdir()} == {"session-memory"}
+        git_dir.rename(replacement)
+        original.rename(git_dir)
+        if after == "observe":
+            monkeypatch.setattr(service, "observe_application_state", observe)
+        else:
+            monkeypatch.setattr(ProjectMemoryStore, after, operation)
+        restored = (await server.dispatch(dict(request, request_id="restore")))[0]
+        assert restored["project"]["stage"] == "ready"
+        assert len(list((git_dir / "plaza/runs").glob("*.json"))) == 1
+    finally:
+        if original.exists():
+            git_dir.rename(replacement)
+            original.rename(git_dir)
+        await server.domains.shutdown()
+        if server.application_state is not None:
+            await server.application_state.close()
+        await service.close()
+    assert not list((git_dir / "plaza/runs").glob("*.json"))
+
+
+@pytest.mark.asyncio
 async def test_a_request_during_a_prepare_retry_cannot_spend_its_storage_retry(
     tmp_path, monkeypatch
 ):
