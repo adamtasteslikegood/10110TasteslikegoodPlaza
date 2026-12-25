@@ -38,6 +38,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   swapped in at the same path (`workspace_invalid`). A run attachment that
   fails partway (for example a full disk while writing the run marker) now
   removes its own run files, so the retry can attach the same run.
+- A directory swap between notes initialization, run attachment and storage
+  recovery no longer lets Prepare publish a false ready state. If the run
+  already attached, restoring the original directory lets Prepare validate
+  and reuse that attachment rather than creating another one.
 - After a retry, application state whose open failed with the project is
   closed and opened again, so Start works without a restart; a store that
   opened keeps its coordinator and gives the replacement notes store its
@@ -81,10 +85,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
 ### Changed — the bridge uses the claims relay by default (PLZG-369)
 
 - New setting `RELAY` in `bridge/config.json` (or `PLAZA_RELAY`): `on` (the
-  default), `local` or `off`. `on` reads its address and credential from
-  `~/.config/plaza/relay.env`, and `local` from `relay-local.env` beside it, which
-  may only name this machine. Without the file the bridge runs without claims, as
-  before. Starting it from a shell that sets `RELAY_WORK_REPO` still works.
+  default), `local` or `off`. In `on` mode a nonblank `RELAY_WORK_REPO` in
+  the environment selects the board, address and credential together from
+  the environment; otherwise all three come from `~/.config/plaza/relay.env`.
+  `local` takes all three only from `relay-local.env` beside it, which may
+  only name this machine. A missing selected file means no claims.
 - The bridge now prints which relay it uses at startup, or why claims are off.
   Before, a bridge started without the variables skipped the relay silently.
   The line names the repo and the relay from the validated settings, not from
@@ -109,9 +114,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   for this machine's address to another machine. QUICKSTART no longer says two
   runtimes never work the same domain: a relay that does not answer never
   stops local work. It now also says that `relay.env` is the user's, not a
-  project's: every bridge that user starts claims on the one board it names and
-  sends it the branch, commit and task line of each Run, unless started with
-  `PLAZA_RELAY=off`. The owner accepted the credentials file and the per-user
+  project's: bridges using that file share its board. The selected board gets
+  the branch, commit and a step of up to 300 characters (status, reason and
+  task prefix) after each Run. Opt out with `PLAZA_RELAY=off`.
+  The owner accepted the credentials file and the per-user
   default as built on 2026-12-25; `D-045` (PLZG-386) records it.
 
 ### Fixed — the bridge's JSON nesting bound no longer depends on the Python version (PLZG-308, OFFICE-229)
@@ -1271,7 +1277,8 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   the pr-gate relay's work board, beats while it lives, records a checkpoint
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
-  relay that does not answer never stops local work. Off by default. See
+  relay that does not answer never stops local work. The original off-by-default
+  setting is superseded by PLZG-369 above. See
   `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
   vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
   above).

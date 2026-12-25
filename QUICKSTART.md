@@ -228,7 +228,7 @@ ls "$COMMON/plaza/session-memory"                 # TODO, HANDOFF, PROGRESS once
 
 | Code | Usual cause |
 |---|---|
-| `workspace_invalid` | One of the Git checks above fails, a directory on the path is unreadable, or the project was replaced since the earlier attempt; fix it, then **Prepare this project** |
+| `workspace_invalid` | Fix the Git checks or unreadable directory above, then **Prepare this project**. If the project or its Git directory was replaced, restore the original before retrying, or restart the bridge to use the replacement |
 | `repository_review_failed` | The Chief review could not run, usually model sign-in or the provider; the directory is fine and existing files were preserved, so check sign-in and ask again |
 | `memory_unavailable` | The Git directory is read-only or out of space, or an existing note file failed validation; for the last, follow the project-notes recovery steps below ("Inspect recovery state…") before any repair |
 | `memory_deadline` | Reading or creating the notes missed the storage limit (5 s while creating them on the first run, 1 s otherwise), usually a very slow or stalled disk; **Prepare this project** or a bridge restart retries |
@@ -585,9 +585,12 @@ These are the keys and their built-in/shipped defaults (the `CLOUD_*` keys are i
 ### Relay claims
 
 By default the bridge claims each working domain on the pr-gate relay and
-refuses to start one that another runtime is known to hold. It needs a
-credential file on this machine; without one it runs as before and prints why
-at startup:
+refuses to start one that another runtime is known to hold. In `on` mode, a
+nonblank `RELAY_WORK_REPO` in the environment selects the board, address and
+credential **together from the environment**, ignoring `relay.env`. Otherwise
+the bridge reads all three from `~/.config/plaza/relay.env`. If that file is
+selected but missing, it runs without claims and prints why at startup.
+To use the file, leave `RELAY_WORK_REPO` unset and run:
 
 ```bash
 # PR_GATE is your pr-gate checkout, which keeps the relay's git-ignored credentials.
@@ -596,7 +599,9 @@ python3 bridge/bridge.py   # prints: Relay claims: on (<owner>/<repo> at https:/
 ```
 
 Set `"RELAY": "off"` in `bridge/config.json` (or `PLAZA_RELAY=off` for one run) to
-stay off the relay. For a local one, run `TLS=1 npm run relay:dev` in pr-gate, then:
+stay off the relay. `local` always takes the board, address and credential
+from `relay-local.env`, not the environment. For a local relay, run
+`TLS=1 npm run relay:dev` in pr-gate, then:
 
 ```bash
 install -Dm600 "$PR_GATE/pr-lifecycle-relay/.dev/bridge.env" ~/.config/plaza/relay-local.env
@@ -618,12 +623,12 @@ relay client also ignores the process's proxy settings.
 With claims on, Start is refused if another bridge or agent holds the domain, or if
 the relay refuses the credential. A relay that does not answer never stops local work.
 
-The file is this user's, not a project's: every bridge this user starts, whatever
-its `WORKSPACE_ROOT_DIR`, claims on the one board the file names, and after each
-Run sends that board the workspace branch, its commit and a step line of at
+Each file is per user, not per project: bridges using the same file claim on
+the same board regardless of `WORKSPACE_ROOT_DIR`. With claims on, after each
+Run the bridge sends the selected board the workspace branch, its commit and a step line of at
 most 300 characters: the Run's status and reason, then the start of its task
 ([`bridge/PROTOCOL.md`](bridge/PROTOCOL.md#relay-work-claims)).
-Two bridges on different projects therefore contend for the same departments.
+Two bridges on different projects using the same board contend for the same departments.
 Start a bridge with `PLAZA_RELAY=off` for a project that should not appear there.
 
 Numeric settings reject booleans, non-finite values and fractional integer limits.
@@ -633,7 +638,7 @@ the explicit tier. The future-use helper `config.advisor_for("sonnet")` resolves
 `haiku < sonnet < opus < fable` order and its provider ID differs from the caller's.
 That relationship is checked when resolving; choosing Fable for ordinary chat
 remains valid. There is **no advisor execution or default advisory routing**.
-Keep credentials in the existing environment/SDK bindings, never in this config
+Keep model credentials in the existing environment/SDK bindings, never in this config
 or other non-secret settings. Native CLI authentication owns the default mode;
 explicit `messages_api` accepts only `ANTHROPIC_API_KEY`.
 

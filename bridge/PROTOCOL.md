@@ -387,20 +387,21 @@ resets, cleans, merges, deletes operator edits, or claims host/network sandboxin
 
 The `RELAY` setting (`bridge/config.json`, or `PLAZA_RELAY`) picks the relay:
 
-- `on` (the default): the hosted relay, with the settings in
-  `~/.config/plaza/relay.env`.
-- `local`: a relay on this machine, with the settings in
+- `on` (the default): a nonblank `RELAY_WORK_REPO` in the environment selects
+  the board, address and credential together from the environment, ignoring
+  `relay.env`. Otherwise all three come from `~/.config/plaza/relay.env`.
+- `local`: a relay on this machine, with all three values only from
   `~/.config/plaza/relay-local.env`; an address on another machine is refused,
   and the process's proxy settings are not used.
 - `off`: never connect, whatever the environment or the files hold.
 
-With no file, the bridge runs without claims. At startup it prints `Relay claims:`
+If a selected file is missing, the bridge runs without claims. At startup it prints `Relay claims:`
 and either the board's repo and relay or why claims are off. Each file holds
 `NAME=value` lines, `export` allowed; the bridge makes it mode 0600 and runs
 nothing in it. A configuration error names the file, line and setting and never
-shows a value, and a line holding a second setting is refused. If the environment sets `RELAY_WORK_REPO`, `on` takes every setting
-from the environment instead; the two are never mixed, apart from the
-`RELAY_WORK_*` options below. [Quick start](../QUICKSTART.md#relay-claims) has the setup.
+shows a value, and a line holding a second setting is refused. Each file is
+per user, not per project; bridges using it share its board. See
+[Quick start](../QUICKSTART.md#relay-claims) for setup.
 
 With claims on, each domain is one work claim, ref `plaza:<domain_id>`, on that repo's board at
 the pr-gate relay (`pr-lifecycle-relay`, adamtasteslikegood/codex-pr-review-gate-cc).
@@ -412,6 +413,9 @@ appends a digest of the project checkout, so two checkouts on one machine are tw
 (default 30, from 5 to 60, inside the relay's 120 s lease) and `RELAY_WORK_SECRET_FILE` (default
 `~/.config/plaza/relay-work-secret`, made once with mode 0600, so a restarted
 bridge renews its own claim at once instead of waiting for the lease to lapse).
+Nonempty environment values for the holder, beat interval and secret file
+override those options in either file without changing the selected board,
+address or credential.
 A half-made setting stops the bridge at startup with a configuration error.
 
 - Start claims the domain after the workspace lease, naming the workspace
