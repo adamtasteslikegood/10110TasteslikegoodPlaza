@@ -212,9 +212,21 @@ class MergeGuardTests(unittest.TestCase):
         )
 
     def test_reply_from_cat_heredoc(self):
-        self.assert_reply_only(
-            "gh pr comment 226 --body \"$(cat <<'EOF'\nDon't use gh pr view --comments here\nEOF\n)\""
-        )
+        command = "gh pr comment 226 --body \"$(cat <<'EOF'\nAvoid gh pr view --comments here.\nEOF\n)\""
+        subprocess.run(["bash", "-n"], input=command, text=True, check=True)
+        self.assert_reply_only(command)
+
+    def test_cat_reply_falls_back_to_text_match_for_shell_metacharacters(self):
+        for body in (
+            "Don't use gh pr view --comments here",
+            "( gh pr view -c",
+            '" gh pr view -c',
+            "` gh pr view -c",
+        ):
+            with self.subTest(body=body):
+                self.assert_view_comments_denied(
+                    f"gh pr comment 226 --body \"$(cat <<'EOF'\n{body}\nEOF\n)\""
+                )
 
     def test_no_exemption_for_a_second_command(self):
         for reply in (
@@ -262,6 +274,11 @@ class MergeGuardTests(unittest.TestCase):
                 self.assert_view_comments_denied(command)
 
     def test_long_reply_and_flag_boundaries(self):
+        self.assert_reply_only(
+            "gh pr comment 226 "
+            + " " * 248000
+            + "--body-file - <<'EOF'\ngh pr view -c\nEOF"
+        )
         reply = (
             "gh pr comment 226 --body-file - <<'EOF'\ngh pr view -c\n"
             + "x\n" * 20000

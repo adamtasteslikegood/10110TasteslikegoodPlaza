@@ -22,9 +22,11 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - The review hook still denies `gh pr view --comments` by text match and
   now catches short bundles such as `-wc` and `-cw`. To quote that advice
   in a `gh pr comment` or `gh pr review`, send the reply on its own with
-  `--body '...'`, `--body-file - <<'EOF'` or `--body "$(cat <<'EOF'`
-  followed by the body, `EOF` and `)"` on separate lines. The cat form
-  excludes `)` and lines ending in a backslash in the body for Bash 3.2.
+  `--body '...'` or `--body-file - <<'EOF'` with the body ending at a
+  line containing only `EOF`. The third form, `--body "$(cat <<'EOF'`,
+  needs one more line after `EOF`: `)"`. For Bash 3.2 compatibility
+  that form accepts only ASCII letters, digits, spaces, tabs and
+  `_.:,/@=+!?-` in the body. Use the stdin form for other punctuation.
   Only whole templates qualify; a second command keeps the text check.
   This is not a shell parser: other quoted replies may still be denied,
   and forms such as `--comments=true` are still missed. The view check

@@ -81,25 +81,22 @@ PV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--commen
 # and `_ . / : @ = -`, separated by spaces or tabs on the one line. The
 # delimiter is a name in single quotes; the first line that equals it
 # must be the end of the command (form 2) or be followed by exactly
-# `)"` (form 3). Bash 3.2 can end `$(` at a `)` in the body or join
-# lines ending in a backslash, so neither is allowed in the third form.
+# `)"` (form 3). Bash 3.2 interprets shell punctuation in the third
+# form before reading the heredoc. Use stdin for anything but plain text.
 # Anything else, however close, keeps the regex's verdict.
 pv_reply_form() {
   local LC_ALL=C
-  local c="$1" nl=$'\n' first form line name
+  local first form line name
   local head='^gh[[:blank:]]+pr[[:blank:]]+(comment|review)([[:blank:]]+[A-Za-z0-9_./:@=-]+)*[[:blank:]]+'
   local delim="<<'([A-Za-z_][A-Za-z0-9_]*)'[[:blank:]]*\$"
   local re_quoted="${head}(--body|-b)[[:blank:]]+'[^']*'[[:blank:]]*\$"
   local re_stdin="${head}(--body-file|-F)[[:blank:]]+-[[:blank:]]+${delim}"
   local re_cat="${head}(--body|-b)[[:blank:]]+\"[$][(]cat[[:blank:]]+${delim}"
-  if [[ $c =~ $re_quoted ]]; then
+  local cat_text='^[[:alnum:][:blank:]_.:,/@=+!?-]*$'
+  if [[ $1 =~ $re_quoted ]]; then
     return 0
   fi
-  case "$c" in
-    *"$nl"*) ;;
-    *) return 1 ;;
-  esac
-  first="${c%%"$nl"*}"
+  IFS= read -r first || return 1
   if [[ $first =~ $re_stdin ]]; then
     form=stdin
   elif [[ $first =~ $re_cat ]]; then
@@ -116,12 +113,12 @@ pv_reply_form() {
       ! IFS= read -r line
       return
     fi
-    case "$form:$line" in
-      cat:*')'*|cat:*\\) return 1 ;;
-    esac
-  done <<<"${c#*"$nl"}"
+    if [ "$form" = cat ] && ! [[ $line =~ $cat_text ]]; then
+      return 1
+    fi
+  done
   return 1
-}
+} <<<"$1"
 
 if grep -Eq "$PV_RE" <<<"$cmd" && ! pv_reply_form "$cmd"; then
   cat <<'JSON'
