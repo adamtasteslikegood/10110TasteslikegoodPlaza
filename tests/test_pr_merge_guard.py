@@ -162,8 +162,14 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr view 227 -cw",
             "gh pr view --comments=true 227",
             "git status&&gh pr view 227 -wc",
-            "gh pr view 227 --jq '.title' -c",
-            'gh pr view 227 -t "{{.title}}" -wc',
+            "gh pr view 227 --json title --jq '.title' -c",
+            'gh pr view 227 --json title -t "{{.title}}" -wc',
+            "gh pr view 227 -c=true",
+            "gh pr view 227 --comments=1",
+            "gh pr view 227 -c=T",
+            "gh pr view 227 --comments=TRUE",
+            "gh pr view --comments=True 227",
+            "gh pr view -c=t 227",
         ):
             with self.subTest(command=command):
                 output, calls = self.run_hook(command)
@@ -178,6 +184,12 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr view 227 -Rc",
             "gh pr view 227 -R c",
             "gh pr view 227 --json comments",
+            "gh pr view 227 --json comments --jq '.comments'",
+            "gh pr view 227 -c=F",
+            "gh pr view 227 --comments=0",
+            "gh pr view 227 --comments=f",
+            "gh pr view 227 -c=FALSE",
+            "gh pr view 227 --comments=False",
             "gh pr view 227 -- -c",
             "gh pr view 227 | grep -c open",
             "gh pr view 227 --web",
@@ -211,6 +223,11 @@ class MergeGuardTests(unittest.TestCase):
         self.assertIn("receiving-code-review", output["additionalContext"])
         self.assertEqual(calls, [])
 
+    def assert_no_output(self, command):
+        output, calls = self.run_hook(command)
+        self.assertEqual(output, {})
+        self.assertEqual(calls, [])
+
     def test_view_comments_after_reply_whose_body_holds_a_quote_character(self):
         for command in (
             "gh pr comment 226 --body 'The \" character'"
@@ -241,6 +258,8 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr comment 226 --body \"$(cat <<'EOF'\n"
             "Don't use gh pr view --comments here\nEOF\n)\"",
             "gh pr comment 226 --body-file - <<EOF\ngh pr view 5 -c\nEOF",
+            "gh pr comment 536 --body \"$(printf '%s ' 'gh' 'pr' 'view' '--comments')\"",
+            "gh pr comment eval --body 'Avoid gh pr view -wc'",
         ):
             with self.subTest(command=command):
                 self.assert_reply_nudge_without_decision(command)
@@ -294,29 +313,137 @@ class MergeGuardTests(unittest.TestCase):
             "body=`gh pr view 5 --comments`",
             'echo "$(gh pr view 5 -c)"',
             'gh pr comment 226 --body "$(gh pr view 5 --comments)"',
+            'gh pr view "$(git branch --show-current)" --comments',
+            "gh pr view `cat number` -c",
         ):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
 
-    def test_view_comments_in_bash_c_sh_c_or_eval_string_is_denied(self):
+    def test_view_inside_bash_c_sh_c_or_eval_is_not_read_and_not_denied(self):
         for command in (
             'bash -c "gh pr view 5 --comments"',
             "sh -c 'gh pr view 5 -c'",
             "bash -lc 'git status && gh pr view 5 -wc'",
-            "bash -o pipefail -c 'gh pr view 5 -c'",
             'eval "gh pr view 5 --comments"',
-            "eval gh pr view 5 '--comments'",
+            "eval gh pr view 5 --comments",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
+    def test_arguments_of_another_command_are_not_read_and_not_denied(self):
+        for command in (
+            "echo gh pr view 5 -c",
+            "ssh host gh pr view 536 -c",
+            "xargs gh pr view -c",
+            "sudo gh pr view 5 -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
+    def test_view_comments_after_assignment_prefix_or_shell_keyword_is_denied(self):
+        for command in (
+            "GH_PAGER= GH_TOKEN=x gh pr view 5 -c",
+            "for n in 1 2; do gh pr view $n --comments; done",
+            "if gh pr view 5 -c; then echo ok; fi",
+            "git status && ! gh pr view 5 -c",
+            "(gh pr view 5 -c)",
+            "/usr/bin/gh pr view 5 -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_redirection_is_not_an_argument(self):
+        for command in (
+            "gh pr view 536 --comments=false>out",
+            "gh pr view 536 > -c",
+            "gh pr view 536 >-c",
+            "gh pr view 536 --json title 2>/dev/null",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+        for command in (
+            "gh pr view 536 --comments>out",
+            "gh pr view 536 -c 2>&1 | cat",
+            "gh pr view 536 >out --comments",
+            "gh pr view 536 '>' -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_view_comments_after_here_document_is_denied(self):
+        for command in (
+            "gh pr comment 536 -F - <<'END BODY'\nsafe\nEND BODY\n"
+            "gh pr view 536 --comments",
+            "gh pr comment 536 -F - <<-EOF\n\tit's \"safe\n\tEOF\ngh pr view 536 -c",
+            'gh pr comment 536 -F - <<"EOF" && gh pr view 536 -c\nsafe\nEOF',
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_here_document_without_terminator_line_is_read_as_commands(self):
+        self.assert_view_comments_denied(
+            "gh pr comment 536 -F - <<EOF\ngh pr view 536 --comments"
+        )
+
+    def test_view_comments_after_shell_comment_with_apostrophe_is_denied(self):
+        self.assert_view_comments_denied(
+            "gh pr checks 5 # don't wait\ngh pr view 5 --comments"
+        )
+
+    def test_repo_option_before_pr_or_view_is_stepped_over(self):
+        for command in (
+            "gh -R owner/repo pr view 536 -wc",
+            "gh pr -R owner/repo view 536 -c",
+            "gh --repo=owner/repo pr view 536 --comments",
+            "gh -Rowner/repo pr view -c",
         ):
             with self.subTest(command=command):
                 self.assert_view_comments_denied(command)
         for command in (
-            "bash -c 'gh pr view 5 --comments=false'",
-            "eval \"gh pr view 5 --jq '.title'\"",
+            "gh -R owner/repo pr view 536",
+            "gh -R owner/repo pr list -c",
+            "gh issue view 536 --comments",
         ):
             with self.subTest(command=command):
-                output, calls = self.run_hook(command)
-                self.assertEqual(output, {})
-                self.assertEqual(calls, [])
+                self.assert_no_output(command)
+
+    def test_invalid_or_unreadable_comments_value_counts_as_off(self):
+        for command in (
+            "gh pr view 536 --comments=maybe",
+            "gh pr view 536 -c=yes",
+            "gh pr view 536 --comments=$FLAG",
+            "gh pr view 536 --comments=$(echo true)",
+            "gh pr view 536 --comments=$'\\x66alse'",
+            "gh pr view 536 --comments=$'true'",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+
+    def test_ansi_c_quoted_word_is_skipped_whole_and_never_a_flag(self):
+        for command in (
+            "gh pr view 536 $'\\x2dc'",
+            "gh pr view 536 $'-c'",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
+        self.assert_view_comments_denied(
+            "gh pr comment 5 --body $'it\\'s' ; gh pr view 5 -c"
+        )
+
+    def test_parser_only_forms_gh_would_reject_follow_the_flag_rules(self):
+        for command in (
+            "gh pr view 227 --jq '.title' -c",
+            'gh pr view 227 -t "{{.title}}" -wc',
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+        for command in (
+            "gh pr view 227 --json --comments",
+            "gh pr view 227 -R -c",
+            "gh pr view 227 -q -c",
+        ):
+            with self.subTest(command=command):
+                self.assert_no_output(command)
 
     def test_view_comments_reached_through_variable_or_pipe_to_shell_is_not_read(self):
         for command in (
