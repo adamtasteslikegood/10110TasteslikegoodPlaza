@@ -1007,20 +1007,27 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
 
     async def drive(self, *, stop_event=None):
         # In place of the listener: the same server, driven through its manager.
-        await self._ensure_application_state()
-        seen["start"] = await send(self.domains, "activate_domain")
-        seen["stop"] = await send(self.domains, "deactivate_domain")
-        # Shutdown stops a live session too, so Stop's own calls are kept apart.
-        seen["calls"] = list(works[0].calls)
-        await self.domains.shutdown()
-        await self.application_state.close()
+        try:
+            await self._ensure_application_state()
+            try:
+                seen["start"] = await send(self.domains, "activate_domain")
+                seen["started"] = [list(work.calls) for work in works]
+                seen["stop"] = await send(self.domains, "deactivate_domain")
+                # Shutdown stops a live session too, so Stop's calls are kept apart.
+                seen["stopped"] = [list(work.calls) for work in works]
+            finally:
+                await self.domains.shutdown()
+        finally:
+            if self.application_state is not None:
+                await self.application_state.close()
 
     monkeypatch.setattr(server_module.BridgeServer, "serve", drive)
     try:
         await server_module.serve()
     finally:
         service.close()
-    (work,) = works
+    assert len(works) == 1, f"serve() built {len(works)} relay clients"
+    work = works[0]
     url, headers, repo, runtime, holder, secret = work.args
     assert (url, repo, runtime, holder) == (
         "https://relay.test",
@@ -1030,10 +1037,12 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
     )
     assert headers["cf-access-token"] == "t"
     assert secret == (tmp_path / "secret").read_text().strip()
+    ref = "plaza:engineering"
+    (started,), (stopped,) = seen["started"], seen["stopped"]
+    assert seen["start"]["type"] == "domain_state", seen["start"]
+    assert seen["start"]["state"] == "active"
     assert seen["start"]["work_claim"] == "held"
-    assert work.calls[0][:2] == ("claim", REF_PREFIX + "engineering")
+    assert [call[:2] for call in started] == [("claim", ref)]
     assert seen["stop"]["type"] == "domain_state", seen["stop"]
     assert seen["stop"]["state"] == "inactive"
-    assert ("release", REF_PREFIX + "engineering", dict(outcome="paused")) in (
-        seen["calls"]
-    )
+    assert stopped[len(started) :] == [("release", ref, dict(outcome="paused"))]
