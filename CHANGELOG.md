@@ -43,6 +43,21 @@ spec-set versions, and no application release existed before `v0.1.22`.
   `bridge/server.py` are guarded sources, so this change needs fresh tool-guard evidence before a real domain
   session can start.
 
+### Fixed — the bridge logs a failed project bootstrap with its reason code (PLZG-376, OFFICE-321)
+
+- A failed project bootstrap wrote nothing to the bridge console or the run
+  archive at any log level. The bridge now emits one `project_bootstrap_failed`
+  event (`outcome: failure`, logged at ERROR, so visible at the default `INFO`)
+  carrying the same `reason_code` the HUD shows, e.g. `workspace_invalid` for a
+  bare repository. The recorder accepts `reason_code` only as a lowercase
+  machine token; anything else is archived as `unrecognized`, never as text.
+- QUICKSTART's "Setup: failed" section said the console does not log a failed
+  bootstrap yet; it now names the event.
+- Only the reason code is logged, not the exception message, which can carry
+  local paths. `bridge/server.py` and `bridge/project_service.py` are guarded
+  sources, so this change needs fresh tool-guard evidence in both permission
+  modes before it can merge.
+
 ### Fixed — a first start on a slow disk no longer fails with `memory_deadline` (PLZG-377, OFFICE-322)
 
 - Creating the three project notes costs about nine fsyncs inside the

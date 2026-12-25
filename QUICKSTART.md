@@ -202,9 +202,10 @@ Restarting the bridge also retries; **Refresh status** only reads the result
 again. `Memory: not loaded` means setup stopped before the
 project notes were read. It is not a memory fault. The Chief Architect
 initializes only a directory without commits and cannot repair an
-existing repository. The bridge console does not log a failed bootstrap yet, so
-the code and these checks are the evidence. Run them as the user that starts the
-bridge:
+existing repository. The bridge console and the run archive log a failed
+bootstrap, at startup or on a retry, as one `project_bootstrap_failed` event
+that carries the same code and no other detail, so the code and these checks
+are the evidence. Run them as the user that starts the bridge:
 
 ```bash
 P=/absolute/path/to/project                       # the configured WORKSPACE_ROOT_DIR

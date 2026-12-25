@@ -119,7 +119,8 @@ class ProjectService:
         runtime_root: Path,
         owner_run_id: str,
         reviewer=None,
-        on_ready=None
+        on_ready=None,
+        on_bootstrap_failed=None
     ):
         self._config, self._runtime_root, self._owner_run_id = (
             config,
@@ -129,6 +130,7 @@ class ProjectService:
         self._reviewer = reviewer
         self._on_ready = on_ready
         self._generation = 0
+        self._on_bootstrap_failed = on_bootstrap_failed
         self._project = None
         self._project_common_identity = None
         self._workspaces = {}
@@ -226,6 +228,8 @@ class ProjectService:
             await self._prepare(project)
         except Exception as error:
             self._failure(error)
+            if self._on_bootstrap_failed is not None:
+                self._on_bootstrap_failed(self._snapshot["reason"])
             # An inspected, prepared Git project may still have readable saved
             # application history when its independent Markdown store failed.
             if self._project is not None and self._on_ready is not None:

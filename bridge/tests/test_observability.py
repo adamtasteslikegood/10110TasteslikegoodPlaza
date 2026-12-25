@@ -143,6 +143,28 @@ def test_logging_filters_events_but_not_transcripts_or_manifest(
     assert "private answer" not in stderr
 
 
+def test_reason_code_is_a_machine_token_or_unrecognized(tmp_path, capsys):
+    cfg = config(tmp_path)
+    recorder = BridgeRecorder(cfg, "plaza")
+    assert recorder.event(
+        "project_bootstrap_failed", outcome="failure", reason_code="workspace_invalid"
+    )
+    assert recorder.event(
+        "project_bootstrap_failed",
+        outcome="failure",
+        reason_code="synthetic-sensitive /home/private path",
+    )
+    assert recorder.event("bridge_started")
+    recorder.close()
+    rows = records(cfg, "events-*.jsonl")
+    assert [row.get("reason_code") for row in rows] == [
+        "workspace_invalid",
+        "unrecognized",
+        None,
+    ]
+    assert "synthetic-sensitive" not in str(rows) + capsys.readouterr().err
+
+
 def test_disabled_transcripts_preserve_lifecycle_and_error_events(tmp_path):
     cfg = config(tmp_path, transcripts_enabled=False)
     recorder = BridgeRecorder(cfg, "plaza")
