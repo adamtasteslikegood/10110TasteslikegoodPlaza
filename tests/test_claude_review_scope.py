@@ -833,7 +833,7 @@ class ReviewReportTests(unittest.TestCase):
                 self.assertIn(claim, summary)
                 self.assertNotIn("review was limited", summary)
                 self.assertIn("paths selected for review were limited", summary)
-                self.assertIn("says whether a model review ran", summary)
+                self.assertIn("a completed review or an explicit skip", summary)
         for reason in ("base_rewind_pr_paths", "base_rewind_only"):
             with self.subTest(reason=reason):
                 _, summary, _ = self.run_report(
@@ -844,6 +844,24 @@ class ReviewReportTests(unittest.TestCase):
                 )
                 self.assertIn("moved the PR's merge base", summary)
                 self.assertIn("or a rebase onto an older base", summary)
+
+    def test_incomplete_path_scoped_run_does_not_claim_the_model_ran(self):
+        for reason in ("base_sync_pr_paths", "base_rewind_pr_paths"):
+            for messages, overrides in (
+                (None, dict(REVIEW_OUTCOME="success", REVIEW_CONCLUSION="")),
+                ([self.terminal("error_max_turns")], {}),
+            ):
+                with self.subTest(reason=reason, execution=messages is not None):
+                    data, summary, _ = self.run_report(
+                        messages, SCOPE_REASON=reason, PATH_COUNT="1", **overrides
+                    )
+                    self.assertEqual(data["status"], "incomplete")
+                    self.assertIn("selected for review were limited", summary)
+                    self.assertIn(
+                        "incomplete does not confirm whether the model ran", summary
+                    )
+                    self.assertNotIn("says whether a model review ran", summary)
+                    self.assertNotIn("review was limited", summary)
 
     def test_invalid_context_never_posts_comment_but_still_writes_artifacts(self):
         data, _, _ = self.run_report(PR_NUMBER="", HEAD_SHA="")

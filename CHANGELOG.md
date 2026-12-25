@@ -45,8 +45,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
 - The reviewer prompt passes the selected paths as untrusted filenames and
   uses `git --literal-pathspecs` for every path-scoped command, so pathspec
   magic or a glob in a filename cannot select other files. The status comment
-  reports the paths selected for review and leaves whether a model review ran
-  to its status line.
+  reports the paths selected for review. Its status line reports a completed
+  review or an explicit skip; `incomplete` does not confirm whether the model
+  ran.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
