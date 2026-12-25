@@ -250,8 +250,28 @@ MERGED = f"PR_GATE_RELAY_TOKEN={SENTINEL}"
         ("on", f"RELAY_RUNTIME=bridge{MERGED}"),
         ("local", f"SSL_CERT_FILE=/missing/ca.pem{MERGED}"),
         ("on", f"NODE_EXTRA_CA_CERTS=/ignored{MERGED}"),
+        # Not only this file's names, and not only the exact NAME=value spelling.
+        (
+            "on",
+            f'PR_GATE_RELAY_URL="https://relay.testPR_GATE_RELAY_TOKEN ={SENTINEL}"',
+        ),
+        ("on", f"PR_GATE_RELAY_URL=https://relay.testGITHUB_TOKEN={SENTINEL}"),
+        ("on", f"RELAY_WORK_HOLDER=deskGITHUB_TOKEN={SENTINEL}"),
+        ("on", f"RELAY_RUNTIME=bridgeGITHUB_TOKEN = {SENTINEL}"),
     ],
-    ids=["beat", "url", "holder", "secret-file", "runtime", "ca", "ignored-name"],
+    ids=[
+        "beat",
+        "url",
+        "holder",
+        "secret-file",
+        "runtime",
+        "ca",
+        "ignored-name",
+        "url-quoted-spaced",
+        "url-other-name",
+        "holder-other-name",
+        "runtime-other-name-spaced",
+    ],
 )
 def test_the_real_bridge_names_a_merged_line_and_never_prints_it(tmp_path, mode, line):
     """The bridge as a user starts it: exit 2, the file and line, no credential."""
@@ -259,9 +279,11 @@ def test_the_real_bridge_names_a_merged_line_and_never_prints_it(tmp_path, mode,
     folder.mkdir(parents=True)
     address = "https://relay.test" if mode == "on" else "https://127.0.0.1:8443"
     path = folder / ("relay.env" if mode == "on" else "relay-local.env")
+    # A complete, valid file apart from line 4, so nothing else stops startup.
     path.write_text(
         f"PR_GATE_RELAY_URL={address}\nRELAY_WORK_REPO=owner/name\n"
         f"PR_GATE_RELAY_CLIENT_ID=0123456789abcdef.access\n{line}\n"
+        "PR_GATE_RELAY_CLIENT_SECRET=placeholder-0123456789abcdef\n"
     )
     path.chmod(0o600)
     environ = {
@@ -308,6 +330,75 @@ def test_a_bad_value_in_the_file_is_named_by_setting_and_line(
     message = str(error.value)
     assert message.startswith(named) and f"({path} line 9)" in message
     assert line.partition("=")[2] not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://relay.test secret-0123456789",
+        "https://relay.test\tsecret",
+        "https://relay_secret.test",
+        "https://relay.test:8443:secret",
+        "https://secret@relay.test",
+        "https://relay.test/secret",
+    ],
+)
+def test_the_address_is_a_bare_https_origin_or_nothing_is_built(machine, tmp_path, url):
+    """What the startup line prints can hold a host and a port, nothing else."""
+    machine(FILE.replace("https://relay.test", f"'{url}'"))
+    with pytest.raises(ValueError, match="PR_GATE_RELAY_URL") as error:
+        claims("on", tmp_path)
+    assert "secret" not in str(error.value)
+
+
+def test_a_secret_file_setting_that_cannot_be_used_is_named_not_shown(
+    machine, tmp_path
+):
+    short = tmp_path / f"short-{SENTINEL}"
+    short.write_text("tiny")
+    path = machine(FILE + f"RELAY_WORK_SECRET_FILE={short}\n")
+    with pytest.raises(ValueError, match="RELAY_WORK_SECRET_FILE") as error:
+        RelayClaims.from_env(relay_settings("on", {})[0])
+    assert SENTINEL not in str(error.value)
+    assert f"({path} line 9)" in str(error.value)
+    missing = tmp_path / "no-such-folder" / SENTINEL / "secret"
+    (tmp_path / "no-such-folder").write_text("a file, not a folder")
+    machine(FILE + f"RELAY_WORK_SECRET_FILE={missing}\n")
+    with pytest.raises(ValueError, match="RELAY_WORK_SECRET_FILE") as error:
+        RelayClaims.from_env(relay_settings("on", {})[0])
+    assert SENTINEL not in str(error.value)
+
+
+@pytest.mark.parametrize("ca", [False, True])
+def test_local_never_goes_through_a_proxy(machine, tmp_path, monkeypatch, ca):
+    """RELAY=local stays on this machine whatever the shell's proxy says."""
+    import certifi
+    import urllib.request
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.setenv("https_proxy", "http://proxy.invalid:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    extra = f"SSL_CERT_FILE={certifi.where()}\n" if ca else ""
+    machine(LOCAL + extra, "relay-local.env")
+    machine(FILE)
+
+    def proxies(work):
+        return [
+            handler.proxies
+            for handler in work.opener.handlers
+            if isinstance(handler, urllib.request.ProxyHandler)
+        ]
+
+    local = claims("local", tmp_path).work
+    assert not any(proxies(local))
+    assert not any(
+        isinstance(h, urllib.request.HTTPRedirectHandler)
+        and type(h) is urllib.request.HTTPRedirectHandler
+        for h in local.opener.handlers
+    )
+    # The hosted relay keeps the process's proxy: only local promises this.
+    assert any(proxies(claims("on", tmp_path).work))
 
 
 def test_a_bad_value_from_the_environment_is_named_but_never_shown(machine, tmp_path):

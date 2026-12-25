@@ -488,8 +488,9 @@ These are the keys and their built-in/shipped defaults (the `CLOUD_*` keys are i
 ### Relay claims
 
 By default the bridge claims each working domain on the pr-gate relay, so two
-runtimes never work the same one. It needs a credential file on this machine;
-without one it runs as before and prints why at startup:
+runtimes that can both reach the relay do not work the same one. It needs a
+credential file on this machine; without one it runs as before and prints why
+at startup:
 
 ```bash
 # PR_GATE is your pr-gate checkout, which keeps the relay's git-ignored credentials.
@@ -512,8 +513,10 @@ The client loads the process's one first, so a process `SSL_CERT_FILE` that
 cannot be read stops startup even when the file names its own.
 
 A mistake in either file stops startup with the file, the line and the setting's
-name, never a value, since a value may be a credential. A line that holds a
-second setting, as when a newline is lost, is refused before anything reads it.
+name, never a value, since a value may be a credential. A value that itself
+holds `NAME=text`, as when a newline is lost, is refused before anything reads
+it, and the address must be a bare `https://host[:port]`. With `local` the
+relay client also ignores the process's proxy settings.
 
 With claims on, Start is refused if another bridge or agent holds the domain, or if
 the relay refuses the credential. A relay that does not answer never stops local work.
