@@ -443,6 +443,32 @@ class ReviewScopeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(result["paths"]), ["sub"])
 
+    def test_rewind_dropping_a_bump_of_a_base_submodule_pin_keeps_it(self):
+        (self.repo / ".gitmodules").write_text(
+            '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n'
+        )
+        self.git("add", ".gitmodules")
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.base},sub")
+        self.git("commit", "-qm", "pin on the base")
+        fork = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-qb", "pr")
+        head = self.commit("pr-file")
+        base = self.advance_base(("base-only", "base"))
+        self.git("merge", "-q", "--no-ff", "main", "-m", "merge base")
+        self.git("update-index", "--cacheinfo", f"160000,{base},sub")
+        self.git("commit", "-qm", "bump pin")
+        before = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--hard", head)
+        self.assertEqual(self.git("diff", "--name-only", fork, head), "pr-file")
+        self.assertEqual(self.git("diff", "--name-only", base, before), "pr-file")
+        result = self.run_scope(before=before, base_sha=base)
+        self.assertEqual(
+            (result["mode"], result["range"], result["reason"]),
+            ("delta", f"{before}..{head}", "base_rewind_pr_paths"),
+        )
+        self.assertEqual(json.loads(result["paths"]), ["sub"])
+        self.assertEqual((result["fork"], result["prior_fork"]), (fork, base))
+
     def test_scope_step_imports_nothing_from_the_pr_checkout(self):
         self.start_pr("pr-file")
         planted = 'raise SystemExit("PR code ran in the scope step")\n'
