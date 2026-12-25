@@ -134,5 +134,12 @@
       "budget_usd": 5
     },
     "cleanup": "scoped deploy token minted for check d and revoked after; registry login removed from the Docker config; all workspaces deleted; 0 active instances of plaza-cloud-runner-dev-workspace at 02:06 UTC"
+  },
+  "deployment_read_2026_12_25": {
+    "read_at_utc": "2026-12-25T02:00Z",
+    "run_by": "a subagent of Capy thread TAST-191 (claude-fable-5-2)",
+    "method": "one read-only GET of /accounts/{account}/workers/scripts/plaza-cloud-runner-dev/deployments; no deploy, secret or versions command, no model call",
+    "serving": "d19de094 at 100% (deployment created 2026-12-11T02:01:55Z); no later deployment",
+    "earlier_deployments": "a016fc07 (2026-12-10T23:58:34Z), f432847b (2026-12-10T23:57:31Z, triggered by a secret change), 4704278f (2026-12-10T23:57:18Z), 39dbf4c3 (2026-11-23T05:30:47Z)"
   }
 }

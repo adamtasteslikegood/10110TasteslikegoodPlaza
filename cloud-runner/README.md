@@ -368,17 +368,21 @@ had not recorded. Evidence: [m14-stage2-redeploy-acceptance-2026-12-10.json](../
 **Rerun on 2026-12-11, after the owner topped up the Anthropic credit** (same evidence file). Every call was
 served by Anthropic `claude-sonnet-5.5`, and the gateway logged $0.14 over 21 calls. The acceptance suite passes eleven of
 twelve checks; H fails as before. The redeploy check passed: a `sleep 150` run kept running across the redeploy
-(version `d19de094`, image unchanged, now serving) and wrote exit code 0. The way out of a 412 (PLZG-331) is now shown
+(version `d19de094`, image unchanged) and wrote exit code 0. Cloudflare's deployment list, read on 2026-12-25, still
+showed `d19de094` at 100% with no later deployment. The way out of a 412 (PLZG-331) is now shown
 on the deploy. With a commit on each side, a start answered 412. The same start with `sync: false` and a prompt to
 fetch and rebase answered 202. Claude Code rebased, and the run ended `succeeded` with both commits pushed and
 `pushed` equal to the clone's `HEAD`. The seven bridge checks of Task 11 are still not run.
 
 A redeploy that changes the image layout is meant to leave a workspace from before it working, with its first new
 instance cloning the branch (`restored: "branch"`, `uncommittedLost: true`) because its snapshot has the old layout
-and is refused. On this redeploy that was seen only for a stand-in: a snapshot of a current instance whose layout
-mark had been removed was refused that way (spike C, log 11). The one workspace really taken across the redeploy
-was started while the old code still answered, and got its old snapshot back (see the known gaps). A run that is in
-progress during such a redeploy may lose its unpushed work, so redeploy with no run active.
+and is refused. That evidence is from November, not from the December redeploys above: on the redeploy of
+2026-11-15 that changed the layout (the non-root agent image, mark `2`) it was seen only for a stand-in: a snapshot of
+a current instance whose layout mark had been removed was refused that way (spike C, log 11, on version `b2ecfa8e`).
+The one workspace really taken across that redeploy was started while the old code still answered, and got its old
+snapshot back (see the known gaps). The redeploys of 2026-12-10 and 2026-12-11 kept layout mark `2`, so they add
+nothing here. A run that is in progress during such a redeploy may lose its unpushed work, so redeploy with no run
+active.
 
 ### Parts
 
