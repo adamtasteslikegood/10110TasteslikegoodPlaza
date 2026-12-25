@@ -308,6 +308,8 @@ class MergeGuardTests(unittest.TestCase):
             r"gh pr comment 226 --body Avoid\ gh\ pr\ view\ --comments",
             "gh pr comment 226 --body $'Don\\'t use gh pr view --comments'",
             r'gh pr comment 226 --body "never \$(gh pr view 5 --comments)"',
+            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
+            "Don't use gh pr view --comments here\nEOF\n)\"",
             "gh pr comment 226 --body-file - <<'EOF'\n"
             "Don't use gh pr view --comments here\nEOF",
             'gh pr comment 226 --body-file - <<"EOF"\ngh pr view 5 -c\nEOF',
@@ -646,8 +648,6 @@ class MergeGuardTests(unittest.TestCase):
 
     def test_form_the_scanner_allowed_alone_is_denied_as_before(self):
         for command in (
-            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
-            "Don't use gh pr view --comments here\nEOF\n)\"",
             "gh pr comment 226 --body-file - <<EOF\ngh pr view 5 -c\nEOF",
             "gh pr view 536 -c > >(cat) --comments=false",
             "example+=(\n  gh pr view -c\n)",
@@ -657,6 +657,59 @@ class MergeGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertTrue(dev_denies(command))
                 self.assert_view_comments_denied(command)
+
+    def test_reply_body_from_cat_here_document_is_simple(self):
+        body = "Avoid gh pr view 5 --comments here\n"
+        for opener in ("<<'EOF'", '<<"EOF"', "<<\\EOF"):
+            for option in ("--body ", "--body="):
+                command = f'gh pr comment 5 {option}"$(cat {opener}\n{body}EOF\n)"'
+                with self.subTest(command=command):
+                    self.assertTrue(dev_denies(command))
+                    self.assert_reply_nudge_without_decision(command)
+        reply = f"gh pr comment 5 --body \"$(cat <<'EOF'\n{body}EOF\n)\""
+        for command in (
+            f"{reply} && gh pr view 227 --comments",
+            f"{reply} && gh pr view 227 -wc",
+            f"{reply} ; git status | gh pr view 227 -cw",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
+    def test_near_miss_of_the_cat_here_document_shape_gets_the_previous_verdict(self):
+        body = "Avoid gh pr view 5 --comments here\n"
+        usual = f"\"$(cat <<'EOF'\n{body}EOF\n)\""
+        for word in (
+            f'"$(cat <<EOF\n{body}EOF\n)"',
+            f"\"$(cat <<-'EOF'\n{body}EOF\n)\"",
+            f"\"$(cat << 'EOF'\n{body}EOF\n)\"",
+            f"\"$( cat <<'EOF'\n{body}EOF\n)\"",
+            f"\"$(cat -n <<'EOF'\n{body}EOF\n)\"",
+            f"\"$(cat notes <<'EOF'\n{body}EOF\n)\"",
+            f"\"$(cat <<'EOF' | tr a b\n{body}EOF\n)\"",
+            f"\"$(cat <<'EOF' 2>/dev/null\n{body}EOF\n)\"",
+            f"\"$(cat <<'END BODY'\n{body}END BODY\n)\"",
+            f"\"$(cat <<'EOF'\n{body})\"",
+            f"\"$(cat <<'EOF'\n{body}EOF)\"",
+            f"\"$(cat <<'EOF'\n{body}EOF\n) and more\"",
+            f"\"$(cat <<'EOF'\n{body}EOF\n; date)\"",
+            f"\"Note: $(cat <<'EOF'\n{body}EOF\n)\"",
+            f"$(cat <<'EOF'\n{body}EOF\n)",
+            f"\"`cat <<'EOF'\n{body}EOF\n`\"",
+            f"{usual}{usual}",
+            f"{usual} --repo $REPO",
+            f'{usual} --repo "$(git remote)"',
+            f"{usual} &",
+        ):
+            command = f"gh pr comment 5 --body {word}"
+            with self.subTest(command=command):
+                output, calls = self.run_hook(command)
+                denied = output.get("permissionDecision") == "deny"
+                self.assertTrue(dev_denies(command))
+                self.assertEqual(denied, dev_denies(command), output)
+                self.assertEqual(calls, [])
+        command = f"echo {usual}"
+        self.assertTrue(dev_denies(command))
+        self.assert_view_comments_denied(command)
 
     def test_quoted_parameter_default_before_a_view_is_denied(self):
         for command in (
@@ -704,6 +757,9 @@ class MergeGuardTests(unittest.TestCase):
             "gh pr comment 226 --body-file - <<'EOF'\n"
             + "x\n" * 20000
             + "EOF\ngh pr view 227 -wc",
+            "gh pr comment 226 --body \"$(cat <<'EOF'\n"
+            + "x\n" * 20000
+            + 'EOF\n)" && gh pr view 227 -wc',
             "echo " + "a " * 30000 + "; gh pr view 227 -wc",
             "gh pr view 227 -" + "w" * 50000 + "c",
         ):

@@ -16,8 +16,9 @@
 #    that reads the command's words denies every such view it finds. The
 #    regex this hook used before PLZG-226 still denies whatever it
 #    matched, except in a command made only of words, quotes, `;`, `&&`,
-#    `||`, `|`, plain redirections and quoted here-documents: there the
-#    pass reads everything, so text that only mentions the call passes.
+#    `||`, `|`, plain redirections, quoted here-documents and a body
+#    given as `"$(cat <<'EOF' ... EOF)"`: there the pass reads everything,
+#    so text that only mentions the call passes.
 #
 # 2. MERGE GUARD (deny / pass / ask): fires before `gh pr merge` and
 #    checks the PR's review threads itself (`D-031`, `PLZG-278`).
@@ -76,8 +77,10 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # `&&`, `||`, `|`, newlines, redirections to a file or descriptor (`<`,
 # `>`, `>>`, `>|`, `<>`, `<&`, `>&`, `&>`, `&>>`, with a descriptor
 # number), and on a `gh` command a here-document with a quoted delimiter,
-# one to a line, closed by its terminator. A plain word is ASCII letters,
-# digits and `_.,/:=+@%^~*?![]-`. Not simple: any `$`, a backtick,
+# one to a line, closed by its terminator, or one double-quoted word that
+# is `"$(cat <<'DELIM'`, a body, `DELIM` and `)"` — the usual multi-line
+# `--body`. A plain word is ASCII letters, digits and
+# `_.,/:=+@%^~*?![]-`. Not simple: any other `$`, a backtick,
 # `<(...)`, a parenthesis, a brace, a lone `&`, a comment, a here-string,
 # an unquoted here-document delimiter, a here-document on another
 # command, a `{name}` descriptor, an unclosed quote, a control or
@@ -201,6 +204,35 @@ pv_need() {
   done
 }
 
+# The one substitution in the simple grammar, `"$(cat <<'DELIM'`: the
+# rest of that line empty, a body up to a line that is DELIM alone, then
+# `)"`. Steps over it up to the closing quote and returns 0; otherwise it
+# moves nothing and returns 1.
+PV_CAT=$'^\\(cat <<(\'([A-Za-z0-9_]+)\'|"([A-Za-z0-9_]+)"|\\\\([A-Za-z0-9_]+))\n'
+pv_cat() {
+  local at=$((pv_off - ${#pv_s})) run delim
+  pv_need $'[\n]'
+  if [[ "$pv_s" =~ $PV_CAT ]]; then
+    delim="${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
+    pv_s="${pv_s:${#BASH_REMATCH[0]}}"
+    while :; do
+      pv_need $'[\n]'
+      [[ "$pv_s" == *$'\n'* ]] || break
+      run="${pv_s%%$'\n'*}"
+      pv_s="${pv_s:${#run}+1}"
+      [ "$run" = "$delim" ] || continue
+      [ "${#pv_s}" -ge 2 ] || pv_more || :
+      [ "${pv_s:0:2}" = ')"' ] || break
+      pv_s="${pv_s:1}"
+      return 0
+    done
+  fi
+  pv_s=""
+  pv_off="$at"
+  pv_more || :
+  return 1
+}
+
 # Command position: VAR=value prefixes and shell keywords, then gh. Three
 # keywords bring words of their own: `time` its `-p` and `--`, `function`
 # a name, and `coproc` a name before `{`, `if`, `while` or `until`.
@@ -252,19 +284,23 @@ pv_scan() {
   fi
   local pv_depth=$((pv_depth + 1))
   local end="$1" ch run rest k word="" has=0 dq=0 act redir=0 next doc=""
-  local text="${2:-}" brace=0 fed=0
+  local text="${2:-}" brace=0 fed=0 fresh=0 was sub=0
   local -a words=()
   while [ "$pv_deny" -eq 0 ]; do
     # act — 1: end of word · 2: end of command · 3: end of this scan
     # has — 0: no word · 1: unquoted text only · 2: quoted or expanded
+    # was — 1: the opening double quote came just before this character
     act=0
     next=""
+    was="$fresh"
+    fresh=0
     # Inside double quotes only `"`, `\`, `$` and a backtick are special.
     if [ "$dq" -eq 1 ]; then
       pv_need '["\\$`]'
       run="${pv_s%%[\"\\\$\`]*}"
       word+="$run"
       pv_s="${pv_s:${#run}}"
+      [ -z "$run" ] || was=0
     fi
     [ "${#pv_s}" -ge 8 ] || pv_more || :
     ch="${pv_s:0:1}"
@@ -349,6 +385,7 @@ pv_scan() {
       '"')
         has=2
         dq=$((1 - dq))
+        fresh="$dq"
         ;;
       "'")
         has=2
@@ -373,15 +410,21 @@ pv_scan() {
       '$')
         # The word keeps the `$`, so what the shell would put there is
         # never read as a flag or as a boolean. `$'...'` is skipped whole.
-        pv_simple=0
+        # Only pv_cat's shape, once in a word of a gh command, is simple.
         has=2
         word+="\$"
-        if [ "${pv_s:0:1}" = "(" ]; then
+        if [ "$dq$was$sub$pv_simple" = "1101" ] && pv_cat; then
+          sub=1
+          fed=1
+        elif [ "${pv_s:0:1}" = "(" ]; then
+          pv_simple=0
           pv_s="${pv_s:1}"
           pv_scan ')'
         elif [ "$dq${pv_s:0:1}" = "0{" ]; then
+          pv_simple=0
           brace=$((brace + 1))
         elif [ "$dq${pv_s:0:1}" = "0'" ]; then
+          pv_simple=0
           pv_s="${pv_s:1}"
           while :; do
             pv_need "['\\\\]"
@@ -391,6 +434,8 @@ pv_scan() {
             pv_s="${pv_s:2}"
           done
           pv_s="${pv_s:1}"
+        else
+          pv_simple=0
         fi
         ;;
       '<' | '>')
@@ -462,6 +507,7 @@ pv_scan() {
       fi
       word=""
       has=0
+      sub=0
     fi
     [ -z "$next" ] || redir="$next"
     [ "$act" -ge 2 ] || continue
