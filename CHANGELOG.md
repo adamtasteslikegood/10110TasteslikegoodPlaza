@@ -17,6 +17,20 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — cloud runner reads `GITHUB_TOKENS` keys in any case and logs a malformed map (PLZG-316, OFFICE-237)
+
+- `cloud-runner/src/tokens.ts` compared the requested repository in lower case
+  but the map's keys as written, so `{"Owner/Repo": "…"}` found no token and the
+  create answered 422. Keys are now compared in lower case too; two keys that
+  differ only in case and hold different tokens give that repository no token,
+  with a log line naming the repository.
+- A non-empty `GITHUB_TOKENS` that is not valid JSON, or not a JSON object,
+  still refuses every repository, and now logs which of the two it is. The parse
+  error itself is not logged, since its message can quote the secret. Unchanged,
+  and now spelled out in `cloud-runner/README.md`: an absent or zero-length
+  `GITHUB_TOKENS` uses `GITHUB_TOKEN` for every repository, and the empty
+  object `{}` refuses every repository with no log line.
+
 ### Changed — the development runner is redeployed with stage 2; its acceptance passes eleven of twelve checks (PLZG-311)
 
 - The development cloud runner was redeployed from `dev` at aae68c8 on
