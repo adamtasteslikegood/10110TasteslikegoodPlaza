@@ -54,7 +54,8 @@ to the branch and then takes a container snapshot (`snapshotContainer`). The
 status keeps the last pushed commit (`pushed`) or the end of git's stderr
 (`pushError`); neither changes the run's own state. A push git refuses is no
 error when the branch on GitHub already holds `HEAD` (another writer moved it
-while the run committed nothing): `pushed` is then `HEAD`, and the `pushed`
+while the run committed nothing): `HEAD` is read once after the refusal,
+`pushed` is then that commit, the one the check was made for, and the `pushed`
 event carries `alreadyOnBranch: true` (PLZG-312). A new instance starts from
 the stored snapshot, with the files and Claude Code's session (`restored:
 "snapshot"`). With no snapshot, or one that does not start, it clones the
@@ -525,11 +526,14 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   with `git fetch` and a fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch failed)
   when that cannot be done. One that moves while the run is going is refused by git (`fetch first`) at the closing
   push. Seen on the deploy (spike C, log 17): the status carried `pushError`, although the run `succeeded` and had
-  nothing to push. Since PLZG-312 a refused push fetches the branch, and when it already holds HEAD the status
-  carries `pushed` (HEAD, which GitHub's branch is past) and no `pushError`; the `pushed` event says
-  `alreadyOnBranch: true`. A run that did commit, on a branch that moved, still ends with `pushError`: the
-  runner never merges or rebases. The fast-forward, the closing push's check and their container tests
-  (`test-container/sync.ctest.ts`) were not tried on the deploy.
+  nothing to push. Since PLZG-312 a refused push reads HEAD once, fetches the branch, and when it already holds
+  that commit the status carries `pushed` (that commit, which GitHub's branch is past) and no `pushError`; the
+  `pushed` event says `alreadyOnBranch: true`. The commit reported is the one that was checked: a HEAD that
+  moves during the check (a process a push hook started) is not reported in its place. A run that did commit, on
+  a branch that moved, still ends with `pushError`, and so does a refused push whose HEAD cannot be read or
+  whose check fails: the error kept is the push's own. The runner never merges or rebases. The fast-forward, the
+  closing push's check and their tests (`test-container/sync.ctest.ts` in a container, `test/persist.test.ts`
+  with scripted git) were not tried on the deploy.
 - **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in

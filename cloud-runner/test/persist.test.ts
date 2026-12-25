@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { imageLayout, layoutPath } from "../src/container"
-import { abandonedPushError, abandonSnapshot, afterAbandon, afterPush, afterSnapshot, gitErrorText, MAX_SNAPSHOT_ATTEMPTS, pushErrorText, startFromImage, startFromSnapshot, within } from "../src/persist"
+import { abandonedPushError, abandonSnapshot, afterAbandon, afterPush, afterSnapshot, gitErrorText, MAX_SNAPSHOT_ATTEMPTS, push, pushErrorText, startFromImage, startFromSnapshot, within } from "../src/persist"
 
 // Fixtures with userinfo are assembled from parts, so no line of this file looks like a
 // credential in a URL to a secret scanner. Nothing here is a real credential.
@@ -200,5 +200,92 @@ describe("startFromSnapshot", () => {
 		expect(await startFromSnapshot(container, "snap-1")).toMatch(/layout/)
 		expect(seen.destroyed).toBe(true)
 		expect(seen.commands.some((command) => command.includes("git"))).toBe(false)
+	})
+})
+
+// PLZG-312: what a refused push answers. The container tests
+// (test-container/sync.ctest.ts) show the same with real git; here git's
+// answers are scripted, so HEAD can move and a command can fail at a chosen step.
+describe("push, when git refuses it (PLZG-312)", () => {
+	const bytes = (text: string) => new TextEncoder().encode(text)
+	const [first, later] = ["a".repeat(40), "b".repeat(40)]
+	const rejected = " ! [rejected]        HEAD -> main (fetch first)\nerror: failed to push some refs to "
+	const refusal = `${rejected}'${withUserinfo("x-access-token", FAKE_TOKEN)}'`
+	const refusalStored = `${rejected}'https://github.com/o/r'`
+
+	type Answer = { exitCode: number; stdout?: string; stderr?: string }
+	type Clone = { head: string; onBranch: string[] }
+
+	// A clone whose push git refuses. HEAD is clone.head and the branch on the
+	// remote holds clone.onBranch; rev-parse and merge-base answer from those as
+	// git does, for the name or the commit they are given. `instead` answers a
+	// subcommand itself, and `after` runs once one has answered.
+	const refused = (clone: Clone, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, () => void> = {}) => {
+		const sent: string[][] = []
+		const commitOf = (name: string) => (name === "HEAD" ? clone.head : name)
+		const answers: Record<string, (args: string[]) => Answer> = {
+			push: () => ({ exitCode: 1, stderr: refusal }),
+			fetch: () => ({ exitCode: 0 }),
+			"rev-parse": (args) => ({ exitCode: 0, stdout: `${commitOf(args.at(-1) ?? "")}\n` }),
+			"merge-base": (args) => ({ exitCode: clone.onBranch.includes(commitOf(args[1])) ? 0 : 1 }),
+		}
+		const container = {
+			running: true,
+			exec: async (command: string[]) => {
+				const [subcommand, ...args] = command.slice(command.indexOf("git") + 1)
+				sent.push([subcommand, ...args])
+				const { exitCode, stdout = "", stderr = "" } = (instead[subcommand] ?? answers[subcommand])(args)
+				after[subcommand]?.()
+				return { output: async () => ({ exitCode, stdout: bytes(stdout), stderr: bytes(stderr) }) }
+			},
+		} as unknown as Container
+		return { container, sent }
+	}
+
+	it("answers the commit the branch holds, and says so", async () => {
+		const { container } = refused({ head: first, onBranch: [first] })
+		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+	})
+
+	it("answers the commit it checked, not the one HEAD names once it has moved after the check", async () => {
+		const clone = { head: first, onBranch: [first] }
+		const { container } = refused(clone, {}, { "merge-base": () => void (clone.head = later) })
+		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
+		expect(clone.head).toBe(later)
+		expect(clone.onBranch).not.toContain(later)
+	})
+
+	it("checks the commit HEAD named when it was read, not the name HEAD, which can move before the check", async () => {
+		const clone = { head: later, onBranch: [first] }
+		const { container, sent } = refused(clone, {}, { fetch: () => void (clone.head = first) })
+		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(sent.find(([subcommand]) => subcommand === "merge-base")).toEqual(["merge-base", "--is-ancestor", later, "FETCH_HEAD"])
+	})
+
+	it("keeps the push's own error, scrubbed, when HEAD cannot be resolved", async () => {
+		const unresolved = { "rev-parse": () => ({ exitCode: 128, stdout: "HEAD\n", stderr: "fatal: ambiguous argument 'HEAD': unknown revision" }) }
+		const { container } = refused({ head: first, onBranch: [first] }, unresolved)
+		const answer = await push(container, "main")
+		expect(answer).toEqual({ error: refusalStored })
+		expect(JSON.stringify(answer)).not.toContain(FAKE_TOKEN)
+	})
+
+	it("keeps the push's own error when resolving HEAD throws", async () => {
+		const timedOut = {
+			"rev-parse": (): Answer => {
+				throw new Error("git rev-parse timed out after 30 s")
+			},
+		}
+		const { container } = refused({ head: first, onBranch: [first] }, timedOut)
+		expect(await push(container, "main")).toEqual({ error: refusalStored })
+	})
+
+	it.each([
+		["the fetch fails", { fetch: () => ({ exitCode: 128, stderr: "fatal: unable to access the remote" }) }],
+		["the branch lacks the commit", { "merge-base": () => ({ exitCode: 1 }) }],
+		["the check itself fails", { "merge-base": () => ({ exitCode: 128, stderr: "fatal: Not a valid object name FETCH_HEAD" }) }],
+	])("keeps the push's own error when %s", async (_why, instead) => {
+		const { container } = refused({ head: first, onBranch: [first] }, instead)
+		expect(await push(container, "main")).toEqual({ error: refusalStored })
 	})
 })

@@ -130,36 +130,43 @@ type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) =>
 // Pushes the clone's HEAD to the branch. A push that git refuses is no error
 // when the branch on the remote already holds HEAD: another writer moved it
 // during a run that committed nothing new (PLZG-312). That is checked only
-// after a refusal, with a fetch through the same proxy. Never throws.
+// after a refusal, with a fetch through the same proxy, and the commit answered
+// is the one that was checked. Never throws.
 export async function push(container: Container, branch: string): Promise<Pushed> {
 	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
 
 	try {
 		const pushed = await git(["push", "origin", `HEAD:refs/heads/${branch}`], execTimeout.push, pushEnv)
-		const alreadyOnBranch = pushed.exitCode !== 0 && (await branchHoldsHead(git, branch))
 
-		if (pushed.exitCode !== 0 && !alreadyOnBranch) {
-			return { error: pushErrorText(pushed.stderr, pushed.exitCode) }
+		if (pushed.exitCode !== 0) {
+			const held = await headOnBranch(git, branch)
+			return held === undefined ? { error: pushErrorText(pushed.stderr, pushed.exitCode) } : { commit: held, alreadyOnBranch: true }
 		}
 
 		const head = await git(["rev-parse", "HEAD"])
 		if (head.exitCode !== 0) return { error: tail(head.stderr) || "git rev-parse HEAD failed" }
-		return alreadyOnBranch ? { commit: head.stdout.trim(), alreadyOnBranch } : { commit: head.stdout.trim() }
+		return { commit: head.stdout.trim() }
 	} catch (error) {
 		return { error: pushErrorText(messageOf(error), -1) }
 	}
 }
 
-// Whether the branch on the remote holds HEAD, as its tip or an ancestor of it.
-// Any failure counts as no, so the push's own error is the one kept.
-async function branchHoldsHead(git: Git, branch: string): Promise<boolean> {
+// HEAD's commit, when the branch on the remote holds it as its tip or an
+// ancestor of it; else undefined. HEAD is read once and that commit is the one
+// checked, so a HEAD that moves meanwhile (a process a push hook started) is
+// never answered unchecked. Any failure counts as no, so the push's own error
+// is the one kept.
+async function headOnBranch(git: Git, branch: string): Promise<string | undefined> {
 	try {
+		const head = await git(["rev-parse", "--verify", "HEAD"])
+		const commit = head.stdout.trim()
+		if (head.exitCode !== 0 || !/^[0-9a-f]{40,64}$/.test(commit)) return undefined
 		const fetched = await git(["fetch", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
-		if (fetched.exitCode !== 0) return false
-		const contained = await git(["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"])
-		return contained.exitCode === 0
+		if (fetched.exitCode !== 0) return undefined
+		const contained = await git(["merge-base", "--is-ancestor", commit, "FETCH_HEAD"])
+		return contained.exitCode === 0 ? commit : undefined
 	} catch {
-		return false
+		return undefined
 	}
 }
 

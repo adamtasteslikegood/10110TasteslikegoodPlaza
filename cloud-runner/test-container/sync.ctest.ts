@@ -145,6 +145,34 @@ describe("push", () => {
 		expect(await remoteTip()).toBe(moved)
 	})
 
+	it("answers the commit it checked when HEAD moves after the check, never one the branch lacks (PLZG-312)", async () => {
+		const local = await head()
+		// The container, with a commit made in the clone once the check has answered.
+		const movingHead = {
+			running: true,
+			exec: async (command: string[], options: ContainerExecOptions = {}) => {
+				const sent = await container.exec(command, options)
+				const output = async () => {
+					const answered = await sent.output()
+					if (command.includes("merge-base")) await inClone("echo late >late && git add late && git commit -q -m late")
+					return answered
+				}
+				return { output }
+			},
+		} as unknown as Container
+
+		try {
+			const answer = await push(movingHead, "main")
+			const later = await head()
+			expect(later).not.toBe(local)
+			expect((await inClone(`git merge-base --is-ancestor ${later} FETCH_HEAD`)).exitCode).toBe(1)
+			expect(answer).toEqual({ commit: local, alreadyOnBranch: true })
+			expect((await inClone(`git merge-base --is-ancestor ${local} FETCH_HEAD`)).exitCode).toBe(0)
+		} finally {
+			await inClone(`git reset -q --hard ${local}`)
+		}
+	})
+
 	it("still answers git's refusal when the clone has a commit the moved branch lacks", async () => {
 		expect(await syncBranch(container, "main")).toBe("fast-forwarded")
 		await inClone("echo mine >mine && git add mine && git commit -q -m mine")

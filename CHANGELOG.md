@@ -23,11 +23,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   the branch during a run that committed nothing, git refused the push
   (`fetch first`) and the runner's status carried `pushError`, although the run
   had nothing to push; the bridge then treats the cloud note as unsynced and can
-  refuse a later Start (`cloud_sync_failed`). A refused push now fetches the
-  branch, and when it already holds HEAD the status carries `pushed` (HEAD) and
-  no `pushError`; the `pushed` event says `alreadyOnBranch: true`. A run that
-  did commit on a moved branch still ends with `pushError`. Container tests in
-  `cloud-runner/test-container/sync.ctest.ts`; not tried on the deploy.
+  refuse a later Start (`cloud_sync_failed`). A refused push now reads HEAD
+  once, fetches the branch, and when it already holds that commit the status
+  carries `pushed` (that commit) and no `pushError`; the `pushed` event says
+  `alreadyOnBranch: true`. The commit reported is the one that was checked, so
+  a HEAD that moves during the check is never reported in its place. A run that
+  did commit on a moved branch still ends with `pushError`, as does a refused
+  push whose HEAD cannot be read or whose check fails: the push's own error is
+  kept. Container tests in `cloud-runner/test-container/sync.ctest.ts`, and
+  the moved HEAD and the failed read with scripted git in
+  `cloud-runner/test/persist.test.ts`; not tried on the deploy.
 
 ### Fixed — bridge tests skip on Git without `--no-lazy-fetch` (PLZG-348, OFFICE-293)
 
