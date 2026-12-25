@@ -661,8 +661,9 @@ now reads complete on its gates. The owner desktop and OAuth check is follow-up
   (status, workspace branch and commit) after each Run, and releases as paused
   on Stop. A claim held by another runtime refuses Start (`work_claimed`); a
   relay that does not answer never stops local work. Off by default. See
-  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` is vendored
-  from codex-pr-review-gate-cc PR #59.
+  `bridge/PROTOCOL.md` § Relay work claims. `bridge/relay_work.py` was first
+  vendored from codex-pr-review-gate-cc PR #59 (re-vendored since: PLZG-304
+  above).
 
 ### Added — bounded SQLite application sessions (PLZG-290, implementation branch)
 
