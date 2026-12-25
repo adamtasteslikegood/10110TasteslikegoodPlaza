@@ -962,6 +962,24 @@ def test_attachment_rollback_preserves_a_replaced_entry(memory, monkeypatch, suf
     assert not any(path.exists() for path in paths if path != replaced)
 
 
+def test_missing_note_repair_refuses_a_target_created_after_inspection(
+    memory, monkeypatch
+):
+    module, store = memory
+    target = store.workspace.common_git_dir / "plaza/session-memory/HANDOFF.md"
+    write = files.atomic_replace
+
+    def appeared(path, data):
+        if path.name == target.name:
+            target.write_bytes(b"preserve this note")
+        write(path, data)
+
+    monkeypatch.setattr(files, "atomic_replace", appeared)
+    with pytest.raises(module.MemoryError):
+        store.initialize()
+    assert target.read_bytes() == b"preserve this note"
+
+
 def test_a_refused_second_attachment_leaves_the_first_one_whole(tmp_path):
     """The cleanup of a failed attachment is only ever for its own files."""
     from bridge import project_memory

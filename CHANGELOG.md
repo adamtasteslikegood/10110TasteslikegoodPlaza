@@ -46,6 +46,9 @@ spec-set versions, and no application release existed before `v0.1.22`.
   Prepare, not a replacement at the same path. Failed run attachment removes
   only the files it created in the original directory, so restoring that
   directory permits a retry without touching the replacement.
+- Notes creation and repair use the original directory and refuse a newly
+  occupied filename. A Git binding failure during SQLite recovery remains a
+  setup failure, including when the final write is unconfirmed.
 - After a retry, application state whose open failed with the project is
   closed and opened again, so Start works without a restart; a store that
   opened keeps its coordinator and gives the replacement notes store its

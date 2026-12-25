@@ -83,9 +83,23 @@ def _open(parent: int, name: str, flags: int) -> int:
         raise
 
 
-def read_regular(path: Path, *, max_bytes: int) -> bytes:
+class AnchoredFile:
+    """A metadata name relative to a caller-held directory descriptor."""
+
+    def __init__(self, path, parent_fd):
+        self.path, self.parent_fd = path, parent_fd
+        self.parent, self.name = path.parent, path.name
+
+
+def _parent(path):
+    if isinstance(path, AnchoredFile):
+        return nullcontext(path.parent_fd)
+    return directory(path.parent)
+
+
+def read_regular(path: Path | AnchoredFile, *, max_bytes: int) -> bytes:
     """Read a bounded, singly linked regular file without following symlinks."""
-    with directory(path.parent) as parent:
+    with _parent(path) as parent:
         fd = _open(parent, path.name, os.O_RDONLY)
         with os.fdopen(fd, "rb") as source:
             result = source.read(max_bytes + 1)
@@ -94,12 +108,11 @@ def read_regular(path: Path, *, max_bytes: int) -> bytes:
             return result
 
 
-class NewFile:
+class NewFile(AnchoredFile):
     """Retain an exclusive creation's directory and inode through rollback."""
 
     def __init__(self, path, parent_fd):
-        self.path, self.parent_fd = path, parent_fd
-        self.parent, self.name = path.parent, path.name
+        super().__init__(path, parent_fd)
         self._fd = None
 
     def __enter__(self):
@@ -132,11 +145,12 @@ class NewFile:
             os.close(self._fd)
 
 
-def atomic_replace(path: Path | NewFile, data: bytes) -> None:
+def atomic_replace(path: Path | AnchoredFile, data: bytes) -> None:
     """Fsync new bytes, rename within the anchored parent, then fsync parent."""
     new = isinstance(path, NewFile)
-    with nullcontext(path.parent_fd) if new else directory(path.parent) as parent:
-        _check(parent, path.name, missing=True)
+    with _parent(path) as parent:
+        if _check(parent, path.name, missing=True) is not None and new:
+            raise FileExistsError()
         temporary = f".{path.name}.{uuid4().hex}.tmp"
         fd = _open(parent, temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
         try:

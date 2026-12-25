@@ -23,8 +23,11 @@ MANIFEST_MAX_BYTES = 4096
 class StateBindingError(StateError):
     """The storage worker did not find the Git directory validated at setup."""
 
-    def __init__(self):
-        super().__init__("state_store_invalid")
+    def __init__(self, *, uncertain=False):
+        super().__init__(
+            "state_store_uncertain" if uncertain else "state_store_invalid",
+            uncertain=uncertain,
+        )
 
 
 def _identity(info):
@@ -353,6 +356,8 @@ class StateImage:
             )
             os.fsync(self._parent)
             self._validate()
+        except StateBindingError:
+            raise StateBindingError(uncertain=renaming) from None
         except (OSError, StateError):
             raise StateError(
                 "state_store_uncertain" if renaming else "state_store_failed",

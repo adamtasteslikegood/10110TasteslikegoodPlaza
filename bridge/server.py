@@ -186,9 +186,13 @@ class BridgeServer:
             observer = getattr(self.project, "observe_application_state", None)
             if observer is not None:
                 await observer(self.application_state.snapshot())
-        except (WorkspaceError, StateBindingError):
+        except (WorkspaceError, StateBindingError) as error:
             self._state_binding_invalid = True
-            self._state_error = "state_store_invalid"
+            self._state_error = (
+                error.code
+                if isinstance(error, StateBindingError)
+                else "state_store_invalid"
+            )
             if self.application_state is not None:
                 try:
                     await self.application_state.close()

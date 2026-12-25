@@ -284,9 +284,7 @@ class ProjectMemoryStore:
         with self._operation():
             self._recovery_exclusions = set(turn_ids)
 
-    @contextmanager
-    def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
-        deadline = (time.monotonic() if started is None else started) + seconds
+    def _validate_binding(self):
         if self._common_identity is not None:
             try:
                 valid = (
@@ -301,24 +299,43 @@ class ProjectMemoryStore:
                     "workspace_invalid", "Configured project identity changed"
                 )
 
+    @contextmanager
+    def _operation(self, *, create=False, seconds=OPERATION_SECONDS, started=None):
+        deadline = (time.monotonic() if started is None else started) + seconds
+        self._validate_binding()
+
         def check():
             if time.monotonic() >= deadline:
                 raise _error("memory_deadline")
+            return notes
 
         try:
             with ExitStack() as stack:
-                for directory in (self._base, self._directory):
-                    with files.directory(directory, create=create):
-                        pass
-                    check()
+                common = self.workspace.common_git_dir
+                git = stack.enter_context(files.directory(common))
+                info = os.fstat(git)
+                if self._common_identity not in (None, (info.st_dev, info.st_ino)):
+                    raise WorkspaceError(
+                        "workspace_invalid", "Configured project identity changed"
+                    )
+                base = stack.enter_context(
+                    files.directory(self._base, create=create, anchor=(common, git))
+                )
+                notes = stack.enter_context(
+                    files.directory(
+                        self._directory, create=create, anchor=(self._base, base)
+                    )
+                )
+                check()
                 lock = files.FileLock.acquire(
-                    self._base / "memory.lock", deadline=deadline
+                    self._base / "memory.lock", deadline=deadline, parent_fd=base
                 )
                 stack.callback(lock.close)
                 check()
                 yield check, stack
+                self._validate_binding()
                 check()
-        except MemoryError:
+        except (MemoryError, WorkspaceError):
             raise
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             raise _error() from None
@@ -497,10 +514,11 @@ class ProjectMemoryStore:
     def _read(self, check, *, repair=False):
         state, documents, revisions, missing = _empty(), {}, set(), []
         for kind, cap in CAPS.items():
-            check()
+            parent = check()
             try:
                 text = files.read_regular(
-                    self._directory / f"{kind.upper()}.md", max_bytes=cap
+                    files.AnchoredFile(self._directory / f"{kind.upper()}.md", parent),
+                    max_bytes=cap,
                 ).decode("utf-8")
             except FileNotFoundError:
                 if not repair:
@@ -527,7 +545,11 @@ class ProjectMemoryStore:
                 data = rendered[kind].encode("utf-8")
                 if len(data) > CAPS[kind]:
                     raise _error()
-                files.atomic_replace(self._directory / f"{kind.upper()}.md", data)
+                with files.NewFile(
+                    self._directory / f"{kind.upper()}.md", check()
+                ) as note:
+                    files.atomic_replace(note, data)
+                self._validate_binding()
                 check()
                 documents[kind] = rendered[kind]
         return state, revision, documents, bool(missing)
@@ -798,9 +820,10 @@ class ProjectMemoryStore:
                     raise _error("memory_capacity")
                 sections[optional] = _excerpt(sections[optional], max(64, size // 2))
         for kind, text in documents.items():
-            check()
+            parent = check()
             files.atomic_replace(
-                self._directory / f"{kind.upper()}.md", text.encode("utf-8")
+                files.AnchoredFile(self._directory / f"{kind.upper()}.md", parent),
+                text.encode("utf-8"),
             )
             check()
         return self._snapshot(revision + 1, documents)
