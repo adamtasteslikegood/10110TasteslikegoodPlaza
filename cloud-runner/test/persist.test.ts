@@ -205,29 +205,40 @@ describe("startFromSnapshot", () => {
 
 // PLZG-312: what a refused push answers. The container tests
 // (test-container/sync.ctest.ts) show the same with real git; here git's
-// answers are scripted, so HEAD can move and a command can fail at a chosen step.
+// answers are scripted, so HEAD and FETCH_HEAD can move and a command can fail
+// at a chosen step.
 describe("push, when git refuses it (PLZG-312)", () => {
 	const bytes = (text: string) => new TextEncoder().encode(text)
-	const [first, later] = ["a".repeat(40), "b".repeat(40)]
+	const [first, later, tip, side, none] = ["a", "b", "c", "d", "0"].map((digit) => digit.repeat(40))
 	const rejected = " ! [rejected]        HEAD -> main (fetch first)\nerror: failed to push some refs to "
 	const refusal = `${rejected}'${withUserinfo("x-access-token", FAKE_TOKEN)}'`
 	const refusalStored = `${rejected}'https://github.com/o/r'`
 
 	type Answer = { exitCode: number; stdout?: string; stderr?: string }
-	type Clone = { head: string; onBranch: string[] }
+	type Clone = { head: string; fetchHead: string }
 
-	// A clone whose push git refuses. HEAD is clone.head and the branch on the
-	// remote holds clone.onBranch; rev-parse and merge-base answer from those as
-	// git does, for the name or the commit they are given. `instead` answers a
-	// subcommand itself, and `after` runs once one has answered.
-	const refused = (clone: Clone, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, () => void> = {}) => {
+	// What each tip on the remote holds: main is at `tip`, which lacks `later`;
+	// another branch is at `side`, which holds it. merge-base takes main's name too.
+	const mainRef = "refs/remotes/origin/main"
+	const holds: Record<string, string[]> = { [tip]: [first, tip], [mainRef]: [first, tip], [side]: [first, later, side] }
+
+	// A clone whose push git refuses. HEAD is clone.head; a fetch of the branch
+	// answers `tip` as git's --porcelain does and leaves it in FETCH_HEAD.
+	// rev-parse and merge-base answer as git does, for the names or the commits
+	// they are given. `instead` answers a subcommand itself, and `after` runs
+	// once one has answered.
+	const refused = (head: string, instead: Record<string, (args: string[]) => Answer> = {}, after: Record<string, (clone: Clone) => void> = {}) => {
+		const clone: Clone = { head, fetchHead: none }
 		const sent: string[][] = []
-		const commitOf = (name: string) => (name === "HEAD" ? clone.head : name)
+		const commitOf = (name: string) => (name === "HEAD" ? clone.head : name === "FETCH_HEAD" ? clone.fetchHead : name)
 		const answers: Record<string, (args: string[]) => Answer> = {
 			push: () => ({ exitCode: 1, stderr: refusal }),
-			fetch: () => ({ exitCode: 0 }),
+			fetch: () => {
+				clone.fetchHead = tip
+				return { exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n  ${first} ${tip} refs/remotes/origin/main\n` }
+			},
 			"rev-parse": (args) => ({ exitCode: 0, stdout: `${commitOf(args.at(-1) ?? "")}\n` }),
-			"merge-base": (args) => ({ exitCode: clone.onBranch.includes(commitOf(args[1])) ? 0 : 1 }),
+			"merge-base": (args) => ({ exitCode: (holds[commitOf(args[2])] ?? []).includes(commitOf(args[1])) ? 0 : 1 }),
 		}
 		const container = {
 			running: true,
@@ -235,36 +246,44 @@ describe("push, when git refuses it (PLZG-312)", () => {
 				const [subcommand, ...args] = command.slice(command.indexOf("git") + 1)
 				sent.push([subcommand, ...args])
 				const { exitCode, stdout = "", stderr = "" } = (instead[subcommand] ?? answers[subcommand])(args)
-				after[subcommand]?.()
+				after[subcommand]?.(clone)
 				return { output: async () => ({ exitCode, stdout: bytes(stdout), stderr: bytes(stderr) }) }
 			},
 		} as unknown as Container
-		return { container, sent }
+		return { container, sent, clone }
 	}
 
+	const checked = (sent: string[][]) => sent.find(([subcommand]) => subcommand === "merge-base")
+
 	it("answers the commit the branch holds, and says so", async () => {
-		const { container } = refused({ head: first, onBranch: [first] })
+		const { container } = refused(first)
 		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
 	})
 
 	it("answers the commit it checked, not the one HEAD names once it has moved after the check", async () => {
-		const clone = { head: first, onBranch: [first] }
-		const { container } = refused(clone, {}, { "merge-base": () => void (clone.head = later) })
+		const { container, clone } = refused(first, {}, { "merge-base": (c) => void (c.head = later) })
 		expect(await push(container, "main")).toEqual({ commit: first, alreadyOnBranch: true })
 		expect(clone.head).toBe(later)
-		expect(clone.onBranch).not.toContain(later)
+		expect(holds[tip]).not.toContain(later)
 	})
 
 	it("checks the commit HEAD named when it was read, not the name HEAD, which can move before the check", async () => {
-		const clone = { head: later, onBranch: [first] }
-		const { container, sent } = refused(clone, {}, { fetch: () => void (clone.head = first) })
+		const { container, sent } = refused(later, {}, { fetch: (c) => void (c.head = first) })
 		expect(await push(container, "main")).toEqual({ error: refusalStored })
-		expect(sent.find(([subcommand]) => subcommand === "merge-base")).toEqual(["merge-base", "--is-ancestor", later, "FETCH_HEAD"])
+		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
+	})
+
+	it("checks the tip its own fetch answered, not FETCH_HEAD, which another fetch can replace before the check", async () => {
+		const { container, sent, clone } = refused(later, {}, { fetch: (c) => void (c.fetchHead = side) })
+		expect(await push(container, "main")).toEqual({ error: refusalStored })
+		expect(clone.fetchHead).toBe(side)
+		expect(holds[side]).toContain(later)
+		expect(checked(sent)).toEqual(["merge-base", "--is-ancestor", later, tip])
 	})
 
 	it("keeps the push's own error, scrubbed, when HEAD cannot be resolved", async () => {
 		const unresolved = { "rev-parse": () => ({ exitCode: 128, stdout: "HEAD\n", stderr: "fatal: ambiguous argument 'HEAD': unknown revision" }) }
-		const { container } = refused({ head: first, onBranch: [first] }, unresolved)
+		const { container } = refused(first, unresolved)
 		const answer = await push(container, "main")
 		expect(answer).toEqual({ error: refusalStored })
 		expect(JSON.stringify(answer)).not.toContain(FAKE_TOKEN)
@@ -276,16 +295,19 @@ describe("push, when git refuses it (PLZG-312)", () => {
 				throw new Error("git rev-parse timed out after 30 s")
 			},
 		}
-		const { container } = refused({ head: first, onBranch: [first] }, timedOut)
+		const { container } = refused(first, timedOut)
 		expect(await push(container, "main")).toEqual({ error: refusalStored })
 	})
 
 	it.each([
 		["the fetch fails", { fetch: () => ({ exitCode: 128, stderr: "fatal: unable to access the remote" }) }],
+		["the fetch names no tip of its own", { fetch: () => ({ exitCode: 0, stdout: `  ${first} ${tip} refs/remotes/origin/main\n` }) }],
+		["the fetch names two tips", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${tip} FETCH_HEAD\n* ${none} ${side} FETCH_HEAD\n` }) }],
+		["the fetch's tip is a name, not a commit id", { fetch: () => ({ exitCode: 0, stdout: `* ${none} ${mainRef} FETCH_HEAD\n` }) }],
 		["the branch lacks the commit", { "merge-base": () => ({ exitCode: 1 }) }],
-		["the check itself fails", { "merge-base": () => ({ exitCode: 128, stderr: "fatal: Not a valid object name FETCH_HEAD" }) }],
+		["the check itself fails", { "merge-base": () => ({ exitCode: 128, stderr: "fatal: Not a valid object name" }) }],
 	])("keeps the push's own error when %s", async (_why, instead) => {
-		const { container } = refused({ head: first, onBranch: [first] }, instead)
+		const { container } = refused(first, instead)
 		expect(await push(container, "main")).toEqual({ error: refusalStored })
 	})
 })

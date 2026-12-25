@@ -22,14 +22,15 @@ export function gitErrorText(stderr: string, exitCode: number, command: string):
 	return tail(stderr.replace(/:\/\/[^\s@]*@/g, "://")) || `git ${command} exited with ${exitCode}`
 }
 
-// alreadyOnBranch: git refused the push, but the branch already holds HEAD.
+// alreadyOnBranch: git refused the push, but the branch already holds the
+// commit, as its tip or an ancestor of it.
 export type Pushed = { commit: string; alreadyOnBranch?: true } | { error: string }
 export type Saved = { id: string; size: number } | { error: string }
 
-// What a run's push leaves in the record, and its runner notice. A refused push
-// keeps the last pushed commit; the run's own state is never touched. The push
-// is stored before the snapshot is taken, so a snapshot that times out does not
-// push again (Copilot C8).
+// What a run's push leaves in the record, and its runner notice. A push that
+// ends in an error keeps the last pushed commit; the run's own state is never
+// touched. The push is stored before the snapshot is taken, so a snapshot that
+// times out does not push again (Copilot C8).
 export function afterPush(run: number, pushed: Pushed) {
 	const done = { persistPending: false, snapshotPending: true, snapshotAttempts: 0 }
 	return "commit" in pushed
@@ -128,10 +129,12 @@ export async function clone(container: Container, repo: string, branch: string):
 type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) => ReturnType<typeof run>
 
 // Pushes the clone's HEAD to the branch. A push that git refuses is no error
-// when the branch on the remote already holds HEAD: another writer moved it
-// during a run that committed nothing new (PLZG-312). That is checked only
-// after a refusal, with a fetch through the same proxy, and the commit answered
-// is the one that was checked. Never throws.
+// when the branch on the remote already holds HEAD, as its tip or an ancestor
+// of it: another writer moved it past a commit that was already there
+// (PLZG-312). That is checked only after git exits with a refusal (a push that
+// times out throws, and is an error), with a fetch through the same remote and
+// proxy, each command under its own timeout. The commit answered is the one
+// that was checked; it need not be the branch's tip. Never throws.
 export async function push(container: Container, branch: string): Promise<Pushed> {
 	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
 
@@ -151,23 +154,39 @@ export async function push(container: Container, branch: string): Promise<Pushed
 	}
 }
 
+const objectId = /^[0-9a-f]{40,64}$/
+
 // HEAD's commit, when the branch on the remote holds it as its tip or an
-// ancestor of it; else undefined. HEAD is read once and that commit is the one
-// checked, so a HEAD that moves meanwhile (a process a push hook started) is
-// never answered unchecked. Any failure counts as no, so the push's own error
-// is the one kept.
+// ancestor of it; else undefined. Both sides of the check are commit ids read
+// once: HEAD's, and the branch's tip as this fetch's own output names it. The
+// clone can change meanwhile (a process a push hook started can move HEAD, or
+// fetch something else into FETCH_HEAD), so neither name is read again. Any
+// failure counts as no, so the push's own error is the one kept.
 async function headOnBranch(git: Git, branch: string): Promise<string | undefined> {
 	try {
 		const head = await git(["rev-parse", "--verify", "HEAD"])
 		const commit = head.stdout.trim()
-		if (head.exitCode !== 0 || !/^[0-9a-f]{40,64}$/.test(commit)) return undefined
-		const fetched = await git(["fetch", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
-		if (fetched.exitCode !== 0) return undefined
-		const contained = await git(["merge-base", "--is-ancestor", commit, "FETCH_HEAD"])
+		if (head.exitCode !== 0 || !objectId.test(commit)) return undefined
+		const fetched = await git(["fetch", "--porcelain", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
+		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout) : undefined
+		if (tip === undefined) return undefined
+		const contained = await git(["merge-base", "--is-ancestor", commit, tip])
 		return contained.exitCode === 0 ? commit : undefined
 	} catch {
 		return undefined
 	}
+}
+
+// The commit a `git fetch --porcelain` of one ref answers for it: the new
+// object id of its FETCH_HEAD line ("<flag> <old id> <new id> FETCH_HEAD", git
+// 2.41 on; an older git refuses the option). undefined unless there is exactly
+// one such line.
+function fetchedTip(stdout: string): string | undefined {
+	const tips = stdout.split("\n").flatMap((line) => {
+		const fields = /^. (\S+) (\S+) FETCH_HEAD$/.exec(line)
+		return fields === null ? [] : [fields[2]]
+	})
+	return tips.length === 1 && objectId.test(tips[0]) ? tips[0] : undefined
 }
 
 // reason says why, for the runner's event only: a fixed text, with the end of

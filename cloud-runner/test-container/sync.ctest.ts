@@ -125,20 +125,53 @@ describe("syncBranch", () => {
 	})
 })
 
-// After syncBranch: the tests above leave the clone at the remote's tip.
+// Each test first levels the clone with the remote's main, so each runs by name.
 describe("push", () => {
 	const remoteTip = async () => (await agentSh(`git --git-dir=${origin} rev-parse refs/heads/main`)).stdout.trim()
 
+	// The clone moved to the remote's main, whatever an earlier test left; answers its HEAD.
+	const levelled = async () => {
+		const reset = await inClone("git fetch -q origin refs/heads/main && git reset -q --hard FETCH_HEAD")
+		expect(reset.exitCode, reset.stderr).toBe(0)
+		const at = await head()
+		expect(at).toBe(await remoteTip())
+		return at
+	}
+
+	// A commit made in the clone; answers the new HEAD.
+	const committed = async (file: string) => {
+		const before = await head()
+		const made = await inClone(`echo ${file} >${file} && git add ${file} && git commit -q -m ${file}`)
+		expect(made.exitCode, made.stderr).toBe(0)
+		const after = await head()
+		expect(after).not.toBe(before)
+		return after
+	}
+
+	// The container, with `then` run in the clone each time a git `subcommand` has answered.
+	const withAfter = (subcommand: string, then: string) =>
+		({
+			running: true,
+			exec: async (command: string[], options: ContainerExecOptions = {}) => {
+				const sent = await container.exec(command, options)
+				const output = async () => {
+					const answered = await sent.output()
+					if (command.includes(subcommand)) expect((await inClone(then)).exitCode).toBe(0)
+					return answered
+				}
+				return { output }
+			},
+		}) as unknown as Container
+
 	it("pushes a new commit and answers it", async () => {
-		expect(await syncBranch(container, "main")).not.toHaveProperty("error")
-		await inClone("echo new >new && git add new && git commit -q -m new")
-		const local = await head()
+		await levelled()
+		const local = await committed("new")
 		expect(await push(container, "main")).toEqual({ commit: local })
 		expect(await remoteTip()).toBe(local)
 	})
 
 	it("answers HEAD, not an error, when the branch moved during a run that committed nothing (PLZG-312)", async () => {
-		const local = await head()
+		const local = await levelled()
 		const moved = await pushedFromOutside("moved")
 		expect(await push(container, "main")).toEqual({ commit: local, alreadyOnBranch: true })
 		expect(await head()).toBe(local)
@@ -146,47 +179,49 @@ describe("push", () => {
 	})
 
 	it("answers the commit it checked when HEAD moves after the check, never one the branch lacks (PLZG-312)", async () => {
-		const local = await head()
-		// The container, with a commit made in the clone once the check has answered.
-		const movingHead = {
-			running: true,
-			exec: async (command: string[], options: ContainerExecOptions = {}) => {
-				const sent = await container.exec(command, options)
-				const output = async () => {
-					const answered = await sent.output()
-					if (command.includes("merge-base")) await inClone("echo late >late && git add late && git commit -q -m late")
-					return answered
-				}
-				return { output }
-			},
-		} as unknown as Container
+		const local = await levelled()
+		const moved = await pushedFromOutside("moved-under-the-check")
+		const movingHead = withAfter("merge-base", "echo late >late && git add late && git commit -q -m late")
 
-		try {
-			const answer = await push(movingHead, "main")
-			const later = await head()
-			expect(later).not.toBe(local)
-			expect((await inClone(`git merge-base --is-ancestor ${later} FETCH_HEAD`)).exitCode).toBe(1)
-			expect(answer).toEqual({ commit: local, alreadyOnBranch: true })
-			expect((await inClone(`git merge-base --is-ancestor ${local} FETCH_HEAD`)).exitCode).toBe(0)
-		} finally {
-			await inClone(`git reset -q --hard ${local}`)
-		}
+		const answer = await push(movingHead, "main")
+		const later = await head()
+		expect(later).not.toBe(local)
+		expect((await inClone(`git merge-base --is-ancestor ${later} ${moved}`)).exitCode).toBe(1)
+		expect(answer).toEqual({ commit: local, alreadyOnBranch: true })
+		expect((await inClone(`git merge-base --is-ancestor ${local} ${moved}`)).exitCode).toBe(0)
+		expect(await remoteTip()).toBe(moved)
+	})
+
+	it("checks the tip its own fetch answered, not FETCH_HEAD, which another fetch can replace before the check (PLZG-312)", async () => {
+		await levelled()
+		const local = await committed("elsewhere")
+		expect((await inClone("git push -q origin HEAD:refs/heads/side")).exitCode).toBe(0)
+		const moved = await pushedFromOutside("past")
+		// Another branch, which holds the clone's HEAD, fetched once the push's own fetch has answered.
+		const refetching = withAfter("fetch", "git fetch -q origin refs/heads/side")
+
+		const answer = await push(refetching, "main")
+		expect((await inClone("git rev-parse FETCH_HEAD")).stdout.trim()).toBe(local)
+		expect((await inClone(`git merge-base --is-ancestor ${local} ${moved}`)).exitCode).toBe(1)
+		expect(answer).not.toHaveProperty("commit")
+		expect((answer as { error: string }).error).toMatch(/rejected|fetch first/)
+		expect(await remoteTip()).toBe(moved)
 	})
 
 	it("still answers git's refusal when the clone has a commit the moved branch lacks", async () => {
-		expect(await syncBranch(container, "main")).toBe("fast-forwarded")
-		await inClone("echo mine >mine && git add mine && git commit -q -m mine")
+		await levelled()
+		await committed("mine")
 		const moved = await pushedFromOutside("theirs")
 		const answer = await push(container, "main")
 		expect(answer).toHaveProperty("error")
 		expect((answer as { error: string }).error).toMatch(/rejected|fetch first/)
 		expect(await remoteTip()).toBe(moved)
-		await inClone("git reset -q --hard HEAD~1 && git merge -q --ff-only FETCH_HEAD")
 	})
 
 	it("answers the push's own error when the branch cannot be fetched either", async () => {
+		await levelled()
 		const url = (await inClone("git remote get-url origin")).stdout.trim()
-		await inClone("echo gone >gone && git add gone && git commit -q -m gone")
+		await committed("gone")
 		await inClone("git remote set-url origin http://x-access-token:secret-token-value@127.0.0.1:9/none.git")
 
 		try {
@@ -196,7 +231,7 @@ describe("push", () => {
 			expect(error).not.toContain("secret-token-value")
 			expect(answer).not.toHaveProperty("alreadyOnBranch")
 		} finally {
-			await inClone(`git remote set-url origin ${url} && git reset -q --hard HEAD~1`)
+			await inClone(`git remote set-url origin ${url}`)
 		}
 	})
 })
