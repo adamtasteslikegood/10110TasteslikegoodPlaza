@@ -49,10 +49,21 @@ no containers).
 
 ## What survives an instance
 
-After every run that ends or is stopped, the object pushes the clone's `HEAD`
-to the branch and then takes a container snapshot (`snapshotContainer`). The
-status keeps the last pushed commit (`pushed`) or the end of git's stderr
-(`pushError`); neither changes the run's own state. A new instance starts from
+After a run that ends or is stopped, the object pushes the clone's `HEAD` to
+the branch and then takes a container snapshot (`snapshotContainer`); a run
+that ended untrusted, or whose container was gone by then, is not pushed. The
+status keeps the last pushed commit (`pushed`); a push that fails keeps it and
+adds the end of git's stderr (`pushError`). Neither changes the run's own
+state. A push git refuses is no
+error once the branch on GitHub is verified to hold `HEAD` already, as its tip
+or an ancestor of it (PLZG-312): the commit `HEAD` names is read once after
+the refusal and checked against the tip the check's own fetch answers, and
+`origin` must fetch from and push to the workspace's recorded repository and
+nothing else. `pushed` is then that
+commit, which need not be the branch's tip nor a commit this runner pushed, and
+the `pushed` event carries `alreadyOnBranch: true`. Whenever that is not
+verified, the refusal stays the `pushError` and `pushed` keeps its last
+value. A new instance starts from
 the stored snapshot, with the files and Claude Code's session (`restored:
 "snapshot"`). With no snapshot, or one that does not start, it clones the
 branch again, starts a new conversation and says so (`restored: "branch"`,
@@ -543,8 +554,15 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   `cat /etc/plaza-runner-layout` as root must print the current mark. If either is wrong, replace its instance.
 
 - **Routes can still wait behind a slow push and snapshot.** Each snapshot try is now cut off after 3 minutes and
-  tried at most 3 times, one try per alarm, but a route queued behind the alarm can still wait for the push (up to
-  5 minutes) and one snapshot try. A timed-out snapshot is not cancelled; its late result is ignored. What
+  tried at most 3 times, one try per alarm, but a route queued behind the alarm can still wait for the push and
+  one snapshot try. The push is cut off after 5 minutes, and is then an error. One that git itself refuses before
+  that is followed by the check of PLZG-312, each step with a limit of its own: the reads of HEAD and of `origin`'s
+  URLs (run together, 30 s), the peeling of the id HEAD names to a commit (30 s), the fetch (5 minutes) and the
+  ancestry check (30 s). So the push and its check can take just under 11 and a half minutes at worst, not 5, before
+  the snapshot try. With or without the check, that wait can pass the 300 s for which the bridge keeps asking a
+  runner that does not answer (`OUTAGE_SECONDS` in `bridge/cloud_owner.py`): its Run then ends as `transport_error`
+  while the runner goes on. How long a refusal and the check take on the deploy was not measured. A timed-out
+  snapshot is not cancelled; its late result is ignored. What
   `snapshotContainer` answers to the retry while the first call is still in flight is not known; an error answer is
   final and drops the stored snapshot.
 - **A finished run's unsaved work is destroyed if the intercepts cannot be registered after the object restarts**
@@ -582,12 +600,42 @@ best-effort group KILL, the instance with an old layout and the untested shell s
   those two stops and Cloudflare's lifecycle page. With the fix deployed, a workspace that was only cloned and one
   whose run had ended stopped 15.1 to 15.6 and 15.9 to 16.3 minutes after the last request (log 17), once each,
   which fits that cause.
-- **A branch that moves during a run still ends in a push error** (PLZG-312). Every run ends with a push of the
-  clone's HEAD. A branch that moved before the run is now picked up: a run starts with `git fetch` and a
-  fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch failed) when that cannot be done.
-  One that moves while the run is going is refused by git (`fetch first`) at the closing push: the status carries
-  `pushError`, although the run `succeeded` and had nothing to push. Seen on the deploy (spike C, log 17). The
-  fast-forward and the container test (`test-container/sync.ctest.ts`) were not tried on the deploy.
+- **A closing push that git refuses stays a push error unless the branch is verified to hold the clone's HEAD**
+  (PLZG-312). A closing push of the clone's HEAD is attempted after a run that ends or is stopped; one that ended
+  untrusted, or whose container was gone by then, is not pushed. A branch that moved before the run is picked up: a
+  run starts with `git fetch` and a fast-forward (`git merge --ff-only`), and is refused (412 diverged, 502 fetch
+  failed) when that cannot be done. One that moves while the run is going is refused by git (`fetch first`) at the
+  closing push. Seen on the deploy (spike C, log 17): the status carried `pushError`, although the run `succeeded`
+  and had nothing to push. Since PLZG-312 a push that git refuses is followed by a check, and the refusal is cleared
+  only when the check verifies that the branch holds the commit. HEAD is read once and exactly, as the id it names
+  (`git show-ref --verify`), so that a ref that merely shares its name (a tag called `HEAD`, say) is not read in its
+  place when HEAD names nothing, and that id is peeled to a commit (HEAD can name a tag object); `origin` must have
+  one URL for fetch and one for push as git resolves them (`git remote get-url`, with and without `--push`), each
+  exactly the workspace's recorded repository, so that the fetch asks that repository whatever a `pushurl`, a URL
+  rewrite or a hook of the push itself has made of `origin`; the branch is fetched (`git fetch --porcelain`, git
+  2.41 or later; the image has 2.47); and when the tip that fetch answers is that commit or has it as an ancestor,
+  the status carries `pushed` (that commit) and no `pushError`, and the `pushed` event says `alreadyOnBranch: true`.
+  Both sides of the check are the ids read then: a HEAD or a FETCH_HEAD that a process a push hook started changes
+  meanwhile is not read in their place. The fetch's output is read strictly: one record for the fetched ref, with
+  ids as wide as HEAD's, and nothing that is not a record. The ancestry is read from the commits as stored, without
+  the clone's replace refs or graft file. What the two URL reads answer is only compared, never stored or logged; a
+  push error still keeps the end of git's own output, which can name the repository, with URL userinfo (what stands
+  between `://` and `@`) stripped and nothing else. The rule is whether the branch is verified to hold the commit,
+  not whether this run committed. A run that committed nothing still ends with `pushError` when the clone holds an
+  unpushed commit of an earlier run, when the branch was rewritten so that it lost the commit, and whenever the
+  check cannot verify: HEAD or the URLs cannot be read, `origin` has several URLs or one that is not the recorded
+  repository's, or the fetch or the ancestry check fails, even if the branch does hold the commit. A refused push
+  after a run that did commit is accepted when the branch already holds that commit. `pushed` is then a commit the
+  branch holds: not always its tip, nor always one this runner pushed. In every other case the error kept is the
+  push's own and `pushed` keeps its last value. The check still trusts the rest of the clone, which is the agent's
+  to write: git configuration beyond those URLs (a proxy, TLS or name-resolution settings, a credential or remote
+  helper), a change to `origin` between the reads and the fetch, and a commit-graph or object file written by hand;
+  none of these was tried. The push trusts more: an accepted push is answered as pushed wherever `origin` sends it.
+  The bridge checks a reported commit against GitHub's branch itself before it moves its worktree (`fast_forward_to`
+  in `bridge/cloud_git.py`). The runner moves HEAD only by fast-forward, before a run: it never makes a merge
+  commit, rebases, resets or force-pushes. The fast-forward, the closing push's check and their tests
+  (`test-container/sync.ctest.ts` in a container, `test/persist.test.ts` with scripted git) were not tried on the
+  deploy.
 - **The way out of a 412 needs a run.** A clone with a commit on each side, an uncommitted file in the way of the
   fast-forward or a stale `.git/index.lock` answers 412 on every start, and each new instance restores the same
   clone from its snapshot. Since PLZG-317 a start with `sync: false` skips the fast-forward, as every start did in

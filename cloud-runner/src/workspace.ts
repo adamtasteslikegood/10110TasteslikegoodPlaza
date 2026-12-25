@@ -478,12 +478,12 @@ export class Workspace extends DurableObject<Env> {
 		if (record.persistPending) {
 			const action = persistAction({ pending: true, containerRunning: this.host.running })
 
-			if (action === "abandon" || record.branch === undefined) {
+			if (action === "abandon" || record.repo === undefined || record.branch === undefined) {
 				const { notice, ...fields } = afterAbandon(record.run)
 				this.settle(record, { fields, notice })
 			} else {
 				await this.sweep(record)
-				this.settle(record, afterPush(record.run, await this.host.push(record.branch)))
+				this.settle(record, afterPush(record.run, await this.host.push(record.repo, record.branch)))
 				trySnapshot = true
 			}
 		}

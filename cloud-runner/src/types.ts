@@ -11,7 +11,7 @@ export type Status = {
 	result?: string
 	error?: string
 	conversation?: string // the caller's key of the conversation a later run with it would resume; absent when none can be resumed
-	pushed?: { commit: string } // head of branch after the last successful push
+	pushed?: { commit: string } // the clone's HEAD at the last push that landed or that the branch was found to hold already; not always the branch's tip
 	pushError?: string
 	restored?: "snapshot" | "branch" // how the current instance got its files
 	uncommittedLost?: boolean // true when restored from branch after a previous instance

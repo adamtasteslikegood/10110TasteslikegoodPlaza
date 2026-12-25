@@ -22,17 +22,22 @@ export function gitErrorText(stderr: string, exitCode: number, command: string):
 	return tail(stderr.replace(/:\/\/[^\s@]*@/g, "://")) || `git ${command} exited with ${exitCode}`
 }
 
-export type Pushed = { commit: string } | { error: string }
+// alreadyOnBranch: git refused the push, but the branch already holds the
+// commit, as its tip or an ancestor of it.
+export type Pushed = { commit: string; alreadyOnBranch?: true } | { error: string }
 export type Saved = { id: string; size: number } | { error: string }
 
-// What a run's push leaves in the record, and its runner notice. A refused push
-// keeps the last pushed commit; the run's own state is never touched. The push
-// is stored before the snapshot is taken, so a snapshot that times out does not
-// push again (Copilot C8).
+// What a run's push leaves in the record, and its runner notice. A push that
+// ends in an error keeps the last pushed commit; the run's own state is never
+// touched. The push is stored before the snapshot is taken, so a snapshot that
+// times out does not push again (Copilot C8).
 export function afterPush(run: number, pushed: Pushed) {
 	const done = { persistPending: false, snapshotPending: true, snapshotAttempts: 0 }
 	return "commit" in pushed
-		? { fields: { pushed: { commit: pushed.commit }, pushError: undefined, ...done }, notice: { notice: "pushed", run, commit: pushed.commit } }
+		? {
+				fields: { pushed: { commit: pushed.commit }, pushError: undefined, ...done },
+				notice: { notice: "pushed", run, commit: pushed.commit, ...(pushed.alreadyOnBranch ? { alreadyOnBranch: true } : {}) },
+			}
 		: { fields: { pushError: pushed.error, ...done }, notice: { notice: "push failed", run, error: pushed.error } }
 }
 
@@ -121,20 +126,101 @@ export async function clone(container: Container, repo: string, branch: string):
 	return undefined
 }
 
-// Pushes the clone's HEAD to the branch. Never throws.
-export async function push(container: Container, branch: string): Promise<Pushed> {
+type Git = (args: string[], timeoutMs?: number, env?: Record<string, string>) => ReturnType<typeof run>
+
+// Pushes the clone's HEAD to the branch. A push that git refuses is no error
+// when the branch on the remote already holds HEAD, as its tip or an ancestor
+// of it: another writer moved it past a commit that was already there
+// (PLZG-312). That is checked only after git exits with a refusal (a push that
+// times out throws, and is an error), with a fetch from repo, the workspace's
+// recorded repository, through the same proxy, each command under its own
+// timeout. The commit answered is the one that was checked; it need not be the
+// branch's tip. Never throws.
+export async function push(container: Container, repo: string, branch: string): Promise<Pushed> {
+	const git: Git = (args, timeoutMs = execTimeout.short, env = gitEnv) => run(container, asAgent(["git", ...args]), repositoryDirectory, env, timeoutMs)
+
 	try {
-		const pushed = await run(container, asAgent(["git", "push", "origin", `HEAD:refs/heads/${branch}`]), repositoryDirectory, pushEnv, execTimeout.push)
+		const pushed = await git(["push", "origin", `HEAD:refs/heads/${branch}`], execTimeout.push, pushEnv)
 
 		if (pushed.exitCode !== 0) {
-			return { error: pushErrorText(pushed.stderr, pushed.exitCode) }
+			const held = await headOnBranch(git, repo, branch)
+			return held === undefined ? { error: pushErrorText(pushed.stderr, pushed.exitCode) } : { commit: held, alreadyOnBranch: true }
 		}
 
-		const head = await run(container, asAgent(["git", "rev-parse", "HEAD"]), repositoryDirectory, gitEnv)
-		return head.exitCode === 0 ? { commit: head.stdout.trim() } : { error: tail(head.stderr) || "git rev-parse HEAD failed" }
+		const head = await git(["rev-parse", "HEAD"])
+		if (head.exitCode !== 0) return { error: tail(head.stderr) || "git rev-parse HEAD failed" }
+		return { commit: head.stdout.trim() }
 	} catch (error) {
 		return { error: pushErrorText(messageOf(error), -1) }
 	}
+}
+
+const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+// Git reads commits as they are stored: no replace ref and no graft file, with
+// which the clone can give a commit other parents.
+const storedHistoryEnv = { ...gitEnv, GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null" }
+
+// HEAD's commit, when the branch on the remote holds it as its tip or an
+// ancestor of it; else undefined. Both sides of the check are commit ids read
+// once: the commit HEAD names (HEAD can name a tag object, which only the clone
+// has, so it is peeled), and the branch's tip as this fetch's own output names
+// it. HEAD is read exactly, as the id it names, and that id is what is peeled:
+// a revision lookup of the name would answer another ref called HEAD (a tag,
+// say) when HEAD itself names nothing. The clone can change meanwhile (a
+// process a push hook started can move HEAD, or fetch something else into
+// FETCH_HEAD), so neither name is read again. The
+// fetch must ask the workspace's recorded repository: origin, which is the
+// agent's to configure (a pushurl, a rewrite, a hook of the push itself), must
+// have one URL for fetch and one for push as git itself resolves them, each
+// repo exactly. What these two reads answer is only compared, never stored or
+// logged. The peeling and the ancestry check read the history as it is
+// stored, without the clone's replace refs or graft file. Any failure counts as
+// no, so the push's own error is the one kept.
+async function headOnBranch(git: Git, repo: string, branch: string): Promise<string | undefined> {
+	try {
+		const [exact, fetchUrls, pushUrls] = await Promise.all([
+			git(["show-ref", "--verify", "--hash", "HEAD"]),
+			git(["remote", "get-url", "--all", "origin"]),
+			git(["remote", "get-url", "--push", "--all", "origin"]),
+		])
+		const named = exact.stdout.trim()
+		if (exact.exitCode !== 0 || !objectId.test(named)) return undefined
+		if (onlyLine(fetchUrls) !== repo || onlyLine(pushUrls) !== repo) return undefined
+		const head = await git(["rev-parse", "--verify", `${named}^{commit}`], execTimeout.short, storedHistoryEnv)
+		const commit = head.stdout.trim()
+		if (head.exitCode !== 0 || !objectId.test(commit)) return undefined
+		const fetched = await git(["fetch", "--porcelain", "origin", `refs/heads/${branch}`], execTimeout.push, pushEnv)
+		const tip = fetched.exitCode === 0 ? fetchedTip(fetched.stdout, commit.length) : undefined
+		if (tip === undefined) return undefined
+		const contained = await git(["merge-base", "--is-ancestor", commit, tip], execTimeout.short, storedHistoryEnv)
+		return contained.exitCode === 0 ? commit : undefined
+	} catch {
+		return undefined
+	}
+}
+
+// The one line a command that succeeded wrote: some text and at most the
+// newline that ends it. undefined for anything else, a blank line included.
+function onlyLine(result: { exitCode: number; stdout: string }): string | undefined {
+	const line = /^([^\n]+)\n?$/.exec(result.stdout)
+	return result.exitCode === 0 && line !== null ? line[1] : undefined
+}
+
+// The commit a `git fetch --porcelain` of one ref answers for it (git 2.41 on;
+// an older git refuses the option). Every line must be a record, "<flag> <old
+// id> <new id> <ref>" with ids as wide as HEAD's, and exactly one must be the
+// fetched ref's own: "* <zero id> <new id> FETCH_HEAD". Lines for the
+// remote-tracking ref the fetch also moves are records too. Anything else is
+// undefined.
+function fetchedTip(stdout: string, width: number): string | undefined {
+	const id = `[0-9a-f]{${width}}`
+	const record = new RegExp(`^([ +\\-t*!=]) (${id}) (${id}) (\\S+)$`)
+	const records = stdout.replace(/\n$/, "").split("\n").map((line) => record.exec(line))
+	const fetched = records.filter((fields) => fields?.[4] === "FETCH_HEAD")
+	if (records.includes(null) || fetched.length !== 1) return undefined
+	const [, flag, old, tip] = fetched[0] as RegExpExecArray
+	return flag === "*" && /^0+$/.test(old) ? tip : undefined
 }
 
 // reason says why, for the runner's event only: a fixed text, with the end of
