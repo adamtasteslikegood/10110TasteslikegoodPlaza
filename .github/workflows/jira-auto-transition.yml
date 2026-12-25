@@ -3,11 +3,14 @@ name: Jira Auto-Transition
 # Comments on each PLZG ticket named in a merged PR's title. The only working
 # Atlassian credential is the ATLASSIAN_API_TOKEN_BASE64 secret of the
 # confluence-publish environment, whose branch policy admits dev and main only
-# (docs/confluence-publishing.md). A merged pull_request run's ref is the branch
-# it merged into, so the policy admits it; an unmerged one never reaches the
-# job (PLZG-383).
+# (docs/confluence-publishing.md). A pull_request run is evaluated as
+# refs/pull/<n>/merge even after the merge, and the policy refused it on PR #569.
+# pull_request_target runs the default branch's copy of this file and is
+# evaluated against the default branch, dev, which the policy admits.
+# It must never check out or run PR code: the title is the only PR input, and
+# it reaches the shell through env, never through an expression (PLZG-383).
 on:
-  pull_request:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] -- no checkout, title via env, read-only token
     types: [closed]
     branches: [dev, main]
 
