@@ -19,13 +19,16 @@ weakest_claim: The board had 114 non-Done items at the start of 2026-10-05
 > was green at the close. Three of its checks compare live state with evidence
 > captured then and are expected to fail now: `t2` (open board items against that
 > day's triage rows), `t3` (the governed-document count against the limit of 19)
-> and `t4` (each governed document's blob hash against the hash reviewed that
-> day). `t6` runs `t1` to `t4` and the flow-snapshot check, so it fails with them.
-> Owner ruling, `PLZG-268`, 2026-10-07 — a closed sprint's gate is a record, not a
-> live check; that evidence is not re-stamped. `t1` (the plan's stale items are
-> still Done in Jira), `t5` (the Jira sprint holds its task tickets) and the
-> flow-snapshot check inside `t6` are not frozen: they check facts that should
-> still hold, so a failure there is a finding.
+> and `t4` (the governed documents against that day's cross-check manifest: a row
+> for every document, and each row's reviewed blob hash). Owner ruling,
+> `PLZG-268`, 2026-10-07 — a closed sprint's gate is a record, not a live check;
+> that evidence is not re-stamped. `t1` (the plan's stale items are still Done in
+> Jira) and `t5` (the Jira sprint holds its task tickets) are not frozen: they
+> check facts that should still hold, so a failure there is a finding. `t6` runs
+> `t1` to `t4` in order and then `scripts/validate_delivery_coordinates.py` (the
+> flow-snapshot check), and stops at the first failure. Today it stops at `t2`,
+> which is the frozen drift. A `t6` that stops at `t1` is a finding, and the
+> snapshot check, which `t6` no longer reaches, is live: run that script directly.
 
 > **HISTORICAL.** Sprint 5 is closed (Jira `completeDate` 2026-10-06T20:50Z, the
 > afternoon of 2026-10-06 PDT), with both gates green and all seven tickets in the
