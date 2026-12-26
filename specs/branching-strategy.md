@@ -30,7 +30,7 @@ Most branching docs describe an aspiration. This section is the honest split.
 |---|---|
 | `feature/*` `fix/*` `hotfix/*` → `dev` → `main` | Convention, followed in practice |
 | Conventional Commits | Convention |
-| Merge commits, not squash (`D-023`) | **Enforced by repository settings** — squash and rebase merging are disabled. Verified 2026-07-26; §4 has the re-check command |
+| Merge commits, not squash (`D-023`) | **Enforced by repository settings** — squash and rebase merging are disabled. Verified 2026-12-26; §4 has the re-check command |
 | `ci.yml` — `Validate Specs`, `Lint Python Bridge`, `Export Godot 4 Prototype` | **Runs on every push and PR to `main` and `dev`** |
 | CodeQL (`Analyze (python)`, `Analyze (actions)`), GitGuardian | **Runs on PRs** |
 | `claude-review.yml` — independent review | **Runs on PRs to `main` and `dev`**; see its `on:` block for the exact trigger set. Advisory, never a required check |
@@ -111,8 +111,10 @@ are not duplicated here. The policy points:
 
   **This is live, mutable state — verify, don't inherit.** It was already wrong once:
   the setting changed between the `405` that proved it on 2026-07-26 and a review the
-  same day that found all three merge buttons enabled. Last verified **2026-07-26**
-  (`allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`):
+  same day that found all three merge buttons enabled. Last verified **2026-12-26**
+  with an admin token (`PLZG-406`), unchanged since 2026-07-26
+  (`allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`).
+  A non-admin token gets `null` for all three:
 
   ```bash
   gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza \
@@ -152,8 +154,31 @@ it covers both branches. The rules were read from the API on 2026-10-09
 Re-read on 2026-12-26: `updated_at` is now 2026-10-09T15:36:23Z, after the reading
 above, and `include` lists `["~DEFAULT_BRANCH", "refs/heads/main"]`. The seven rules
 below are unchanged, and `rules/branches/main` returns the same seven as
-`rules/branches/dev`. The ruleset's bypass actors are not returned to a token
-without admin access, so this document does not list them:
+`rules/branches/dev`. The ruleset's bypass actors are returned only to a token
+with admin access. An admin read on 2026-12-26 (`PLZG-406`) lists four, all with
+`bypass_mode: pull_request`, matching the 2026-12-25 reading in `PLZG-389`:
+
+| Actor type | Actor id | Who |
+|---|---|---|
+| `RepositoryRole` | `5` | Repository admin. GitHub does not document role ids; `5` is admin in the mapping its Terraform provider and ruleset exports use |
+| `Integration` | `29110` | Dependabot (`dependabot`, owner `github`) |
+| `Integration` | `1143301` | Copilot SWE Agent (`copilot-swe-agent`, owner `github`) |
+| `Integration` | `1236702` | Claude (`claude`, owner `anthropics`) |
+
+The app names come from `gh api apps/<slug>` on 2026-12-26, matched by id.
+`pull_request` mode means these actors still cannot push to `dev` or `main`
+directly, but can merge a pull request that does not meet the rules below, for
+example with `Spec Enforcement Matrix` failing or a review thread unresolved.
+Re-check with an admin token:
+
+```bash
+gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rulesets/18798438 \
+  --jq '.bypass_actors'
+```
+
+A non-admin token gets `null` there, which means "not shown", not "none".
+
+The seven rules:
 
 | Rule | Effect |
 |---|---|
@@ -237,12 +262,11 @@ pushes are live there. An earlier revision of this section asked for more on
 - Branches must be up to date before merging (strict is off; see above)
 - More required checks: `Validate Specs`, `Lint Python Bridge`,
   `Export Godot 4 Prototype`, `Analyze (python)`, `Analyze (actions)`
-
-The earlier revision also asked for no bypass, including administrators. The
-2026-12-26 reading cannot say whether that is live, because the API returns no
-bypass actors to a non-admin token. The PLZG-389 report, from a 2026-12-25
-reading, says the ruleset has four bypass actors, all in `pull_request` mode.
-Check this with an admin read before treating it as a gap.
+- No bypass, including administrators. The admin read on 2026-12-26 (above)
+  lists four bypass actors in `pull_request` mode: the repository admin role,
+  Dependabot, Copilot SWE Agent and Claude. Each can merge a pull request into
+  `main` without meeting the ruleset. Whether each still needs that, on `main` in
+  particular, is the owner's call (`PLZG-406`).
 
 Whether `main` should have any of these is the owner's call. Getting them would
 mean a separate ruleset for `main`, because ruleset `18798438` applies the same
