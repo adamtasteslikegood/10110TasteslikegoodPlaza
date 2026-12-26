@@ -63,7 +63,7 @@ feature/* | fix/* | hotfix/*  →  dev  →  main
   sessions. Same flow; the session is told its branch name up front.
 
 **Never commit directly to `main` or `dev`.** Go through a PR. On both branches
-the ruleset enforces it (§5).
+ruleset `18798438` enforces it (read 2026-12-26; §5).
 
 ### Long-lived branches worth knowing about
 
@@ -237,7 +237,12 @@ pushes are live there. An earlier revision of this section asked for more on
 - Branches must be up to date before merging (strict is off; see above)
 - More required checks: `Validate Specs`, `Lint Python Bridge`,
   `Export Godot 4 Prototype`, `Analyze (python)`, `Analyze (actions)`
-- No bypass, including administrators
+
+The earlier revision also asked for no bypass, including administrators. The
+2026-12-26 reading cannot say whether that is live, because the API returns no
+bypass actors to a non-admin token. The PLZG-389 report, from a 2026-12-25
+reading, says the ruleset has four bypass actors, all in `pull_request` mode.
+Check this with an admin read before treating it as a gap.
 
 Whether `main` should have any of these is the owner's call. Getting them would
 mean a separate ruleset for `main`, because ruleset `18798438` applies the same
@@ -318,7 +323,7 @@ Nothing here is enforced. Do not cite it as a rule or block a PR on it.
 | `release.yml` | Version-format validation, CHANGELOG extraction, GitHub release, tagging |
 
 Also absent: a `CODEOWNERS` file and any enforcement of linked issues. (`main` is
-protected by ruleset `18798438`; see §5.)
+protected by ruleset `18798438`, read 2026-12-26; see §5.)
 
 Building these is deliberately deferred — the CI jobs in §3 cover today's gating.
 
