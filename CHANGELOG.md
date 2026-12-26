@@ -41,6 +41,25 @@ spec-set versions, and no application release existed before `v0.1.22`.
   and reply reminder now read the command without a pipe so an early
   match on a long reply cannot be lost to `pipefail`.
 
+### Fixed — a good status read clears a failed read of an unprepared department (PLZG-399, OFFICE-345)
+
+- A failed Git check while reading the status of a department with no saved
+  workspace used to leave it `failed` for good, because the next successful
+  read found no workspace and returned without touching the stored state. A
+  successful read that finds no saved workspace now shows `unprepared`, or
+  `failed` with the reason from the department's last failed Start, and no
+  workspace identity or reservation left over from an earlier observation
+  (such as a vanished legacy `migration_pending` record).
+- That failed-Start reason survives such reads, including after a failed read
+  in between, until a Start installs a workspace.
+- Settling a read that found no saved workspace never removes a workspace that
+  a concurrent Start installed meanwhile. Other paths are unchanged: a read of
+  an installed workspace still reports `ready`, and an overlapping failed read
+  can still report `failed` until the next good read.
+- `bridge/project_service.py` is a guarded source, so
+  `bridge/tool_guard_acceptance.json` is stale until the next owner-approved
+  guard probe in both permission modes. This change waits for a guarded train.
+
 ### Verified — guarded bridge train (#581)
 
 - On 2026-12-25, the owner-approved OAuth-only Haiku probe accepted all 33
