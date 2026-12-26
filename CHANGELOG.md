@@ -17,6 +17,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `branching-strategy.md` listed ruleset bypass actors as unknown (PLZG-406, OFFICE-352)
+
+- `specs/branching-strategy.md` §5 now lists the four bypass actors on ruleset
+  `18798438` from a 2026-12-26 admin read, all in `pull_request` mode: the
+  repository admin role, Dependabot, Copilot SWE Agent and Claude. It also gives
+  the re-check command. "No bypass, including administrators" moves to the list
+  of settings on `main` that are not live, as the owner's call.
+- §§1 and 4 date the merge-method settings to 2026-12-26. They have not changed
+  since 2026-07-26.
+
 ### Fixed — `branching-strategy.md` said `main` is unprotected (PLZG-389, OFFICE-335)
 
 - `specs/branching-strategy.md` §§1, 2, 5 and 8 now say ruleset `18798438`
