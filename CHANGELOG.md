@@ -345,6 +345,10 @@ spec-set versions, and no application release existed before `v0.1.22`.
   403 or answered unusably is asked for again by the very next Run.
   `tests/domain_history_ui_test.gd` walks unclaimed → held → lost → held and
   rejects the old unconditional promise in either notice on both surfaces.
+- `bridge/PROTOCOL.md` § Relay work claims now also states what the wait costs:
+  during it, Runs go ahead without checking the board, so if the relay comes
+  back and another runtime holds the domain, both runtimes can work on it at
+  once (PLZG-397, OFFICE-343). Wording only.
 
 ### Changed — `bridge/relay_work.py` re-vendored from the upstream client that carries the User-Agent fix (PLZG-304, OFFICE-226)
 
