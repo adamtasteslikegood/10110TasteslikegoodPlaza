@@ -186,7 +186,7 @@ func _ready() -> void:
 	for i in 3: await get_tree().physics_frame
 	check(player.position.distance_to(before) < 1, "actual focused UI blocks movement")
 	input.release_focus()
-	for i in 30:
+	for i in 3:
 		await get_tree().physics_frame
 		if player.position.x > before.x: break
 	Input.action_release("ui_right")

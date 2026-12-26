@@ -23,7 +23,8 @@ spec-set versions, and no application release existed before `v0.1.22`.
   after releasing focus. At `--time-scale 8` that walked the player about
   88 px, out of the Chief's 48 px proximity area, so the panel closed and
   backgrounded the task; the next three checks then failed with it. The test
-  now releases the key on the first physics frame that moves the player.
+  now releases the key on the first physics frame that moves the player,
+  still within the original three frames.
 - In `tests/domain_transport_test.gd` the client's own 2 s setup poll kept
   counting while the test delivered a `preparing` stage. At `--fixed-fps 60`
   each unthrottled frame adds 1/60 s, so that poll fired inside `deliver()`
