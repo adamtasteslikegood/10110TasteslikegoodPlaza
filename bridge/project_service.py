@@ -321,11 +321,7 @@ class ProjectService:
             try:
                 found = await owned_io(self._observe_workspace, project, domain_id)
             except Exception as error:
-                state = self.workspace_snapshot(domain_id)
-                state.update(
-                    stage="failed", reason=getattr(error, "code", "workspace_invalid")
-                )
-                self._workspace_states[domain_id] = state
+                self._settle_failed_read(domain_id, error)
             else:
                 if not found:
                     self._settle_unrecorded(domain_id)
@@ -343,6 +339,16 @@ class ProjectService:
                 state.update(stage="failed", reason=reason)
                 self._workspace_states[domain_id] = state
 
+    def _settle_failed_read(self, domain_id, error):
+        # Copy and write under the install lock so a workspace a Start installs
+        # meanwhile keeps its identity; only its stage and reason change.
+        with self._install_lock:
+            state = self.workspace_snapshot(domain_id)
+            state.update(
+                stage="failed", reason=getattr(error, "code", "workspace_invalid")
+            )
+            self._workspace_states[domain_id] = state
+
     def _observe_workspace(self, project, domain_id):
         legacy = (
             load_legacy_workspace(project, runtime_root=self._runtime_root)
@@ -358,18 +364,21 @@ class ProjectService:
         if legacy is not None:
             # Eligibility is advisory only: never install readiness or ownership
             # for an unmigrated record. Start retains the full locked validation.
-            state = self.workspace_snapshot(domain_id)
-            state.update(
-                workspace_id=workspace.workspace_id,
-                worktree_path=str(workspace.worktree_path),
-                branch=workspace.branch,
-                stage="migration_pending",
-                reason=None,
-            )
-            self._workspace_states[domain_id] = state
+            with self._install_lock:
+                if domain_id in self._workspaces:
+                    return True
+                state = self.workspace_snapshot(domain_id)
+                state.update(
+                    workspace_id=workspace.workspace_id,
+                    worktree_path=str(workspace.worktree_path),
+                    branch=workspace.branch,
+                    stage="migration_pending",
+                    reason=None,
+                )
+                self._workspace_states[domain_id] = state
         else:
             self._install_workspace(workspace)
-        state = self._workspace_states[domain_id]
+            state = self._workspace_states[domain_id]
         state["reservation"] = reservation
         if reservation:
             if reservation["cleanup_failed"]:
@@ -489,11 +498,12 @@ class ProjectService:
             try:
                 return await owned_io(provision)
             except Exception as error:
-                state = self.workspace_snapshot(domain_id)
-                state.update(
-                    stage="failed", reason=getattr(error, "code", "workspace_invalid")
-                )
                 with self._install_lock:
+                    state = self.workspace_snapshot(domain_id)
+                    state.update(
+                        stage="failed",
+                        reason=getattr(error, "code", "workspace_invalid"),
+                    )
                     self._workspace_states[domain_id] = state
                     self._start_failures[domain_id] = state["reason"]
                 raise
@@ -871,12 +881,7 @@ class ProjectService:
                         )
                     )
                 except Exception as error:
-                    state = self.workspace_snapshot(domain_id)
-                    state.update(
-                        stage="failed",
-                        reason=getattr(error, "code", "workspace_invalid"),
-                    )
-                    self._workspace_states[domain_id] = state
+                    self._settle_failed_read(domain_id, error)
                 else:
                     if not found:
                         self._settle_unrecorded(domain_id)
