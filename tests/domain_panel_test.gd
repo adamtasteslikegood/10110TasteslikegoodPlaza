@@ -186,7 +186,9 @@ func _ready() -> void:
 	for i in 3: await get_tree().physics_frame
 	check(player.position.distance_to(before) < 1, "actual focused UI blocks movement")
 	input.release_focus()
-	for i in 3: await get_tree().physics_frame
+	for i in 3:
+		await get_tree().physics_frame
+		if player.position.x > before.x: break
 	Input.action_release("ui_right")
 	check(player.position.x > before.x and not input.has_focus(), "releasing keyboard focus permits actual player movement")
 	check(panel.visible and BridgeClient.domain_snapshot("core").pending_query.request_id == run.request_id, "focus release preserves visible running task")
