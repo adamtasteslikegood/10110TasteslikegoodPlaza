@@ -63,9 +63,16 @@ spec-set versions, and no application release existed before `v0.1.22`.
   a concurrent Start installed meanwhile. Other paths are unchanged: a read of
   an installed workspace still reports `ready`, and an overlapping failed read
   can still report `failed` until the next good read.
-- `bridge/project_service.py` is a guarded source, so
-  `bridge/tool_guard_acceptance.json` is stale until the next owner-approved
-  guard probe in both permission modes. This change waits for a guarded train.
+
+### Verified — guard evidence for status recovery and reply formatting (#617)
+
+- `bridge/project_service.py` and `bridge/conversation_backend.py` both
+  required fresh evidence. On 2026-12-26 the owner-approved OAuth-only Haiku
+  probe passed 33/33 cases in `dontAsk`, then 33/33 in `bypassPermissions`
+  on `138f67fb1d4f7cf3cd0c9648281f9a3062a31ddd`, without retries. Both
+  unchanged reports in `bridge/tool_guard_acceptance.json` match all 25
+  sources and the bundled CLI. Both runtime checks passed. This does not
+  establish desktop acceptance.
 
 ### Verified — guarded bridge train (#581)
 
