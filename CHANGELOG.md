@@ -17,6 +17,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `branching-strategy.md` said `main` is unprotected (PLZG-389, OFFICE-335)
+
+- `specs/branching-strategy.md` §§1, 2, 5 and 8 now say ruleset `18798438`
+  covers `main` as well as `dev`, read from the API on 2026-12-26. The §5 steps
+  for creating a `main` ruleset are cut to the settings that are still not live,
+  marked as the owner's call. §3 now counts nine CI jobs, including
+  `Cloud Runner`.
+- `.claude/skills/review-specs/SKILL.md` no longer says `main` has no protection.
+
 ### Changed — show one project reply with an optional memory proposal (PLZG-404)
 
 - The shared prompt now shows `answer` and `memory_delta` in one JSON object

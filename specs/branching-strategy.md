@@ -5,7 +5,7 @@ tier: 3
 authority: derived
 status: ACTIVE
 doc_set_version: 0.2.20
-last_updated: 2026-10
+last_updated: 2026-12
 owner: adamtasteslikegood
 derives_from: [META-SPEC]
 enforcement: asserted
@@ -35,8 +35,8 @@ Most branching docs describe an aspiration. This section is the honest split.
 | CodeQL (`Analyze (python)`, `Analyze (actions)`), GitGuardian | **Runs on PRs** |
 | `claude-review.yml` — independent review | **Runs on PRs to `main` and `dev`**; see its `on:` block for the exact trigger set. Advisory, never a required check |
 | Branch protection on `dev` | **Active** — ruleset `18798438`: PR required, deletion and force-push blocked, code scanning gates merge, and **`Spec Enforcement Matrix` is a required status check**. See §5 |
-| Branch protection on `main` | **Not configured.** §5 "Still to apply" |
-| Required status checks by name | **One:** `Spec Enforcement Matrix`, required since 2026-08-02. Every other CI job — `Validate Specs`, `Lint Python Bridge`, `Validate Agent Data`, `Validate Delivery Coordinates`, `Check Sync Matrix`, `Bridge Unit Tests`, `Export Godot 4 Prototype` — still reports without gating the merge |
+| Branch protection on `main` | **Active** — the same ruleset `18798438` also targets `refs/heads/main`, so `main` gets the same seven rules as `dev`. Read from the API 2026-12-26. See §5 |
+| Required status checks by name | **One:** `Spec Enforcement Matrix`, required since 2026-08-02. Every other CI job — `Validate Specs`, `Lint Python Bridge`, `Validate Agent Data`, `Validate Delivery Coordinates`, `Check Sync Matrix`, `Bridge Unit Tests`, `Export Godot 4 Prototype`, `Cloud Runner` — still reports without gating the merge |
 | CODEOWNERS gating | **No `CODEOWNERS` file exists** |
 | Required linked issue | Convention at best |
 
@@ -62,9 +62,8 @@ feature/* | fix/* | hotfix/*  →  dev  →  main
 - **`claude/<task-slug>`** — task-assigned working branches for Claude Code
   sessions. Same flow; the session is told its branch name up front.
 
-**Never commit directly to `main` or `dev`.** Go through a PR. On `dev` the
-ruleset enforces it (§5). On `main` it is still convention — nothing blocks a
-direct push there.
+**Never commit directly to `main` or `dev`.** Go through a PR. On both branches
+the ruleset enforces it (§5).
 
 ### Long-lived branches worth knowing about
 
@@ -80,10 +79,11 @@ short-lived and will not simply merge:
 
 ## 3. What runs on a pull request
 
-From [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml), which has eight
+From [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml), which has nine
 jobs. These are the three you can run locally in one go; the others are
 `Validate Delivery Coordinates`, `Check Sync Matrix`, `Spec Enforcement Matrix`,
-`Validate Agent Data` and `Bridge Unit Tests`:
+`Validate Agent Data`, `Bridge Unit Tests` and `Cloud Runner` (its own `npm`
+tests and typecheck under `cloud-runner/`; see that directory's `README.md`):
 
 | Job | Hard fails on |
 |---|---|
@@ -140,13 +140,20 @@ are not duplicated here. The policy points:
 
 ## 5. Branch protection
 
-### What is active on `dev`
+### What is active on `dev` and `main`
 
-`dev` **is** protected — by a **repository ruleset**, not a classic branch-protection
-rule. Ruleset `dev` (id `18798438`, `enforcement: active`) targets `~DEFAULT_BRANCH`,
-which resolves to `dev`. Rules as read from the API on 2026-10-09 (`updated_at`
-2026-10-09T15:22:56Z). Two rows differ from the 2026-08-02 reading, `pull_request`
-and the new `code_quality`; the other five are unchanged:
+`dev` and `main` **are** protected — by a **repository ruleset**, not a classic
+branch-protection rule. Ruleset `dev` (id `18798438`, `enforcement: active`) targets
+`~DEFAULT_BRANCH`, which resolves to `dev`, and `refs/heads/main`. Despite its name,
+it covers both branches. The rules were read from the API on 2026-10-09
+(`updated_at` 2026-10-09T15:22:56Z). Two rows differ from the 2026-08-02 reading,
+`pull_request` and the new `code_quality`; the other five are unchanged.
+
+Re-read on 2026-12-26: `updated_at` is now 2026-10-09T15:36:23Z, after the reading
+above, and `include` lists `["~DEFAULT_BRANCH", "refs/heads/main"]`. The seven rules
+below are unchanged, and `rules/branches/main` returns the same seven as
+`rules/branches/dev`. The ruleset's bypass actors are not returned to a token
+without admin access, so this document does not list them:
 
 | Rule | Effect |
 |---|---|
@@ -202,6 +209,7 @@ currently violated.
 > ```bash
 > gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rulesets
 > gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/dev
+> gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/main
 > ```
 >
 > This document asserted "not yet configured" on the strength of that 404. Check both
@@ -220,23 +228,28 @@ Candidates to add to the ruleset's `required_status_checks`: `Validate Specs`,
 **CODEOWNERS gating.** No `CODEOWNERS` file exists; nothing enforces reviewer
 assignment.
 
-**`main` has no ruleset or protection at all.** Settings → Rules → New ruleset,
-targeting `main`:
+**Stricter rules for `main`.** `main` is already covered by ruleset `18798438`
+(above), so a PR, conversation resolution, blocked deletion and blocked force
+pushes are live there. An earlier revision of this section asked for more on
+`main`, and these parts are still not live:
 
-- Require a pull request before merging; require approvals: 1; dismiss stale reviews
-- Require status checks to pass, branches up to date. Required checks:
-  `Validate Specs`, `Lint Python Bridge`, `Export Godot 4 Prototype`,
-  `Analyze (python)`, `Analyze (actions)`
-- Require conversation resolution
-- Restrict deletions; block force pushes; no bypass, including administrators
+- 1 required approval and dismissal of stale reviews (the ruleset has 0 and off)
+- Branches must be up to date before merging (strict is off; see above)
+- More required checks: `Validate Specs`, `Lint Python Bridge`,
+  `Export Godot 4 Prototype`, `Analyze (python)`, `Analyze (actions)`
+- No bypass, including administrators
+
+Whether `main` should have any of these is the owner's call. Getting them would
+mean a separate ruleset for `main`, because ruleset `18798438` applies the same
+rules to both branches.
 
 > **Do not enable "Require linear history".** It is incompatible with merge commits
 > (`D-023`) and would block every merge. It belongs to a squash-only workflow, which
 > this project has deliberately not adopted. The upstream original told you to enable
 > it — that instruction was never valid here.
 
-`dev`'s ruleset already covers deletion, force pushes, PR-required, code
-scanning, and one required status check by name — the remaining gap is the
+The ruleset already covers deletion, force pushes, PR-required, code
+scanning, and one required status check by name, on both branches — the remaining gap is the
 *other* CI jobs, above. Keep
 approvals at 0 until a second contributor joins.
 
@@ -304,8 +317,8 @@ Nothing here is enforced. Do not cite it as a rule or block a PR on it.
 | `dev-to-main.yml` | Source-branch validation, CHANGELOG check, version consistency on `dev` → `main` |
 | `release.yml` | Version-format validation, CHANGELOG extraction, GitHub release, tagging |
 
-Also absent: protection on `main` (§5), a `CODEOWNERS` file, and any enforcement of
-linked issues.
+Also absent: a `CODEOWNERS` file and any enforcement of linked issues. (`main` is
+protected by ruleset `18798438`; see §5.)
 
 Building these is deliberately deferred — the CI jobs in §3 cover today's gating.
 
@@ -389,4 +402,4 @@ to re-run. Two things follow:
 · **Related:** [`../CONTRIBUTING.md`](../CONTRIBUTING.md) ·
 [`meta/META-SPEC.md`](meta/META-SPEC.md) · [`../CHANGELOG.md`](../CHANGELOG.md)
 
-*Last updated: October 2026*
+*Last updated: December 2026*
