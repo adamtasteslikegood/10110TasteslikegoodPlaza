@@ -17,6 +17,22 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — domain panel and transport tests pass at `--time-scale 8` and `--fixed-fps 60` (PLZG-390, OFFICE-336)
+
+- `tests/domain_panel_test.gd` held `ui_right` for three physics frames
+  after releasing focus. At `--time-scale 8` that walked the player about
+  88 px, out of the Chief's 48 px proximity area, so the panel closed and
+  backgrounded the task; the next three checks then failed with it. The test
+  now releases the key on the first physics frame that moves the player.
+- In `tests/domain_transport_test.gd` the client's own 2 s setup poll kept
+  counting while the test delivered a `preparing` stage. At `--fixed-fps 60`
+  each unthrottled frame adds 1/60 s, so that poll fired inside `deliver()`
+  and the test's manual poll then coalesced with it. The test now holds the
+  client's poll timer until it starts its own count.
+- Both are test timing, not product faults. Each test passes twice with no
+  flags, at `--time-scale 8` and at `--fixed-fps 60` (163 and 215 checks).
+  Test-only change.
+
 ### Changed — show one project reply with an optional memory proposal (PLZG-404)
 
 - The shared prompt now shows `answer` and `memory_delta` in one JSON object

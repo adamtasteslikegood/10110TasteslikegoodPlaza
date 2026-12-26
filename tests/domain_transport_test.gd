@@ -190,6 +190,7 @@ func _ready() -> void:
 func polling_and_failure_checks() -> void:
 	for stage in ["preparing", "reviewing", "initializing", "ready", "failed", "needs_architect", "unconfigured"]:
 		var id: String = client.describe_workspace()
+		client._workspace_poll = -INF
 		await receive()
 		var p := workspace(id, "P2")
 		p.stage = stage
