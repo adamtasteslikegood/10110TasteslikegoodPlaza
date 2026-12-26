@@ -187,6 +187,19 @@ class MergeGuardTests(unittest.TestCase):
                 self.assertEqual(output, {})
                 self.assertEqual(calls, [])
 
+    def test_long_flag_ends_where_the_short_bundle_does(self):
+        for command in (
+            "gh pr view 227 --comments; echo x",
+            "gh pr view 227 --comments;echo x",
+            "gh pr view 227 --comments|cat",
+            "gh pr view 227 --comments| cat",
+            "(gh pr view 227 --comments)",
+            "gh pr view 227 --comments&& echo x",
+            "gh pr view 227 --comments&",
+        ):
+            with self.subTest(command=command):
+                self.assert_view_comments_denied(command)
+
     def test_short_bundles_stop_at_a_value_taking_flag(self):
         for flags in ("-wc", "-cw", "-wwcc", '-cR"$repo"', "-wcq .", "-ct fmt"):
             with self.subTest(flags=flags):

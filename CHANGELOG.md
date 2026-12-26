@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — `--comments` touching `;`, `&`, `|` or `)` (PLZG-403, OFFICE-349)
+
+- The review hook now denies `gh pr view 227 --comments; echo x`,
+  `--comments|cat`, `--comments&&` and `(gh pr view 227 --comments)`.
+  The long flag now ends at the same characters as `-c`. Before, it ended
+  only at a space or line end. `--comments=true` and a redirection before
+  the flag (`2>&1 --comments`) are still missed.
+
 ### Fixed — quoting the PR review redirect in a reply (PLZG-226, OFFICE-152)
 
 - The review hook still denies `gh pr view --comments` by text match and
