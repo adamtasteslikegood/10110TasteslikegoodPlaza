@@ -766,19 +766,29 @@ async def test_failed_read_never_erases_a_start_that_installed_meanwhile(
     )
     snapshot = service.workspace_snapshot
     installed = threading.Event()
+    settled = threading.Event()
     starts = []
+
+    def start_meanwhile():
+        lock = service._install_lock
+        if lock.acquire(blocking=False):
+            lock.release()
+        else:
+            # The failed read holds the lock, so the install must wait for it.
+            settled.set()
+        service._install_workspace(workspace)
+        installed.set()
+        settled.set()
 
     def copy_then_start(domain_id="core"):
         state = snapshot(domain_id)
         if failing["armed"]:
             failing["armed"] = False
             # A Start's worker installs between this copy and its write back.
-            thread = threading.Thread(
-                target=lambda: (service._install_workspace(workspace), installed.set())
-            )
+            thread = threading.Thread(target=start_meanwhile)
             thread.start()
             starts.append(thread)
-            installed.wait(0.5)
+            assert settled.wait(10)
         return state
 
     monkeypatch.setattr(service, "workspace_snapshot", copy_then_start)
