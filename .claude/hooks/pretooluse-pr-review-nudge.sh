@@ -64,11 +64,12 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # `grep -c` in a compound command no longer false-positives.
 # The flag is `--comments`, or a short bundle of `w` (--web) and `c`
 # holding a `c`: `-c`, `-wc`, `-cw`. The bundle may end in `R`, `q` or
-# `t`, which take what follows as their value (`-cR"$repo"`).
+# `t`, which take what follows as their value (`-cR"$repo"`). Either
+# form may end at `;`, `&`, `|` or `)` as well as a space (PLZG-403).
 # It matches text, not a parsed command. That is deliberate (PLZG-226):
 # a pass that read the shell's grammar was tried and kept missing real
 # views, so quoting, `--comments=true` and wrappers are not interpreted.
-PV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments([[:space:]]|$)|-w*c[wc]*([Rqt;&|)[:space:]]|$))'
+PV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments([;&|)[:space:]]|$)|-w*c[wc]*([Rqt;&|)[:space:]]|$))'
 
 # A reply that only QUOTES the command matches the regex as well. It is
 # let through only when the WHOLE command is one of three forms in which
