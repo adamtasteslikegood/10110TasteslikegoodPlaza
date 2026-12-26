@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
+import threading
 
 from bridge.context import compose_context
 from bridge.agents import load_agent
@@ -140,6 +141,10 @@ class ProjectService:
         self._workspaces = {}
         self._readiness_by_domain = {}
         self._workspace_states = {}
+        # A failed Start's reason, shown while its department has no workspace.
+        self._start_failures = {}
+        # Orders a provisioning worker's install against a no-record settle.
+        self._install_lock = threading.Lock()
         self._reservation_revisions = {}
         self._domain_tasks = {}
         self._capacity_owner = None
@@ -314,12 +319,28 @@ class ProjectService:
         # Observe persisted departments without provisioning or migrating them.
         for domain_id in DOMAIN_IDS:
             try:
-                await owned_io(self._observe_workspace, project, domain_id)
+                found = await owned_io(self._observe_workspace, project, domain_id)
             except Exception as error:
                 state = self.workspace_snapshot(domain_id)
                 state.update(
                     stage="failed", reason=getattr(error, "code", "workspace_invalid")
                 )
+                self._workspace_states[domain_id] = state
+            else:
+                if not found:
+                    self._settle_unrecorded(domain_id)
+
+    def _settle_unrecorded(self, domain_id):
+        # Without a saved workspace the state is unprepared or a failed Start,
+        # never an earlier observation; a concurrent install takes precedence.
+        with self._install_lock:
+            if domain_id in self._workspaces:
+                return
+            self._workspace_states.pop(domain_id, None)
+            reason = self._start_failures.get(domain_id)
+            if reason is not None:
+                state = self.workspace_snapshot(domain_id)
+                state.update(stage="failed", reason=reason)
                 self._workspace_states[domain_id] = state
 
     def _observe_workspace(self, project, domain_id):
@@ -332,7 +353,7 @@ class ProjectService:
             project, domain_id=domain_id, runtime_root=self._runtime_root
         )
         if workspace is None:
-            return
+            return False
         reservation = observe_reservation(workspace)
         if legacy is not None:
             # Eligibility is advisory only: never install readiness or ownership
@@ -355,24 +376,26 @@ class ProjectService:
                 state.update(stage="failed", reason="cleanup_failed")
             elif legacy is not None:
                 state.update(stage="failed", reason="workspace_busy")
+        return True
 
     def _install_workspace(self, workspace):
         domain_id = workspace.domain_id
-        self._workspaces[domain_id] = workspace
-        self._readiness_by_domain[domain_id] = ReadinessService(
-            workspace, self._runtime_root, self._memory
-        )
-        self._workspace_states[domain_id] = dict(
-            domain_id=domain_id,
-            project_id=workspace.project_id,
-            workspace_id=workspace.workspace_id,
-            stage="ready",
-            reason=None,
-            worktree_path=str(workspace.worktree_path),
-            branch=workspace.branch,
-            reservation=None,
-            changed_files=None,
-        )
+        readiness = ReadinessService(workspace, self._runtime_root, self._memory)
+        with self._install_lock:
+            self._start_failures.pop(domain_id, None)
+            self._workspaces[domain_id] = workspace
+            self._readiness_by_domain[domain_id] = readiness
+            self._workspace_states[domain_id] = dict(
+                domain_id=domain_id,
+                project_id=workspace.project_id,
+                workspace_id=workspace.workspace_id,
+                stage="ready",
+                reason=None,
+                worktree_path=str(workspace.worktree_path),
+                branch=workspace.branch,
+                reservation=None,
+                changed_files=None,
+            )
 
     def workspace_snapshot(self, domain_id="core"):
         if domain_id not in DOMAIN_IDS:
@@ -470,7 +493,9 @@ class ProjectService:
                 state.update(
                     stage="failed", reason=getattr(error, "code", "workspace_invalid")
                 )
-                self._workspace_states[domain_id] = state
+                with self._install_lock:
+                    self._workspace_states[domain_id] = state
+                    self._start_failures[domain_id] = state["reason"]
                 raise
 
         task = self._domain_tasks.get(domain_id)
@@ -840,7 +865,7 @@ class ProjectService:
         if workspace is None:
             if self._project is not None:
                 try:
-                    await owned_io(
+                    found = await owned_io(
                         lambda: self._observe_workspace(
                             self._validated_project(), domain_id
                         )
@@ -852,6 +877,9 @@ class ProjectService:
                         reason=getattr(error, "code", "workspace_invalid"),
                     )
                     self._workspace_states[domain_id] = state
+                else:
+                    if not found:
+                        self._settle_unrecorded(domain_id)
             return self.workspace_snapshot(domain_id)
 
         def observe():

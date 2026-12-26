@@ -17,6 +17,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — show one project reply with an optional memory proposal (PLZG-404)
+
+- The shared prompt now shows `answer` and `memory_delta` in one JSON object
+  and asks the model not to split them across objects or text blocks. Decoding
+  is unchanged: a separate answer and delta stay visible as raw text. A saved
+  checkpoint can include excerpts without applying the proposed updates.
+
 ### Fixed — `--comments` touching `;`, `&`, `|` or `)` (PLZG-403, OFFICE-349)
 
 - The review hook now denies `gh pr view 227 --comments; echo x`,
@@ -40,6 +47,32 @@ spec-set versions, and no application release existed before `v0.1.22`.
   and forms such as `--comments=true` are still missed. The view check
   and reply reminder now read the command without a pipe so an early
   match on a long reply cannot be lost to `pipefail`.
+
+### Fixed — a good status read clears a failed read of an unprepared department (PLZG-399, OFFICE-345)
+
+- A failed Git check while reading the status of a department with no saved
+  workspace used to leave it `failed` for good, because the next successful
+  read found no workspace and returned without touching the stored state. A
+  successful read that finds no saved workspace now shows `unprepared`, or
+  `failed` with the reason from the department's last failed Start, and no
+  workspace identity or reservation left over from an earlier observation
+  (such as a vanished legacy `migration_pending` record).
+- That failed-Start reason survives such reads, including after a failed read
+  in between, until a Start installs a workspace.
+- Settling a read that found no saved workspace never removes a workspace that
+  a concurrent Start installed meanwhile. Other paths are unchanged: a read of
+  an installed workspace still reports `ready`, and an overlapping failed read
+  can still report `failed` until the next good read.
+
+### Verified — guard evidence for status recovery and reply formatting (#617)
+
+- `bridge/project_service.py` and `bridge/conversation_backend.py` both
+  required fresh evidence. On 2026-12-26 the owner-approved OAuth-only Haiku
+  probe passed 33/33 cases in `dontAsk`, then 33/33 in `bypassPermissions`
+  on `138f67fb1d4f7cf3cd0c9648281f9a3062a31ddd`, without retries. Both
+  unchanged reports in `bridge/tool_guard_acceptance.json` match all 25
+  sources and the bundled CLI. Both runtime checks passed. This does not
+  establish desktop acceptance.
 
 ### Verified — guarded bridge train (#581)
 

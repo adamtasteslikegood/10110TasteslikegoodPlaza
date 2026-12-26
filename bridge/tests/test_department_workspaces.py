@@ -627,3 +627,157 @@ async def test_legacy_status_revalidates_and_start_rejects_new_live_owner(tmp_pa
         if lock:
             lock.close()
         await service.close()
+
+
+async def _service_with_flaky_observation(tmp_path, monkeypatch, run_id, root=None):
+    from bridge import project_service as module
+
+    service = ProjectService(
+        replace(default_config(), workspace_root_dir=root or repository(tmp_path)),
+        runtime_root=tmp_path / "runtime",
+        owner_run_id=run_id,
+    )
+    await service.start()
+    await service._bootstrap_task
+    real = module.load_workspace
+    failing = {"count": 0}
+
+    def load(*args, **kwargs):
+        if failing["count"]:
+            failing["count"] -= 1
+            raise WorkspaceError("git_failed", "Git inspection failed")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, "load_workspace", load)
+    return service, failing
+
+
+@pytest.mark.asyncio
+async def test_good_status_read_clears_a_failed_read_of_an_unprepared_department(
+    tmp_path, monkeypatch
+):
+    service, failing = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "flaky-read"
+    )
+    try:
+        assert (await service.refresh_snapshot("design"))["stage"] == "unprepared"
+        failing["count"] = 1
+        failed = await service.refresh_snapshot("design")
+        assert (failed["stage"], failed["reason"]) == ("failed", "git_failed")
+        recovered = await service.refresh_snapshot("design")
+        assert (recovered["stage"], recovered["reason"]) == ("unprepared", None)
+        assert recovered["workspace_id"] is None
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_start_reason_survives_status_reads(tmp_path, monkeypatch):
+    from bridge import project_service as module
+
+    service, failing = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "failed-start"
+    )
+
+    def refuse(*args, **kwargs):
+        raise WorkspaceError("workspace_unsafe", "Start refused")
+
+    monkeypatch.setattr(module, "prepare_worktree", refuse)
+    try:
+        with pytest.raises(WorkspaceError, match="Start refused"):
+            await service.prepare_domain("design")
+        for _ in range(2):
+            kept = await service.refresh_snapshot("design")
+            assert (kept["stage"], kept["reason"]) == ("failed", "workspace_unsafe")
+        failing["count"] = 1
+        assert (await service.refresh_snapshot("design"))["reason"] == "git_failed"
+        kept = await service.refresh_snapshot("design")
+        assert (kept["stage"], kept["reason"]) == ("failed", "workspace_unsafe")
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_good_status_read_does_not_restore_a_stale_legacy_observation(
+    tmp_path, monkeypatch
+):
+    project, _, _ = legacy_workspace(tmp_path)
+    service, failing = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "stale-legacy", root=project.root
+    )
+    try:
+        observed = await service.refresh_snapshot("core")
+        assert observed["stage"] == "migration_pending"
+        (project.common_git_dir / "plaza/workspace.json").unlink()
+        failing["count"] = 1
+        assert (await service.refresh_snapshot("core"))["stage"] == "failed"
+        recovered = await service.refresh_snapshot("core")
+        assert (recovered["stage"], recovered["workspace_id"]) == ("unprepared", None)
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_no_record_read_never_removes_a_start_that_installed_meanwhile(
+    tmp_path, monkeypatch
+):
+    from bridge import project_service as module
+
+    service, failing = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "overlap"
+    )
+    loaded = module.load_workspace
+
+    def load_then_start_elsewhere(project, *, domain_id, runtime_root):
+        assert loaded(project, domain_id=domain_id, runtime_root=runtime_root) is None
+        # A Start finishes between this read's lookup and its settle.
+        service._install_workspace(
+            prepare_worktree(project, domain_id=domain_id, runtime_root=runtime_root)
+        )
+        return None
+
+    try:
+        failing["count"] = 1
+        assert (await service.refresh_snapshot("design"))["stage"] == "failed"
+        monkeypatch.setattr(module, "load_workspace", load_then_start_elsewhere)
+        state = await service.refresh_snapshot("design")
+        installed = service.require_workspace("design")
+        assert (state["stage"], state["workspace_id"]) == (
+            "ready",
+            installed.workspace_id,
+        )
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_start_fallback_carries_no_stale_legacy_identity(
+    tmp_path, monkeypatch
+):
+    from bridge import project_service as module
+
+    project, old, _ = legacy_workspace(tmp_path)
+    service, _ = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "legacy-start", root=project.root
+    )
+
+    def refuse(*args, **kwargs):
+        raise WorkspaceError("workspace_unsafe", "Start refused")
+
+    monkeypatch.setattr(module, "prepare_worktree", refuse)
+    try:
+        observed = await service.refresh_snapshot("core")
+        assert observed["workspace_id"] == old.workspace_id
+        with pytest.raises(WorkspaceError, match="Start refused"):
+            await service.prepare_domain("core")
+        (project.common_git_dir / "plaza/workspace.json").unlink()
+        kept = await service.refresh_snapshot("core")
+        assert (kept["stage"], kept["reason"]) == ("failed", "workspace_unsafe")
+        assert (
+            kept["workspace_id"],
+            kept["worktree_path"],
+            kept["branch"],
+            kept["reservation"],
+        ) == (None, None, None, None)
+    finally:
+        await service.close()
