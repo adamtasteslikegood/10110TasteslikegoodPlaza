@@ -164,6 +164,48 @@ def test_extracted_reply_settles_real_memory_as_untrusted_proposal(memory, inval
         assert "Model-proposed evidence (unverified): Synthetic check" in saved.handoff
 
 
+def test_project_reply_example_displays_answer_and_saves_pending_todo(memory):
+    from bridge.conversation_backend import (
+        PROJECT_REPLY_INSTRUCTIONS,
+        decode_project_reply,
+    )
+
+    module, store = memory
+    turn = start(module, store)
+    examples = [
+        line for line in PROJECT_REPLY_INSTRUCTIONS.splitlines() if line.startswith("{")
+    ]
+    assert len(examples) == 1
+    assert "Never split" in PROJECT_REPLY_INSTRUCTIONS
+    output, proposal = decode_project_reply(examples[0])
+    assert output == "The draft is ready."
+    assert store.finish_turn(
+        turn.turn_id, outcome="success", output=output, delta=proposal
+    ).saved
+    assert "Model proposal (pending): Review the draft" in store.load().todo
+
+
+def test_split_reply_stays_visible_and_saves_only_excerpts(memory):
+    from bridge.conversation_backend import decode_project_reply
+
+    module, store = memory
+    turn = start(module, store)
+    raw = (
+        '{"answer":"The draft is ready."}\n\n'
+        '{"memory_delta":{"todo_updates":[{"text":"Review the draft","done":false}]}}'
+    )
+    output, proposal = decode_project_reply(raw)
+    assert output == raw and proposal is None
+    assert store.finish_turn(
+        turn.turn_id, outcome="success", output=output, delta=proposal
+    ).saved
+    saved = store.load()
+    assert "Task excerpt" in saved.progress and "Result excerpt" in saved.progress
+    assert "The draft is ready" in saved.progress
+    assert "Review the draft" in saved.progress
+    assert "Review the draft" not in saved.todo
+
+
 @pytest.mark.parametrize("indent", ["    ", "\t"])
 def test_indented_example_cannot_become_a_settled_memory_proposal(memory, indent):
     from bridge.conversation_backend import decode_project_reply
