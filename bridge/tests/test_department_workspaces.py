@@ -1,4 +1,6 @@
 from dataclasses import replace
+import threading
+
 import pytest
 from bridge.workspace import (
     inspect_project,
@@ -746,6 +748,58 @@ async def test_no_record_read_never_removes_a_start_that_installed_meanwhile(
             "ready",
             installed.workspace_id,
         )
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_read_never_erases_a_start_that_installed_meanwhile(
+    tmp_path, monkeypatch
+):
+    service, failing = await _service_with_flaky_observation(
+        tmp_path, monkeypatch, "failed-overlap"
+    )
+    workspace = prepare_worktree(
+        service._validated_project(),
+        domain_id="design",
+        runtime_root=tmp_path / "runtime",
+    )
+    snapshot = service.workspace_snapshot
+    installed = threading.Event()
+    starts = []
+
+    def copy_then_start(domain_id="core"):
+        state = snapshot(domain_id)
+        if failing["armed"]:
+            failing["armed"] = False
+            # A Start's worker installs between this copy and its write back.
+            thread = threading.Thread(
+                target=lambda: (service._install_workspace(workspace), installed.set())
+            )
+            thread.start()
+            starts.append(thread)
+            installed.wait(0.5)
+        return state
+
+    monkeypatch.setattr(service, "workspace_snapshot", copy_then_start)
+    try:
+        failing.update(count=1, armed=True)
+        await service.refresh_snapshot("design")
+        for thread in starts:
+            thread.join(5)
+        assert starts and installed.is_set()
+        kept = service.workspace_snapshot("design")
+        assert (kept["workspace_id"], kept["branch"]) == (
+            workspace.workspace_id,
+            workspace.branch,
+        )
+        recovered = await service.refresh_snapshot("design")
+        assert (recovered["stage"], recovered["reason"]) == ("ready", None)
+        assert (
+            recovered["workspace_id"],
+            recovered["worktree_path"],
+            recovered["branch"],
+        ) == (workspace.workspace_id, str(workspace.worktree_path), workspace.branch)
     finally:
         await service.close()
 

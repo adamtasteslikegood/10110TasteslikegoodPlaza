@@ -17,6 +17,18 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a failed status read no longer erases a workspace a Start installed meanwhile (PLZG-405, OFFICE-351)
+
+- When a department's status read failed while its Start was installing the
+  workspace, the read could write the old, empty state back over the new one.
+  The department then showed no `workspace_id`, `worktree_path` or `branch`
+  until the bridge restarted. A failed read in `refresh_snapshot` or `start`,
+  and a failed Start, now copy and write the state under `_install_lock`. A
+  legacy `core` observation no longer replaces a workspace a Start installed
+  meanwhile.
+- `bridge/project_service.py` is a guarded source: this needs fresh guard
+  evidence in both permission modes before a real domain session can start.
+
 ### Changed — show one project reply with an optional memory proposal (PLZG-404)
 
 - The shared prompt now shows `answer` and `memory_delta` in one JSON object
