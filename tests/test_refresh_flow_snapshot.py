@@ -7,8 +7,10 @@ refresher whose output that gate rejects has refreshed nothing.
 """
 
 import json
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -295,6 +297,65 @@ class Due(unittest.TestCase):
             ):
                 self.assertEqual(refresh.main(["--path", str(path), "--if-due"]), 0)
             self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+
+class PublishCase(unittest.TestCase):
+    def test_repeat_publish_keeps_description_current_and_preserves_notes(self):
+        workflow = SCRIPTS.parent / ".github/workflows/flow-snapshot-refresh.yml"
+        step = workflow.read_text().split(
+            "- name: Push the refresh branch and open the PR\n"
+        )[1]
+        publish = textwrap.dedent(
+            step.split("run: |\n", 1)[1].split("\n      - ", 1)[0]
+        )
+        stubs = """
+git() {
+    if [[ $1 == commit ]]; then commit="$*"; fi
+    if [[ $1 == push ]]; then echo "$commit" > head; fi
+}
+gh() {
+    case "$1 $2" in
+        "pr list") if [[ -f body ]]; then echo 42; fi ;;
+        "pr create")
+            [[ ! -f body ]]
+            while [[ $1 != --body ]]; do shift; done
+            echo "$2" > body ;;
+        "workflow run") : ;;
+        *) exit 1 ;;
+    esac
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "python3").symlink_to(sys.executable)
+            snapshot = root / "data/plzg-flow-snapshot.json"
+            snapshot.parent.mkdir()
+            body = root / "body"
+
+            def refresh_pr(run, timestamp):
+                snapshot.write_text(json.dumps({"as_of": timestamp}))
+                subprocess.run(
+                    ["/bin/bash", "-euc", stubs + publish],
+                    cwd=root,
+                    env={"PATH": tmp, "BRANCH": "refresh", "GITHUB_RUN_ID": run},
+                    check=True,
+                )
+                commit = (root / "head").read_text()
+                self.assertIn(run, commit)
+                self.assertIn(timestamp, commit)
+                description = body.read_text()
+                self.assertNotIn(run, description)
+                self.assertNotIn(timestamp, description)
+                return description
+
+            opened = refresh_pr("12345", "2026-12-18T16:20:29Z")
+            self.assertIn("latest commit", opened)
+            self.assertIn("run ID", opened)
+            self.assertIn("data/plzg-flow-snapshot.json", opened)
+            self.assertIn("as_of", opened)
+            annotated = opened + "Reviewer note\n"
+            body.write_text(annotated)
+            self.assertEqual(refresh_pr("67890", "2026-12-24T16:21:01Z"), annotated)
 
 
 if __name__ == "__main__":

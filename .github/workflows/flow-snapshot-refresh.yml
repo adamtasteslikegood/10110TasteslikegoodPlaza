@@ -115,7 +115,7 @@ jobs:
           if [ -z "$OPEN" ]; then
             gh pr create --base dev --head "$BRANCH" \
               --title "chore(PLZG-322): refresh the PLZG flow snapshot from live Jira" \
-              --body "Opened by \`.github/workflows/flow-snapshot-refresh.yml\` (run $GITHUB_RUN_ID). \`data/plzg-flow-snapshot.json\` re-read from Jira by \`scripts/refresh_flow_snapshot.py\` as of $AS_OF, and accepted by \`scripts/validate_delivery_coordinates.py\`. Each later run that refreshes replaces this branch; merge it before the committed snapshot expires."
+              --body 'Each Jira snapshot refresh replaces this branch. See the latest commit on this PR for the workflow run ID and `as_of` in `data/plzg-flow-snapshot.json` for the snapshot time. Merge before the committed snapshot expires.'
           else
             echo "Refresh PR #$OPEN updated."
           fi
