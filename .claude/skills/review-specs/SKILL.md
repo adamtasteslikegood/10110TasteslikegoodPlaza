@@ -52,7 +52,7 @@ gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/dev
 gh api repos/adamtasteslikegood/10110TasteslikegoodPlaza/rules/branches/main
 ```
 
-> **The trap.** `GET /branches/{branch}/protection` returns `404 Branch not protected` for a branch protected by a **ruleset**. That 404 means "no *classic* protection", not "no protection". Never conclude a branch is unprotected from it. `dev` is protected by ruleset `18798438`; `main` currently has nothing.
+> **The trap.** `GET /branches/{branch}/protection` returns `404 Branch not protected` for a branch protected by a **ruleset**. That 404 means "no *classic* protection", not "no protection". Never conclude a branch is unprotected from it. Ruleset `18798438` covers `dev` and `main`; check `rules/branches/<branch>` for live rules.
 
 Required status checks match **by name**. If the diff names them, confirm against `.github/workflows/ci.yml`: `Validate Specs`, `Lint Python Bridge`, `Export Godot 4 Prototype`.
 
