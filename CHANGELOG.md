@@ -17,6 +17,13 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — show one project reply with an optional memory proposal (PLZG-404)
+
+- The shared prompt now shows `answer` and `memory_delta` in one JSON object
+  and asks the model not to split them across objects or text blocks. Decoding
+  is unchanged: a separate answer and delta stay visible as raw text. A saved
+  checkpoint can include excerpts without applying the proposed updates.
+
 ### Fixed — `--comments` touching `;`, `&`, `|` or `)` (PLZG-403, OFFICE-349)
 
 - The review hook now denies `gh pr view 227 --comments; echo x`,

@@ -137,9 +137,12 @@ def decode_project_reply(output: str) -> tuple[str, dict | None]:
 
 
 PROJECT_REPLY_INSTRUCTIONS = (
-    "Return one JSON object with answer (a string) and optional memory_delta "
-    "(an object proposing updates to project notes). Use a single final object; "
-    "if commentary is needed, separate it from the final object by a blank line. "
+    "Return exactly one final JSON object with answer (a string) and optional "
+    "memory_delta (an object proposing updates to project notes). Never split "
+    "answer and memory_delta across objects or text blocks. If commentary is "
+    "needed, separate it from the final object by a blank line. Example:\n"
+    '{"answer":"The draft is ready.","memory_delta":{"todo_updates":'
+    '[{"text":"Review the draft","done":false}]}}\n'
     "All memory_delta keys are optional; the only supported keys and bounds are: "
     "summary (string, at most 2048 UTF-8 bytes); next_action (string, at most "
     "1024 UTF-8 bytes); todo_updates (array of at most 16 objects, each with "
