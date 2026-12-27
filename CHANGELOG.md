@@ -17,6 +17,26 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Changed — `CLAUDE.md` routes to the documents it used to summarise (PLZG-143, OFFICE-69)
+
+- `CLAUDE.md` now opens with § Every session: the sync rule, the PR rules,
+  branching, skill and GBrain routing, and the behavioural guidelines. Those
+  were previously spread through the file.
+- Sections that restated another document are now § Where to look entries. Each
+  entry names the owning document and keeps only the rules that change what an
+  agent does: `specs/meta/`, `docs/designs/`, `.claude/godot-conventions.md`,
+  `docs/agent-directory.md`, `.github/workflows/`, `docs/delivery-coordinates.md`
+  and the three folder indexes. Facts that were dropped are already in the
+  document now pointed at.
+- § Repository state names `specs/roadmap.md` as the milestone status of record
+  and keeps a short summary. The M12/M13/M14 evidence detail now lives only in
+  the roadmap and `QUICKSTART.md`.
+- Three stale statements are gone. The behavioural guideline said project keys
+  live in the scripts; since PLZG-109 both scripts read them from the
+  environment. The "goal-driven" guideline named M9/M10 as next. The scripts
+  section called `report.md` committed, but it is git-ignored and untracked.
+- 195 → 131 lines against the ~200-line budget (`META-SPEC` §6 item 6).
+
 ### Fixed — `branching-strategy.md` listed ruleset bypass actors as unknown (PLZG-406, OFFICE-352)
 
 - `specs/branching-strategy.md` §5 now lists the four bypass actors on ruleset
