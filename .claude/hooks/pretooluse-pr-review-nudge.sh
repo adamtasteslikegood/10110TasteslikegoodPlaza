@@ -69,7 +69,9 @@ cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null
 # It matches text, not a parsed command. That is deliberate (PLZG-226):
 # a pass that read the shell's grammar was tried and kept missing real
 # views, so quoting, `--comments=true` and wrappers are not interpreted.
-PV_RE='gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments([;&|)[:space:]]|$)|-w*c[wc]*([Rqt;&|)[:space:]]|$))'
+# Like MG_RE below, `gh` must start a word, so `thigh` is not the CLI
+# (PLZG-407).
+PV_RE='(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+view[[:space:]]([^&|;]*[[:space:]])?(--comments([;&|)[:space:]]|$)|-w*c[wc]*([Rqt;&|)[:space:]]|$))'
 
 # A reply that only QUOTES the command matches the regex as well. It is
 # let through only when the WHOLE command is one of three forms in which
@@ -305,7 +307,7 @@ fi
 # ===================================================================
 
 # --- Reply nudge (gh pr comment/review) ---
-if grep -Eq 'gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)' <<<"$cmd"; then
+if grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+(comment|review)([[:space:]]|$)' <<<"$cmd"; then
   cat <<'JSON'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"You are about to post a reply to PR review feedback. Per the PR workflow rules: if you have not already this turn, invoke the superpowers:receiving-code-review skill and evaluate this feedback with technical rigor -- verify each claim against the code, then either push a fix commit or give a concrete technical rebuttal (never performative agreement, never silently ignore). End the reply with the attribution line: _Replied by Claude on Adam's behalf_"}}
 JSON
@@ -313,7 +315,7 @@ JSON
 fi
 
 # --- Reply nudge (gh api ...pulls/*/comments POST) ---
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+api[[:space:]]' \
+if printf '%s' "$cmd" | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+api[[:space:]]' \
   && printf '%s' "$cmd" | grep -Eq 'pulls/[0-9]+/comments' \
   && printf '%s' "$cmd" | grep -Eq '(-X[[:space:]]*POST|--method[[:space:]]*POST|-f[[:space:]]|-F[[:space:]]|--field[[:space:]]|--input[[:space:]])'; then
   cat <<'JSON'
@@ -323,7 +325,7 @@ JSON
 fi
 
 # --- Reading PR comments (load receiving-code-review skill) ---
-if printf '%s' "$cmd" | grep -Eq 'gh[[:space:]]+api[[:space:]]' \
+if printf '%s' "$cmd" | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+api[[:space:]]' \
   && printf '%s' "$cmd" | grep -Eq 'pulls/[0-9]+/comments' \
   && ! printf '%s' "$cmd" | grep -Eq '(-X[[:space:]]*POST|--method[[:space:]]*POST|-f[[:space:]]|-F[[:space:]]|--field[[:space:]]|--input[[:space:]])'; then
   cat <<'JSON'

@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — a word ending in `gh` read as the CLI by the review redirect (PLZG-407, OFFICE-353)
+
+- The review hook no longer denies `echo thigh pr view 5 --comments`, and
+  no longer shows the reply nudges for `echo thigh pr comment 5` or
+  `echo high api repos/o/r/pulls/5/comments`. Like the merge guard since
+  PLZG-280, these patterns now need `gh` to start a word. PLZG-280 closed
+  with only the merge guard fixed.
+
 ### Fixed — `branching-strategy.md` listed ruleset bypass actors as unknown (PLZG-406, OFFICE-352)
 
 - `specs/branching-strategy.md` §5 now lists the four bypass actors on ruleset
