@@ -141,6 +141,20 @@ class MergeGuardTests(unittest.TestCase):
                 self.assertEqual(output, {})
                 self.assertEqual(calls, [])
 
+    def test_cli_name_suffix_does_not_trigger_view_deny_or_nudges(self):
+        for word in ("thigh", "high", "weigh", "my_gh"):
+            for rest in (
+                "pr view 227 --comments",
+                "pr view 227 -c",
+                "pr comment 226",
+                "pr review 226",
+                "api repos/o/r/pulls/5/comments",
+                "api repos/o/r/pulls/5/comments -X POST",
+            ):
+                command = f"gh issue list && echo {word} {rest}"
+                with self.subTest(command=command):
+                    self.assertEqual(self.run_hook(command), ({}, []))
+
     def test_merge_after_another_command_is_still_checked(self):
         output, calls = self.run_hook(
             "git status&&gh pr merge 334 -Rtarget/blocked --merge"
