@@ -29,12 +29,15 @@ spec-set versions, and no application release existed before `v0.1.22`.
   and the three folder indexes. Facts that were dropped are already in the
   document now pointed at.
 - § Repository state names `specs/roadmap.md` as the milestone status of record
-  and keeps a short summary. The M12/M13/M14 evidence detail now lives only in
-  the roadmap and `QUICKSTART.md`.
+  and keeps only the caveats that limit what may be claimed. The M12/M13/M14
+  evidence detail is in the roadmap, `QUICKSTART.md` and their evidence records.
 - Three stale statements are gone. The behavioural guideline said project keys
   live in the scripts; since PLZG-109 both scripts read them from the
   environment. The "goal-driven" guideline named M9/M10 as next. The scripts
   section called `report.md` committed, but it is git-ignored and untracked.
+- Three live references to removed headings now point at their new homes:
+  `QUICKSTART.md` (§ Critical path), `.gitignore` (§ GBrain semantic search) and
+  `.claude/gbrain.md` (§ Python scripts).
 - 195 → 131 lines against the ~200-line budget (`META-SPEC` §6 item 6).
 
 ### Fixed — `branching-strategy.md` listed ruleset bypass actors as unknown (PLZG-406, OFFICE-352)

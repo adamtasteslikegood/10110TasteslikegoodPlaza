@@ -41,7 +41,7 @@ documents and code share one source rather than living in two.
 
 **The walker enumerates git-tracked files, which is what keeps `report.md` out.**
 That file is generated output whose content is Vegangenius Chef recipe-app rows
-under a "10110 Tasteslikegood Plaza" heading (see § Python scripts). While it was
+under a "10110 Tasteslikegood Plaza" heading (see `docs/delivery-coordinates.md`). While it was
 still tracked it got indexed and became the top hit at **0.92** for any Plaza
 status question, answering with the wrong project's data; the page was deleted by
 hand. It is now untracked and gitignored, so the walker skips it — but that is a
