@@ -1,5 +1,9 @@
 # environment secrets
 .env
+*.env
+.env*
+*.env*
+!*env.example
 
 # gemini-cli settings
 .gemini/
@@ -45,3 +49,7 @@ report.md
 
 # local bridge diagnostic archives (custom roots are operator-managed)
 .local/bridge-logs/
+
+# DS_Store
+*.DS_Store
+
