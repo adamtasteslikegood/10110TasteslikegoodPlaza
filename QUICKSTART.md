@@ -5,8 +5,8 @@ opens a walkable 2.5D office. Working characters expose explicit project
 preparation, Start and Send controls through a Python WebSocket bridge to
 Claude Code via the Claude Agent SDK (`D-037`).
 
-For what has shipped and what's next, see the § Repository state and § Critical path
-sections in [`CLAUDE.md`](CLAUDE.md).
+For what has shipped and what's next, see § Repository state in
+[`CLAUDE.md`](CLAUDE.md) and the milestone table in [`specs/roadmap.md`](specs/roadmap.md).
 
 ## 1. Clone with submodules
 
