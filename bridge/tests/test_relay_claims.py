@@ -1253,6 +1253,10 @@ def test_a_claim_event_logs_its_own_reason():
     for reason in ("claimed", "reclaimed", "took_over", "lost", "refused_423"):
         claim._event("success", reason)
     assert [f["reason_code"] for _, f in recorder.calls] == [
-        "claimed", "reclaimed", "took_over", "lost", "refused_423"
+        "claimed",
+        "reclaimed",
+        "took_over",
+        "lost",
+        "refused_423",
     ]
     assert all("terminal_reason" not in f for _, f in recorder.calls)
