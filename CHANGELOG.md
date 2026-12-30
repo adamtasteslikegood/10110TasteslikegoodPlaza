@@ -17,6 +17,14 @@ spec-set versions, and no application release existed before `v0.1.22`.
 
 ## [Unreleased]
 
+### Fixed — the bridge log names each relay claim event (PLZG-408)
+
+- Every `work_claim` event was logged as `terminal_reason: sdk_error`, because
+  the claim's reason (claimed, reclaimed, took_over, lost and the rest) went
+  through the Run-ending filter. It now goes in `reason_code`, the field PR #581
+  added for machine reason tokens, so the log says which event happened. No
+  guarded source changes.
+
 ### Fixed — `branching-strategy.md` listed ruleset bypass actors as unknown (PLZG-406, OFFICE-352)
 
 - `specs/branching-strategy.md` §5 now lists the four bypass actors on ruleset

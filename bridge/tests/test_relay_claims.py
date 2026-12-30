@@ -1236,3 +1236,23 @@ async def test_serve_builds_claims_from_the_environment_and_a_domain_holds_one(
     assert seen["stop"]["type"] == "domain_state", seen["stop"]
     assert seen["stop"]["state"] == "inactive"
     assert stopped[len(started) :] == [("release", ref, dict(outcome="paused"))]
+
+
+def test_a_claim_event_logs_its_own_reason():
+    from bridge.relay_claims import DomainClaim
+
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def event(self, name, **fields):
+            self.calls.append((name, fields))
+
+    recorder = Recorder()
+    claim = DomainClaim(object(), REF_PREFIX + "core", 30, recorder)
+    for reason in ("claimed", "reclaimed", "took_over", "lost", "refused_423"):
+        claim._event("success", reason)
+    assert [f["reason_code"] for _, f in recorder.calls] == [
+        "claimed", "reclaimed", "took_over", "lost", "refused_423"
+    ]
+    assert all("terminal_reason" not in f for _, f in recorder.calls)

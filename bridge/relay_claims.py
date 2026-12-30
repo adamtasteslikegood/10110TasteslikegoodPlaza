@@ -394,9 +394,9 @@ class DomainClaim:
     def _event(self, outcome: str, reason: str):
         if self._recorder is not None:
             try:
-                self._recorder.event(
-                    "work_claim", outcome=outcome, terminal_reason=reason
-                )
+                # reason_code keeps the claim's own reason (claimed, lost,
+                # reclaimed...); terminal_reason allows only Run endings.
+                self._recorder.event("work_claim", outcome=outcome, reason_code=reason)
             except Exception:
                 pass
 
